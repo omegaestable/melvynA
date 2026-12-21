@@ -1,0 +1,474 @@
+"""Explicit network verbs. Local reporting and demonstration never need a key."""
+
+import argparse
+import asyncio
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+import httpx
+from pydantic import ValidationError
+
+from .calibration import calibrate
+from .credentials import ProblemError, location
+from .demo import Scripted, demo_manifest
+from .domain import Blocker
+from .evaluation import (
+    current_panel,
+    extract,
+    freeze,
+    grade,
+    make_plan,
+    prompt_digest,
+    rotations,
+    source_files,
+    validate_plan,
+)
+from .providers import ACTIVE as TEAM
+from .providers import ROSTER, Client
+from .report import export, local_usage
+from .scheduler import Scheduler, limits, snapshot
+from .storage import HOME, Journal, digest, safe_input, save
+from .tooling import arxiv_search, isolated, squares_examples
+from .workflows import execute
+
+TASKS = ("audit", "research", "literature", "notation", "explain", "compute", "formalize")
+
+
+def file_text(path):
+    if (
+        path.is_symlink()
+        or not path.is_file()
+        or path.stat().st_size > 1_000_000
+        or ".secrets" in (p.casefold() for p in path.resolve().parts)
+        or path.name.casefold().startswith(".env")
+    ):
+        raise ProblemError("Expected a small, explicit non-secret text file")
+    return safe_input(path.read_bytes().decode("utf-8"))
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="melvyna", description=__doc__)
+    sub = p.add_subparsers(dest="command", required=True)
+    council = sub.add_parser(
+        "council", help="100 rotated assignments on the two First Proof questions"
+    )
+    council.add_argument("--live", action="store_true")
+    doctor = sub.add_parser("doctor", help="Check local prerequisites without reading keys")
+    doctor.add_argument("--offline", action="store_true")
+    sub.add_parser("demo", help="Offline proof audit with two scripted controls")
+    sub.add_parser(
+        "usage", help="Read local live request counts, tokens and latency without a network call"
+    )
+    c = sub.add_parser("catalog", help="Discover the project catalog online")
+    c.add_argument("--provider", choices=["openmathos"], default="openmathos")
+    c = sub.add_parser("calibrate", help="Run one synthetic question per project model")
+    c.add_argument("--live", action="store_true", required=True)
+    for name in ("report", "resume"):
+        q = sub.add_parser(name)
+        q.add_argument("id")
+        if name == "resume":
+            q.add_argument("--live", action="store_true")
+            q.add_argument("--allow-openai", action="store_true")
+    q = sub.add_parser("search", help="Query arXiv metadata without a model")
+    q.add_argument("query")
+    q.add_argument("--count", type=int, default=5)
+    q.add_argument("--out", type=Path, default=HOME / "literature.json")
+    q = sub.add_parser("check", help="Run a tool in a pinned, networkless container")
+    q.add_argument("kind", choices=["python", "tex", "lean"])
+    q.add_argument("file", type=Path)
+    q = sub.add_parser("run")
+    q.add_argument("task", choices=TASKS)
+    q.add_argument("--problem", type=Path, required=True)
+    q.add_argument("--proof", type=Path)
+    q.add_argument("--source", type=Path, action="append", default=[])
+    q.add_argument(
+        "--hypothesis",
+        action="append",
+        default=[],
+        help="Available hypothesis for exact literature checks",
+    )
+    q.add_argument("--header", type=Path)
+    q.add_argument("--author", choices=["glm", "inkling"])
+    q.add_argument(
+        "--quick", action="store_true", help="One focused research draft and two blind reviews"
+    )
+    q.add_argument("--worker", choices=TEAM, help="Select a specialist for a routine task")
+    q.add_argument(
+        "--checker", choices=TEAM, help="Hold a separate checker fixed in routine comparisons"
+    )
+    q.add_argument(
+        "--author-family",
+        action="append",
+        default=[],
+        choices=sorted({m.split("/")[0] for m in ROSTER.values()}),
+    )
+    q.add_argument(
+        "--effort", help="Override reasoning level only if every assigned worker supports it"
+    )
+    q.add_argument("--profile", choices=["project", "three-family"], default="project")
+    q.add_argument("--live", action="store_true", required=True)
+    q.add_argument("--blocker", type=Path, help="An independently diagnosed hard research blocker")
+    q.add_argument("--allow-openai", action="store_true")
+    q.add_argument("--usd", type=float, default=0)
+    q.add_argument(
+        "--price-ceiling",
+        nargs=2,
+        type=float,
+        metavar=("INPUT", "OUTPUT"),
+        help="USD per million tokens, conservative upper bounds",
+    )
+    subbench = sub.add_parser("bench").add_subparsers(dest="action", required=True)
+    rotate = subbench.add_parser("rotations", help="Print balanced specialist assignments offline")
+    rotate.add_argument("--seed", type=int, default=20261221)
+    rotate.add_argument("--checker", choices=TEAM, required=True)
+    rotate.add_argument("--three-family", action="store_true")
+    subbench.add_parser("fetch", help="Download only pinned statement sources and baseline prompt")
+    plan = subbench.add_parser("plan")
+    plan.add_argument(
+        "--suite", choices=["firstproof-pilot", "firstproof-quotient"], default="firstproof-pilot"
+    )
+    plan.add_argument("--seed", type=int, default=20261221)
+    plan.add_argument(
+        "--councils",
+        choices=["F", "R", "both"],
+        help="Restrict the quotient diagnostic to complete councils",
+    )
+    plan.add_argument(
+        "--effort",
+        default="low",
+        help="Common effort (low by default, or provider for provider defaults)",
+    )
+    plan.add_argument(
+        "--parallel",
+        type=int,
+        choices=range(1, 9),
+        default=4,
+        help="Concurrent requests across independent arms",
+    )
+    plan.add_argument(
+        "--quick", action="store_true", help="Three requests per selected quotient council"
+    )
+    plan.add_argument(
+        "--compact", action="store_true", help="One draft per council, no repair, 24 calls maximum"
+    )
+    plan.add_argument(
+        "--three-family", action="store_true", help="Use the current three-family roster (default)"
+    )
+    plan.add_argument("--out", type=Path, default=HOME / "plan.json")
+    run = subbench.add_parser("run")
+    run.add_argument("--manifest", type=Path, required=True)
+    run.add_argument("--live", action="store_true", required=True)
+    score = subbench.add_parser("score")
+    score.add_argument("id")
+    score.add_argument("--grades", type=Path, required=True)
+    return p
+
+
+def research_manifest(args, models):
+    team = {name: ROSTER[name] for name in TEAM if ROSTER[name] in models}
+    if args.quick and (args.task != "research" or args.allow_openai or args.blocker):
+        raise ProblemError("Quick mode is for worker-only research")
+    seats = current_panel(args.author or "inkling")
+    if args.task == "audit":
+        seats = {"referee_a": ROSTER["glm"], "referee_b": ROSTER["inkling"]}
+    if args.task in ("compute", "notation", "literature", "formalize", "explain"):
+        specialist = (
+            args.worker
+            or {
+                "compute": "inkling",
+                "notation": "inkling",
+                "literature": "inkling",
+                "formalize": "glm",
+                "explain": "inkling",
+            }[args.task]
+        )
+        checker = args.checker or ("inkling" if specialist == "glm" else "glm")
+        if specialist == checker or specialist not in team or checker not in team:
+            raise ProblemError("Choose two distinct eligible specialist and checker families")
+        seats = {"author": team[specialist], "referee_a": team[checker]}
+    elif args.worker or args.checker:
+        raise ProblemError("Specialist overrides are available only on routine tasks")
+    original = file_text(args.problem)
+    if not original.strip():
+        raise ProblemError("Empty problem")
+    sources = []
+    for i, path in enumerate(args.source):
+        content = file_text(path)
+        sources.append({"id": f"source-{i + 1}", "content": content, "sha256": digest(content)})
+    job = {
+        "id": args.task,
+        "arm": "direct",
+        "case": digest(original)[:12],
+        "problem": original,
+        "sha256": digest(original),
+        "sources": sources,
+        "seats": seats,
+        "author_families": args.author_family,
+    }
+    if args.hypothesis:
+        if args.task != "literature":
+            raise ProblemError("--hypothesis applies to literature checks only")
+        job["hypotheses"] = args.hypothesis
+    if args.task == "audit":
+        if not args.proof:
+            raise ProblemError("Audit requires --proof")
+        job["proof"] = file_text(args.proof)
+        if not job["proof"].strip():
+            raise ProblemError("Empty proof")
+        if any(
+            seats[role].split("/")[0] in args.author_family for role in ("referee_a", "referee_b")
+        ):
+            raise ProblemError(
+                "Reviewer contributed to this manuscript. Choose an independent panel."
+            )
+    elif args.proof:
+        raise ProblemError("Use --source for supporting material")
+    if args.header:
+        if args.task != "formalize":
+            raise ProblemError("A fixed Lean header applies to formalization only")
+        job["header"] = file_text(args.header)
+    assigned = (
+        set(seats.values())
+        if args.task == "research"
+        else {seats["referee_a"], seats["referee_b" if args.task == "audit" else "author"]}
+    )
+    if not assigned <= models.keys():
+        raise ProblemError("Required worker missing from catalog")
+    effort = args.effort
+    if effort is None and all("low" in models[mid].supported_reasoning_efforts for mid in assigned):
+        effort = "low"
+    if effort == "provider":
+        effort = None
+    for mid in assigned:
+        models[mid].options(effort)
+    m = {
+        "kind": args.task,
+        "mode": "live",
+        "roles": prompt_digest(args.task, args.quick),
+        "jobs": [job],
+        "catalog": snapshot(models),
+        "effort": effort,
+        "limits": limits(9 if args.task == "research" else 2),
+        "allow_openai": False,
+    }
+    if args.task == "formalize" and args.header:
+        m["limits"]["calls"] = 3
+    if args.quick:
+        m.update(quick=True, limits=limits(3, 1200, 8192, 300))
+    if args.blocker or args.allow_openai or args.price_ceiling or args.usd:
+        if not (
+            args.task == "research"
+            and args.allow_openai
+            and args.blocker
+            and args.price_ceiling
+            and args.usd > 0
+        ):
+            raise ProblemError(
+                "Mixed research requires explicit permission, blocker, positive cap and rates"
+            )
+        blocker = Blocker.model_validate_json(file_text(args.blocker))
+        m.update(
+            blocker=blocker.model_dump(),
+            allow_openai=True,
+            price_ceiling=dict(zip(("input", "output"), args.price_ceiling)),
+        )
+        m["limits"].update(calls=13, usd=args.usd)
+        from .domain import qualify
+
+        qualify(blocker, m, m["limits"]["calls"], m["limits"]["seconds"])
+    return safe_input(m)
+
+
+def score(args):
+    log = Journal(args.id)
+    try:
+        if log.manifest["kind"] != "pilot":
+            raise ProblemError("Expected a pilot run")
+        export(log)
+        root = log.path / "report"
+        entries = json.loads(file_text(args.grades))
+        if not isinstance(entries, list) or not all(isinstance(r, dict) for r in entries):
+            raise ProblemError("Use the anonymous grading template")
+        scores = {r["id"]: r["scores"] for r in entries}
+        summary = json.loads((root / "summary.json").read_bytes())
+        jobs = summary["jobs"].values()
+        ids = {j["anonymous_id"] for j in jobs if j["status"] != "blocked"}
+        if (
+            len(entries) != len(scores)
+            or ids != set(scores)
+            or any(j["status"] == "pending" for j in jobs)
+        ):
+            raise ProblemError("Grades must match the completed blind bundle")
+        out = grade([{**j, "scores": scores.get(j["anonymous_id"], [])} for j in jobs])
+        save(root / "human-grades.json", entries)
+        export(log)
+        print(json.dumps(out, indent=2))
+    finally:
+        log.close()
+
+
+async def run_log(log, client):
+    print("Run", log.id, flush=True)
+    try:
+        if log.manifest["mode"] == "scripted":
+            log.checkpoint("computation/grid", squares_examples())
+        if log.manifest["kind"] == "council100":
+            from .council import run
+
+            await run(Scheduler(log, client))
+        else:
+            await execute(Scheduler(log, client))
+    finally:
+        try:
+            print(export(log))
+        finally:
+            log.close()
+
+
+async def dispatch(a):
+    if hasattr(a, "out") and (
+        a.out.exists()
+        or a.out.is_symlink()
+        or any(
+            p.casefold() == ".secrets" or p.casefold().startswith(".env")
+            for p in a.out.resolve().parts
+        )
+    ):
+        raise ProblemError("Use a fresh, non-secret output path")
+    if a.command == "usage":
+        print(json.dumps(local_usage(), indent=2))
+        return
+    if a.command == "doctor":
+        print(
+            json.dumps(
+                {
+                    "python": sys.version.split()[0],
+                    "offline": True,
+                    "credentials": {p: location(p, Path(".")) for p in ("openmathos", "openai")},
+                    "executables": {
+                        k: bool(shutil.which(k)) for k in ("docker", "lean", "lake", "pdflatex")
+                    },
+                    "images": {
+                        k: bool(os.environ.get("MELVYNA_" + k + "_IMAGE"))
+                        for k in ("PYTHON", "LEAN", "TEX")
+                    },
+                },
+                indent=2,
+            )
+        )
+        return
+    if a.command == "demo":
+        return await run_log(Journal.create(demo_manifest()), Scripted())
+    if a.command == "report":
+        log = Journal(a.id)
+        try:
+            print(export(log))
+        finally:
+            log.close()
+        return
+    if a.command == "check":
+        result = isolated(a.kind, file_text(a.file))
+        print(json.dumps(result, indent=2))
+        if result["status"] != "ok":
+            raise SystemExit(2)
+        return
+    if a.command == "search":
+        save(a.out, {"query": a.query, "leads": arxiv_search(a.query, a.count)})
+        print(a.out)
+        return
+    if a.command == "bench" and a.action == "rotations":
+        roster = list(TEAM)
+        if a.checker not in roster:
+            raise ProblemError("Selected checker is unavailable in this profile")
+        schedule = rotations([k for k in roster if k != a.checker], a.seed)
+        print(
+            json.dumps({"seed": a.seed, "checker": a.checker, "rounds_by_case": schedule}, indent=2)
+        )
+        return
+    if a.command == "bench" and a.action == "fetch":
+        cases, _ = extract(source_files(download=True))
+        print("Verified", len(cases), "statements including the corrected Batch 3 problem 10.")
+        return
+    if a.command == "bench" and a.action == "score":
+        return score(a)
+    if a.command == "resume":
+        log = Journal(a.id)
+        if log.manifest["mode"] == "scripted":
+            return await run_log(log, Scripted())
+        if not a.live or log.manifest["kind"] == "calibration":
+            log.close()
+            raise ProblemError("Live runs require --live. Calibration is single pass.")
+        if any(ROSTER["kimi"] in j.get("seats", {}).values() for j in log.manifest.get("jobs", [])):
+            log.close()
+            raise ProblemError("Historical Kimi runs are read-only")
+        if log.manifest.get("allow_openai") and not a.allow_openai:
+            log.close()
+            raise ProblemError("Resuming mixed research requires --allow-openai")
+        async with Client() as c:
+            if snapshot(await c.discover()) != log.manifest["catalog"]:
+                log.close()
+                raise ProblemError("Catalog changed. Cannot resume with different assignments.")
+            return await run_log(log, c)
+    async with Client() as c:
+        models = await c.discover()
+        save(HOME / "catalog.json", snapshot(models))
+        if a.command == "catalog":
+            print(
+                json.dumps(
+                    {
+                        "enabled": snapshot(models),
+                        "inactive": [
+                            mid
+                            for name, mid in ROSTER.items()
+                            if name not in TEAM or mid not in models
+                        ],
+                        "project_roster": TEAM,
+                    },
+                    indent=2,
+                )
+            )
+        elif a.command == "council":
+            from .council import plan as council_plan
+
+            m = council_plan(models, source_files())
+            print("Council", digest(m), m["pool"], m["limits"], flush=True)
+            if a.live:
+                await run_log(Journal.create(m), c)
+        elif a.command == "calibrate":
+            await calibrate(c, models)
+        elif a.command == "run":
+            await run_log(Journal.create(research_manifest(a, models)), c)
+        elif a.action == "plan":
+            plan = make_plan(
+                models,
+                source_files(),
+                a.seed,
+                not a.three_family,
+                effort=None if a.effort == "provider" else a.effort,
+                compact=a.compact,
+                suite=a.suite,
+                councils=a.councils,
+                quick=a.quick,
+                parallel=a.parallel,
+            )
+            freeze(plan, a.out)
+            print(a.out, digest(plan), plan["comparison"], plan["limits"])
+        elif a.action == "run":
+            plan = validate_plan(a.manifest, models, source_files())
+            if plan["version"] == 1:
+                raise ProblemError("Retired Kimi plan. Create a new plan.")
+            await run_log(Journal.create(plan), c)
+
+
+def main():
+    try:
+        asyncio.run(dispatch(parser().parse_args()))
+    except ProblemError as e:
+        raise SystemExit(str(e)) from None
+    except (OSError, ValueError, KeyError, TypeError, ValidationError, httpx.HTTPError) as e:
+        raise SystemExit(
+            f"Operation failed ({type(e).__name__}). Check inputs and provider availability."
+        ) from None

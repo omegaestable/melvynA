@@ -1,6 +1,6 @@
 # How a research session works
 
-**Design decision.** Give each problem a durable mathematical record. Give each agent only the part of that record it needs. A successful session should let another mathematician reconstruct what was tried, check the strongest result and pick up the next question without replaying a chat.
+**Design and current scope.** Give each problem a durable mathematical record. Each agent receives only the part of that record it needs. The [runner](runner.md) implements a bounded version of this workflow with two initial routes, one author, two independent referees and an optional revision. This page also describes the broader research practice, including human checks and future extensions. The software cannot judge novelty or certify arbitrary proofs.
 
 ## Choose the smallest useful workflow
 
@@ -76,7 +76,7 @@ An argument can be publishable only after scholarly review, even when a formal s
 
 ## When the Professor enters
 
-The proposed automatic gate requires **all** of the following.
+The gate combines operator-supplied mathematical evidence with deterministic checks on disclosure, scope, budget, time and prior dispatches. The operator must verify the substance of the following conditions.
 
 - The task is a hard research problem. The blocker is a precise lemma or conjecture necessary to advance the selected route, with no remaining routine dependency.
 - At least two substantively different attempts have failed at a documented obstruction. A skeptic has tried to refute it, and a fresh independent specialist confirms the mathematical gap. Search, example checks and formal tests are recorded where applicable, with reasons for omissions.

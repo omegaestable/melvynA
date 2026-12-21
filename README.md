@@ -1,18 +1,53 @@
 # melvynA
 
-A proposed research harness for mathematicians working on open problems with [Open Math OS](https://www.openmathmodel.org/).
+A local, BMAD-inspired research harness for mathematicians using [Open Math OS](https://www.openmathmodel.org/). Give it a conjecture, a manuscript or a specific task. The result is a private research record with the statement, attempted arguments, evidence, objections and next checks.
 
-**Status — design, 21 December 2026.** The next milestone is an executable local workflow and a small, controlled First Proof replay. This checkout contains no working runner or benchmark scores yet.
+## First run
 
-The central question for each run is *what do we now understand, and what can we justify?* A useful outcome can be a counterexample, an independently checked reduction, a clearer explanation of an existing proof, or a precise account of the step that remains open.
+From the repository root with Python 3.12 and uv installed, run the offline controls.
 
-| Start here | What it settles |
+```sh
+uv sync --locked --python 3.12
+uv run --locked melvyna doctor --offline
+uv run --locked melvyna demo
+uv run --locked pytest -q
+```
+
+Open the printed `.melvyn/runs/<id>/report/index.md`. The [worked example](examples/squares/README.md) checks an inequality and its equality condition. The demo replays fixed referee forms and computes 289 exact cases. It uses no account or network. A second [worked example](examples/quotient/README.md) gives a Lean-checked result for a restricted class of hyperfields. [Validation results](docs/validation.md) distinguish these controls from live inference.
+
+## Research with the project team
+
+The active workers are **Inkling 2 Small, GLM 5.3 and Muse Spark Open**. Kimi is retired from live work. Reports from earlier experiments remain readable. Proof audits use GLM and Inkling. In research, the author family supplies the initial approaches and two other families referee.
+
+### 100-agent council
+
+```sh
+uv run --locked melvyna bench fetch
+uv run --locked melvyna council
+uv run --locked melvyna council --live
+```
+
+The second command checks the roster and prints the plan. The third launches up to **100 separate requests** across ten panels with eight requests in flight at most. Use it only with a fresh allowance. See the [rotation and review rules](docs/runner.md#100-agent-council).
+
+The **Professor** is fixed at OpenAI `gpt-6.3-astra`, maximum effort. It can receive one separately authorized, independently diagnosed mathematical blocker. Routine tasks and benchmarks have no Professor access.
+
+Set `OPENMATHOS_API_KEY` or use the [ignored local credential file](docs/open-math-os.md#credentials). The following commands contact Open Math OS. Commands with `--live` consume project quota.
+
+```sh
+uv run --locked melvyna catalog
+uv run --locked melvyna run audit --problem examples/squares/problem.md --proof examples/squares/flawed.md --profile three-family --effort low --live
+```
+
+For a focused lemma, `uv run --locked melvyna run research --quick --problem lemma.md --profile three-family --live` uses three calls with both reviews preserved. Use `uv run --locked melvyna usage` to inspect local request counts, reported tokens and latency without contacting a provider.
+
+For an existing AI-assisted proof, declare every contributing project family with `--author-family` so that a contributor cannot review its own work. Two favorable reviews qualify a candidate for further mathematical scrutiny. Human acceptance remains separate.
+
+| Guide | Contents |
 | --- | --- |
-| [Research workflow](docs/research.md) | Roles, proof obligations, independent reviews, computation, Lean and the Professor |
-| [Open Math OS field guide](docs/open-math-os.md) | API contracts, ten initial model assignments, discovery, quotas and native Ultramath |
-| [Evaluation protocol](docs/evaluation.md) | First Proof inputs, baselines, rotations, scoring, contamination and failure tests |
-| [Implementation plan](docs/plan.md) | Ordered work, acceptance tests and the boundaries between the next two sessions |
+| [Runner](docs/runner.md) | CLI recipes, permissions, recovery, tool isolation and scoring |
+| [Research workflow](docs/research.md) | BMAD adaptation, roles, independent reviews, proof obligations and escalation |
+| [Open Math OS](docs/open-math-os.md) | Live roster, direct API and credentials, optional Platform reference |
+| [First Proof](docs/evaluation.md) | Inputs, rotations, grading and contamination controls |
+| [Implementation plan](docs/plan.md) | Design rationale, acceptance criteria and publication boundary |
 
-Open Math OS supplies all ordinary research roles. A deterministic scheduler controls the work. The **Professor** is a fixed OpenAI `gpt-6.3-astra` consultation reserved for a specific unresolved mathematical obstruction. It never chairs the council, grades its output or joins a rotation.
-
-Keep credentials and unpublished mathematics out of Git. The proposed local setup uses `OPENMATHOS_API_KEY` and, only for escalation, `OPENAI_API_KEY`. See [credential handling](docs/open-math-os.md#credentials). There is no need to change a global editor or model configuration.
+Keep credentials, private research, downloaded statements and raw model replies out of Git. The runner stores these artifacts locally. Publication requires a separate review.

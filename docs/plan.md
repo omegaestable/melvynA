@@ -1,6 +1,6 @@
 # Implementation handoff
 
-**Initiative — reproducible mathematical research.** A mathematician should be able to start with a question or manuscript, inspect the reasoning and evidence behind each retained claim, and resume from the strongest justified position. The first milestone is a local CLI, a reproducible proof audit and a small [First Proof replay](evaluation.md). This is a design proposal. Command names, limits and storage choices below are provisional.
+**Initiative — reproducible mathematical research.** A mathematician should be able to start with a question or manuscript, inspect the reasoning and evidence behind each retained claim, and resume from the strongest justified position. This document preserves the kickoff design and acceptance criteria. See [runner](runner.md) for the implemented commands and [validation](validation.md) for checks and limitations.
 
 ## Decisions for the first build
 
@@ -33,7 +33,7 @@ problem / manuscript  ->  immutable brief + scope + source policy
                       separate blind evaluation
 ```
 
-Suggested layout under `src/melvyna/` has `domain`, `scheduler`, `providers`, `tools`, `workflows`, `evaluation`, `storage` and `cli`. Keep public role instructions and policy versions in `roles/` and `profiles/`, synthetic fixtures in `tests/fixtures/`, and private runs in an ignored `.melvyn/` or an external project store. A worker gets a materialized, read-only input bundle and a new scratch directory. It receives neither a repository checkout nor database access.
+The package under `src/melvyna/` groups mathematical records in `domain.py`, prompt cards in `roles.py`, workflows in `workflows.py`, transport and reservation checks in `providers.py` and `scheduler.py`, and local tools in `tooling.py`. Evaluation, storage, calibration, reporting and the CLI have their own modules. Tests live under `tests/`. Only explicitly materialized text packets go to workers. The design contracts below also cover longer-term extensions.
 
 | Record | Minimum contract |
 | --- | --- |
@@ -51,7 +51,7 @@ Suggested layout under `src/melvyna/` has `domain`, `scheduler`, `providers`, `t
 
 **Data governance.** Default to private project scope. Allow only the specified providers, source domains and tools. No broad home-directory, Git, messaging, account or publishing operations. Deny network and secret inheritance to generated code, Lean and TeX. Enforce CPU, memory, process, disk, output and elapsed-time bounds. Disable shell escape in TeX. If isolation is unavailable, save the proposed artifact without executing it and report the missing check. Keep a private research record and produce a separate sanitized export. Preserve useful derivations and tool transcripts without requesting hidden model reasoning.
 
-## Next session — build and test
+## Build acceptance criteria
 
 Implement in this order. Each row describes an independently testable increment. Keep working on offline pieces if credentials or a local toolchain are unavailable.
 
@@ -69,20 +69,20 @@ Implement in this order. Each row describes an independently testable increment.
 
 **First end-to-end fixture.** Ask whether `(x+y)² ≤ 2(x²+y²)` for all real `x,y`, with equality exactly when `x=y`. Supply a correct argument using the squared difference and a flawed version that divides by `x−y` without covering equality. Require the audit to identify the omitted case, retain the valid argument, reproduce exact examples and verify the inequality and equality claim separately in Lean. A proof of the inequality alone must leave the equality obligation open. This is a plumbing test. It contributes nothing to the research score.
 
-### Proposed command surface
+### First release commands
 
-| Invocation after implementation | Expected behavior |
+| Invocation | Expected behavior |
 | --- | --- |
 | `melvyna doctor --offline` | Check configuration, optional executables, isolation and secret presence without reading values into the report |
 | `melvyna catalog --provider openmathos` | Read the enabled catalog with the Model key, save sanitized capabilities and diff the guide roster |
-| `melvyna run audit --problem PATH --proof PATH` | Produce two independent reports on an existing proof |
-| `melvyna run research --problem PATH --profile PROFILE` | Start a bounded investigation. Sibling tasks are `literature`, `notation`, `explain`, `compute` and `formalize`. |
+| `melvyna run audit --problem PATH --proof PATH --live` | Produce two independent reports on an existing proof |
+| `melvyna run research --problem PATH --profile PROFILE --live` | Start a bounded investigation. Sibling tasks are `literature`, `notation`, `explain`, `compute` and `formalize`. |
 | `melvyna resume RUN_ID` | Continue from durable work with the remaining original budget |
-| `melvyna bench plan --suite firstproof-pilot` | Validate inputs, model assignments, quotas and worst-case reservations without inference |
-| `melvyna bench run --manifest PATH` | Execute the frozen arms with fresh contexts and a live budget |
+| `melvyna bench plan --suite firstproof-pilot` | Freeze the trusted inputs, project catalog, model assignments and worst-case request limits without inference. Account quota is separate. |
+| `melvyna bench run --manifest PATH --live` | Execute frozen arms with fresh contexts and a live budget |
 | `melvyna report RUN_ID` | Export the note, unresolved work, evidence references, blinded candidates, resource totals and grading status |
 
-### Proposed limits
+### Default limits
 
 Offline is the default. Use a separate live profile with an explicit team quota allowance, wall time, call count, input and output ceilings, concurrency and any applicable monetary cap. The following are initial engineering limits, not an authorization to spend.
 

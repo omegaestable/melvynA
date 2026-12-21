@@ -1,0 +1,12 @@
+{
+  "version": "local-v1",
+  "credit": "melvynA demonstration",
+  "statements": {
+    "Identity 1": {
+      "statement": "2(x² + y²) − (x + y)² = (x − y)²",
+      "hypotheses": [
+        "x and y are real"
+      ]
+    }
+  }
+}

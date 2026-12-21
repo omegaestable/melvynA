@@ -1,0 +1,341 @@
+"""Isolated role packets, bounded repair and blind review."""
+
+import asyncio
+import re
+import time
+
+from .credentials import ProblemError
+from .domain import Blocker, Claim, Ledger, gate, parse_review
+from .evaluation import prompt_digest
+from .roles import DIAGNOSIS, POLICY, QUICK, card
+from .storage import digest
+
+
+def family(model):
+    return model.split("/")[0]
+
+
+def manuscript(text):
+    line, _, body = text.strip().partition("\n")
+    match = re.fullmatch(r"STATUS:\s*(PROOF|DISPROOF|PARTIAL)", line.strip())
+    return (match[1].lower(), body.strip()) if match else ("unclassified", text.strip())
+
+
+async def pair(*tasks):
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    for r in results:
+        if isinstance(r, BaseException):
+            raise r
+    return results
+
+
+async def reviews(s, job, candidate, version, contributors):
+    problem = job["problem"]
+    seats = job["seats"]
+    roles = ("referee_a", "referee_b")
+    families = {family(seats[role]) for role in roles}
+    if len(families) != 2 or families.intersection(contributors):
+        raise ProblemError("Independent reviewers unavailable")
+    packet = {"original": problem, "manuscript": candidate}
+    if job.get("sources"):
+        packet["sources"] = job["sources"]
+
+    async def inspect(role):
+        slot = f"{job['id']}/{version}/{role}"
+        system = card(role) + ("\n" + QUICK if s.manifest.get("quick") else "")
+        r = await s.ask(slot, role, seats[role], system, packet)
+        if r.status != "ok":
+            raise ProblemError(role + " unavailable: " + (r.error or r.status))
+        report = parse_review(r.text, problem, candidate, role, family(seats[role]))
+        s.log.checkpoint("review/" + slot, report.model_dump())
+        return report
+
+    return await pair(*(inspect(role) for role in roles))
+
+
+async def require(s, slot, role, model, system, packet):
+    r = await s.ask(slot, role, model, system, packet)
+    if r.status != "ok":
+        raise ProblemError(role + " failed: " + (r.error or r.status))
+    return r.text
+
+
+async def routine(s, job, task):
+    from .tooling import check_candidate
+
+    seats = job["seats"]
+    packet = {"original": job["problem"], "sources": job.get("sources", [])}
+    if job.get("hypotheses"):
+        packet["available_hypotheses"] = job["hypotheses"]
+    if job.get("header"):
+        packet["fixed_lean_header"] = job["header"]
+    output = await require(s, job["id"] + "/draft", task, seats["author"], card(task), packet)
+    s.log.checkpoint("draft/" + job["id"], {"text": output})
+
+    def inspect(version, text):
+        key = f"tool/{job['id']}/{version}"
+        return s.log.result(key) or s.log.checkpoint(key, check_candidate(task, job, text))
+
+    evidence = inspect(1, output)
+    # A missing runtime cannot be fixed by asking for another proof.
+    if (
+        task == "formalize"
+        and job.get("header")
+        and (
+            evidence["status"] in {"failed", "rejected"}
+            or evidence.get("axioms_ok") is False
+            and evidence["status"] == "ok"
+        )
+    ):
+        repair = await s.ask(
+            job["id"] + "/revision",
+            task,
+            seats["author"],
+            card(task),
+            {
+                **packet,
+                "previous_body": output,
+                "diagnostic": evidence.get("reason", evidence.get("output", ""))[:4000],
+            },
+        )
+        if repair.status == "ok" and repair.text != output:
+            output = repair.text
+            s.log.checkpoint("revision/" + job["id"], {"text": output})
+            evidence = inspect(2, output)
+    check = await require(
+        s,
+        job["id"] + "/check",
+        "checker",
+        seats["referee_a"],
+        card("checker"),
+        {**packet, "artifact": output},
+    )
+    return {
+        "status": "proposal",
+        "text": output,
+        "independent_check": check,
+        "mechanical": evidence,
+    }
+
+
+async def explain_result(s, job, result):
+    """The final reader can explain gaps but cannot modify or approve the candidate."""
+    next_steps = [{"finding": r["finding"], "test": r["test"]} for r in result["review"]]
+    packet = {
+        "original": job["problem"],
+        "manuscript": result["text"],
+        "disposition": result["status"],
+        "review_findings": next_steps,
+    }
+    try:
+        note = await require(
+            s, job["id"] + "/explain", "explain", job["seats"]["strategy"], card("explain"), packet
+        )
+        return {**result, "explanation": note}
+    except ProblemError as exc:
+        return {**result, "explanation_unavailable": str(exc)}
+
+
+async def solve(s, job):
+    name = job["id"]
+    m = s.manifest
+    seats = job["seats"]
+    problem = job["problem"]
+    if digest(problem) != job["sha256"]:
+        raise ProblemError("Statement digest mismatch")
+    if job["arm"].startswith("S-"):
+        text = await require(
+            s,
+            name + "/baseline",
+            "baseline",
+            seats["author"],
+            "",
+            m["baseline"].replace("[Question]", problem),
+        )
+        return {"status": "one_shot", "text": text, "sha256": digest(text), "review": "unreviewed"}
+    if m["kind"] not in ("pilot", "research", "audit"):
+        return await routine(s, job, m["kind"])
+    if m["kind"] == "audit":
+        candidate = job["proof"]
+        disposition = "submitted"
+        contributors = set(job.get("author_families", []))
+    elif m.get("quick"):
+        contributors = {family(seats["author"]), *job.get("author_families", [])}
+        packet = {"original": problem}
+        if job.get("sources"):
+            packet["sources"] = job["sources"]
+        text = await require(
+            s, name + "/author", "author", seats["author"], card("author") + "\n" + QUICK, packet
+        )
+        disposition, candidate = manuscript(text)
+    else:
+        contributors = {family(seats[k]) for k in ("author", "strategy", "skeptic")}
+        packet = {"original": problem}
+        if job.get("sources"):
+            packet["sources"] = job["sources"]
+        routes = await pair(
+            *(
+                require(s, name + "/" + role, role, seats[role], card(role), packet)
+                for role in ("strategy", "skeptic")
+            )
+        )
+        s.log.checkpoint(
+            "routes/" + name, {"routes": routes, "distinct_text": routes[0] != routes[1]}
+        )
+        if m.get("blocker"):
+            b = Blocker.model_validate(m["blocker"])
+            opinion = await require(
+                s,
+                name + "/diagnose",
+                "diagnose",
+                seats["skeptic"],
+                POLICY + "\n" + DIAGNOSIS,
+                {"original": problem, "attempts": routes, "obstruction": b.model_dump()},
+            )
+            decision, _, reason = opinion.strip().partition("\n")
+            confirmed = decision.strip() == "BLOCKED" and len(reason.strip()) >= 40
+            s.log.checkpoint(
+                "diagnosis",
+                {"confirmed": confirmed, "packet": digest(b.model_dump()), "opinion": opinion},
+            )
+        if m.get("blocker") and confirmed:
+            answer = await s.consult(b)
+            if answer.status != "ok":
+                raise ProblemError("Professor consultation unresolved")
+            checked = await pair(
+                *(
+                    require(
+                        s,
+                        name + "/consult/" + role,
+                        role,
+                        seats[who],
+                        card(role),
+                        {"original": problem, "proposal": answer.text},
+                    )
+                    for role, who in (("reconstruct", "strategy"), ("skeptic", "skeptic"))
+                )
+            )
+            routes.extend(checked)
+        text = await require(
+            s,
+            name + "/author",
+            "author",
+            seats["author"],
+            card("author"),
+            {**packet, "proposed_routes": routes},
+        )
+        disposition, candidate = manuscript(text)
+
+    for version in (1, 2):
+        if not candidate:
+            raise ProblemError("Missing manuscript")
+        base = f"{name}/{version}"
+        s.log.checkpoint(
+            "candidate/" + base,
+            {"text": candidate, "sha256": digest(candidate), "intent": disposition},
+        )
+        reports = await reviews(s, job, candidate, version, contributors)
+        passed = gate(problem, candidate, reports, contributors)
+        accepted = passed and disposition in ("proof", "disproof", "submitted")
+        status = "partial" if disposition == "partial" else "disputed"
+        if m["kind"] == "audit":
+            status = "double_reviewed" if accepted else "disputed"
+        elif accepted:
+            status = "candidate_" + disposition
+        claim = Claim(
+            id="target",
+            statement=problem,
+            scope="target",
+            support="argument" if accepted else "conjecture",
+            evidence=[digest(candidate)],
+            review="double_reviewed" if accepted else "disputed",
+            objections=[r.finding for r in reports if r.verdict != "pass"],
+        )
+        ledger = Ledger(claims={"target": claim})
+        result = {
+            "status": status,
+            "text": candidate,
+            "sha256": digest(candidate),
+            "version": version,
+            "review": [r.model_dump() for r in reports],
+            "ledger": ledger.model_dump(),
+            "intent": disposition,
+            "closed": ledger.closed("target"),
+        }
+        s.log.checkpoint("assessed/" + base, result)
+        if (
+            accepted
+            or m["kind"] == "audit"
+            or m.get("compact")
+            or m.get("quick")
+            or version == 2
+            or disposition == "partial"
+            or not any(r.verdict in ("gap", "invalid") for r in reports)
+        ):
+            return result
+        if not any(row["slot"] == name + "/repair" for row in s.log.rows()) and (
+            s.log.remaining() < 3 or s.log.deadline - time.time() <= s.cap["review_seconds"]
+        ):
+            return result
+        text = await require(
+            s,
+            name + "/repair",
+            "repair",
+            seats["author"],
+            card("repair"),
+            {
+                **packet,
+                "manuscript": candidate,
+                "objections": [
+                    {"crux": r.crux, "finding": r.finding, "test": r.test} for r in reports
+                ],
+            },
+        )
+        new_status, repaired = manuscript(text)
+        if not repaired or repaired == candidate:
+            return result
+        disposition, candidate = new_status, repaired
+
+
+async def execute(s):
+    if s.manifest["roles"] != prompt_digest(s.manifest["kind"], s.manifest.get("quick", False)):
+        raise ProblemError("Role definitions changed. Start a new run.")
+
+    async def run_job(job):
+        name = job["id"]
+        label = "result/" + name
+        if s.log.result(label):
+            return
+        try:
+            result = await solve(s, job)
+            if s.manifest["kind"] == "research" and not s.manifest.get("quick"):
+                result = await explain_result(s, job, result)
+        except ProblemError as e:
+            result = s.log.result("assessed/" + name + "/1") or {"status": "blocked"}
+            result = {**result, "interruption": str(e)}
+            if not result.get("text"):
+                prior = (
+                    s.log.result("candidate/" + name + "/1")
+                    or s.log.result("revision/" + name)
+                    or s.log.result("draft/" + name)
+                )
+                if prior:
+                    result.update(text=prior["text"], review="incomplete")
+                    if s.manifest["kind"] in {"research", "pilot"}:
+                        result.update(
+                            status="unreviewed",
+                            intent=prior.get("intent"),
+                            closed=False,
+                            sha256=digest(prior["text"]),
+                        )
+        s.log.checkpoint(label, result)
+        print(name, result["status"], result.get("interruption", ""), flush=True)
+
+    jobs = s.manifest["jobs"]
+    if s.manifest["kind"] == "pilot" and s.cap["parallel"] > 2:
+        # Independent arms have disjoint packets and share the same dispatch semaphore.
+        await pair(*(run_job(job) for job in jobs))
+    else:
+        for job in jobs:
+            await run_job(job)
+    s.log.verify()

@@ -1,6 +1,6 @@
 # Open Math OS field guide
 
-**Reference snapshot, 21 December 2026.** The [official reference](https://os.openmathmodel.org/v1/doc) and [OpenAPI document](https://os.openmathmodel.org/v1/openapi.json) reported API v0.72.3, OpenAPI 3.1.0 and 191 paths. The following is a design for using the research-relevant operations. The setup examples have been inspected. Account access, quotas and individual model behavior still need live verification.
+**Reference snapshot, 21 December 2026.** The [official reference](https://os.openmathmodel.org/v1/doc) and [OpenAPI document](https://os.openmathmodel.org/v1/openapi.json) reported API v0.72.3, OpenAPI 3.1.0 and 191 paths. The CLI uses the direct Model API. See [validation](validation.md) for the observed behavior. The Platform section is reference material for future work.
 
 ## Credentials
 
@@ -12,34 +12,28 @@ Use separate clients with explicit, immutable origins. A key never travels to an
 | `OPENAI_API_KEY` | OpenAI bearer, only to `https://api.openai.com/v1`. | An eligible Professor consultation only |
 | `OPENMATHOS_PLATFORM_KEY` | Platform key, prefix `nuc_oc_`, acts as the account across its teams. Same Open Math OS base, distinct client and permissions. | Optional, explicitly scoped native operations only |
 
-**Local handoff.** At kickoff the two credentials were in unsaved editor buffers. The simplest proposed loader accepts environment variables first, or two explicitly named, ignored files, `.secrets/openmathos.txt` and `.secrets/openai.txt`. Save each buffer to its corresponding path. Support either one raw value or the single nonblank value following a line containing only `---` for Open Math OS or `...` for OpenAI. Reject missing, conflicting or ambiguous values without echoing them. Check ignored and untracked status before loading. Never search the rest of the filesystem for keys. The runner need not read OpenAI credentials until the gate passes. Offline work requires none.
+**Local loading.** The runner checks environment variables first, then explicitly named ignored files `.secrets/openmathos.txt` and `.secrets/openai.txt`. Use either one raw value or the single nonblank value following a line containing only `---` for Open Math OS or `...` for OpenAI. Missing, conflicting and ambiguous values fail without echoing them. The loader checks for ignored, untracked files before reading. The OpenAI key is read only on eligible dispatch. Offline work requires neither credential.
 
 The Open Math OS key type is important. A Platform key can discover models, yet it cannot stand in for a project Model key at inference. A Model key cannot operate a cloud project. Missing Platform access does not block the direct council. No API key belongs in a committed example, issue, release or PR.
 
-## Initial assignments
+## Project assignments
 
-The [OpenClaw guide](https://os.openmathmodel.org/v1/doc/openclaw) lists ten original model IDs. The [public showcase](https://www.openmathmodel.org/) shows a smaller set. These are **proposed starting assignments**, not measured strengths or a claim that all ten are enabled for this project. The guide's context figures are approximate total windows. Discover exact capacities before scheduling.
+The [OpenClaw guide](https://os.openmathmodel.org/v1/doc/openclaw) lists a broader catalog. The project's deliberate selection is the four original IDs below. The live discovery snapshot on 21 December 2026 reported the following capabilities. These bindings describe jobs, without assuming a ranking.
 
-| Model and original ID | Guide input / context | Initial roles | First calibration |
+| Worker | Modalities and context | Reasoning choices (default bold) | Current assignments |
 | --- | --- | --- | --- |
-| DeepSeek V4.1 Flash 1214 · `deepseek/deepseek-v4.1-flash` | text + image, ~1M | Experimental programmer, counterexample searcher, Lean tactic repair | Reproduce a small exact witness and fix a failing lemma |
-| Kimi K3.1 Pro · `moonshotai/kimi-k3.1-pro` | text + image, ~1M | Research lead, proof author, structural solver | Turn a proposed reduction into a complete implication with constants |
-| Mistral 5 Flash · `mistralai/mistral-5-flash` | text + image, ~1M | Literature scout, source extractor, alternative strategist | Locate the exact theorem and distinguish a near match |
-| Mistral 5 Nano · `mistralai/mistral-5-nano` | text + image, ~1M | Symbol indexer, citation normalizer, experiment case generator | Detect a variable collision and deduplicate versioned sources |
-| Mistral Large 4 · `mistralai/mistral-large-4-0` | text + image, ~1M | Adversarial referee B, conceptual expositor, proof editor | Catch a false converse and produce a faithful proof map |
-| Muse Spark Open · `meta/muse-spark-open` | text + image, ~1M | Geometric brainstormer, figure reader, example builder | Recover diagram hypotheses and separate observations from claims |
-| Inkling 2 Small · `thinkingmachines/inkling-2-small` | text + image, 262,144 | Notation editor, hypothesis extractor, ledger curator | Round-trip a statement with nested scopes and overloaded symbols |
-| GLM 5.3 Flash · `z-ai/glm-5.3-flash` | text + image, ~1M | Source checker, test programmer, Lean library scout | Check applicability and identify an exact library declaration |
-| GLM 5.3 · `z-ai/glm-5.3` | text, ~1M | Reconstruction referee A, rigorous solver, Lean translator | Reconstruct a missing inference and audit its quantifier order |
-| Nemotron 3 · `nvidia/nemotron-3-super-120b-a12b` | text, 262,144 | Independent skeptic, numerical replicator, special-case solver | Find a boundary failure and reproduce it independently |
+| Kimi K3.1 Pro · `moonshotai/kimi-k3.1-pro` | text + image, 1,048,000 | low, **high**, max | Retired after the latency study. Historical runs only. |
+| Inkling 2 Small · `thinkingmachines/inkling-2-small` | text + image, 262,144 | low, medium, **high**, xhigh | Counterexamples, alternate author, notation, literature |
+| GLM 5.3 · `z-ai/glm-5.3` | text, 1,048,000 | low, **high**, max | Reconstruction referee, independent checker, Lean prover |
+| Muse Spark Open · `meta/muse-spark-open` | text + image, 1,048,000 | low, medium, high, **xhigh**, max | Adversarial referee, case analysis and counterexample testing |
 
-Assign roles per artifact, never permanently. Different Mistral variants count as one family for independence, as do the two GLMs. Do not let an author, substantive contributor or editor review their own result. For example, with Kimi as author, GLM and Mistral Large may review only if they have stayed out of drafting. A model can hold other jobs on a different ticket. Use one worker for a small task. The table is a roster, not a ten-call minimum.
+The CLI sends text. The three active families are GLM, Inkling and Muse. Availability in discovery does not guarantee inference service. New pilot plans rotate GLM and Inkling as authors. Muse holds a review seat. The larger [council](runner.md#100-agent-council) records an explicit fallback if the first Muse call fails. Only distinct noncontributing families can approve a manuscript.
 
 ## Direct Model API
 
 1. **Discover.** Send `GET /v1/models` with the Model bearer, no body, no `client_version`, no Anthropic headers and normally no limit. This gives original IDs in `data[]`. When paginated, advance `after_id` from `last_id` while `has_more`, failing on repeated cursors. `client_version` can select a Codex catalog shape. Epoch creation dates mean unknown.
 2. **Snapshot.** Save a sanitized catalog and digest per run. Read `id`, `owned_by`, `name`, `input_modalities`, `context_window`, `supported_reasoning_efforts`, `default_reasoning_effort` and `capabilities`. Use `id` verbatim. `context_length` mirrors the context window and `input` mirrors modalities. Never infer an output limit, release date, tool availability or actual account quota from those fields.
-3. **Bind.** Intersect live IDs with the configured roster, allowed modalities and role qualifications. Report absent models. Assign newly discovered IDs provisional roles such as notation extraction and case generation for calibration. Require a reviewed family mapping before blind review. Lock the roster, transport, prompt versions and effective settings for a benchmark block. No mid-block substitutions.
+3. **Bind.** Intersect live IDs with the approved roster and required modalities. Report missing seats. Extra IDs are ineligible. Lock roster, transport, prompt versions and settings for each benchmark block. Do not substitute mid-block.
 4. **Choose reasoning.** Named levels are model-specific and ordered low to high. Use the explicit default field or omit an override. A list of `off` and `on` indicates a switch, mapped in Chat Completions to `reasoning.enabled` as a boolean. An empty list declares no configurable choice. Do not turn `on` into an effort string. Begin with defaults, then compare a supported higher level on difficult tasks in a separate experiment. Confirm accepted fields by a bounded probe.
 5. **Call.** Use `POST /v1/chat/completions` as the initial worker transport, with `model` and `messages`. Omit team and project. One request produces one answer, and `n` is ignored. Make separate, metered calls for independent samples. Initially request non-streaming text with a typed result envelope, validate locally and bound any repair. Use structured output or tools only after model-specific checks.
 6. **Account.** Save finish status, usage as returned, timings, provider and model identity, request ID when present and sanitized error class. Unknown billing or token fields stay unknown. Include tool overhead and retries. Never classify truncation, an interrupted stream or a schema failure as a mathematical answer.
@@ -80,7 +74,7 @@ Send only a [qualified obstruction](research.md#when-the-professor-enters), with
 
 ## Setup references
 
-The seven [official setup guides](https://os.openmathmodel.org/v1/doc#description/model-api) also have agent-readable versions linked below. They describe client configurations. The proposed runner uses direct HTTPS and leaves existing clients unchanged.
+The seven [official setup guides](https://os.openmathmodel.org/v1/doc#description/model-api) have agent-readable versions linked below. They describe client configurations. The runner uses direct HTTPS and leaves existing clients unchanged.
 
 - [Codex](https://os.openmathmodel.org/v1/doc/codex.md) uses Responses with an online catalog. A local catalog can take precedence. [Claude Code](https://os.openmathmodel.org/v1/doc/claude.md) uses the origin and Messages aliases. Both direct integrations are marked experimental.
 - [OpenCode](https://os.openmathmodel.org/v1/doc/opencode.md) documents distinct 1.x and 2.x settings and a cold-start discovery race. Await discovery before scheduling. [Pi](https://os.openmathmodel.org/v1/doc/pi.md) also caches discovery.

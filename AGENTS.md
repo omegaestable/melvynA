@@ -1,6 +1,6 @@
 # Working in melvynA
 
-This repository supports research mathematicians. Keep the exact question, the best justified result and the remaining obstacle easy to find. The kickoff deliverables are specifications. Check the current tree before assuming any command or provider integration exists.
+This repository supports research mathematicians. Keep the exact question, the best justified result and the remaining obstacle easy to find. Read [the local runner guide](docs/runner.md) for current behavior and [the validation record](docs/validation.md) before interpreting results.
 
 ## Where to start
 
@@ -17,7 +17,7 @@ This repository supports research mathematicians. Keep the exact question, the b
 
 ## Provider boundaries
 
-- Use project-scoped direct Open Math OS inference for controlled worker assignments. Native Ultramath uses the separate Platform API and cannot guarantee a member assignment.
+- Live workers are Inkling 2 Small, GLM 5.3 and Muse Spark Open. Kimi is retired. Keep historical records readable. Discovery never grants permission to add another worker. Use direct project-scoped Open Math OS inference.
 - Keep the Professor fixed at `gpt-6.3-astra` with maximum reasoning effort, outside rotation. Only a qualifying mathematical blocker may reach it. No routine reviews, benchmark grading, smoke generations or automatic model upgrades.
 - Keep credentials local. Do not inspect or print editor buffers to find keys. Never send raw repository contents or private run logs as a prompt. Keep model and platform credentials separate from OpenAI and from generated programs.
 - Separate offline, live and externally published results. Identify actual checks, unavailable tools, incurred costs and unresolved errors. Respect the current user's requested phase.

@@ -1,0 +1,22 @@
+[project]
+name = "melvyna"
+version = "0.1.0"
+description = "Evidence-first mathematical research with Open Math OS"
+requires-python = ">=3.12,<3.14"
+dependencies = ["httpx>=0.28,<1", "pydantic>=2.10,<3"]
+
+[project.scripts]
+melvyna = "melvyna.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11.7,<0.12"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.12,<1"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
