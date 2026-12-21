@@ -165,7 +165,7 @@ def hard_obstruction(blocker):
     )
 
 
-def qualify(blocker, manifest, remaining, seconds):
+def qualify(blocker, manifest, remaining, seconds, *, professor_output=None):
     cap = manifest["limits"]
     if (
         manifest["kind"] != "research"
@@ -181,7 +181,8 @@ def qualify(blocker, manifest, remaining, seconds):
     if not all(rates.get(k, 0) > 0 for k in ("input", "output")):
         raise ProblemError("No Professor price bound")
     cost = (
-        cap["input"] * rates["input"] + cap.get("professor_output", cap["output"]) * rates["output"]
+        cap["input"] * rates["input"]
+        + (professor_output or cap.get("professor_output", cap["output"])) * rates["output"]
     ) / 1_000_000
     if not 0 < cost <= cap.get("usd", 0):
         raise ProblemError("No Professor cost reserve")

@@ -134,15 +134,17 @@ cases and all characteristics. No claim about other hyperfields is requested.
     return restriction + statement.removeprefix(intro)
 
 
-def current_panel(author):
+def current_panel(author, *, include_muse=False):
     other = "glm" if author == "inkling" else "inkling"
-    return {
+    seats = {
         "author": ROSTER[author],
         "strategy": ROSTER[author],
         "skeptic": ROSTER[author],
         "referee_a": ROSTER[other],
-        "referee_b": ROSTER["muse"],
     }
+    if include_muse:
+        seats["referee_b"] = ROSTER["muse"]
+    return seats
 
 
 def make_plan(
@@ -157,7 +159,7 @@ def make_plan(
     councils=None,
     quick=False,
     parallel=2,
-    version=2,
+    version=3,
 ):
     if type(parallel) is not int or not 1 <= parallel <= 8:
         raise ProblemError("Parallelism must be between 1 and 8")
@@ -186,8 +188,9 @@ def make_plan(
         raise ProblemError("The full-question evaluation requires all arms")
     if version == 1:
         team = bindings(models, use_muse)
-    elif version == 2:
-        team = {k: ROSTER[k] for k in ACTIVE}
+    elif version in (2, 3):
+        names = ("glm", "inkling", "muse") if version == 2 else ACTIVE
+        team = {k: ROSTER[k] for k in names}
         if not set(team.values()) <= models.keys():
             raise ProblemError("Missing worker in active roster")
     else:
@@ -214,15 +217,18 @@ def make_plan(
                     "sha256": digest(cases[case]),
                     "seats": panel(team, author, use_muse)
                     if version == 1
-                    else current_panel(author),
+                    else current_panel(author, include_muse=version == 2),
                 }
             )
-    budget = limits(24, 3600) if compact else limits(36)
+    reviews = 1 if version == 3 else 2
+    council_calls = 3 + reviews + (0 if compact else 1 + reviews)
+    count = sum(1 if j["arm"].startswith("S-") else council_calls for j in jobs)
+    budget = limits(count, 3600) if compact else limits(count)
     if extra:
-        budget = limits(sum(1 if j["arm"].startswith("S-") else 5 for j in jobs), 2100)
+        budget = limits(count, 2100)
     if quick:
         extra["quick"] = True
-        budget = limits(3 * len(jobs), 1200, 8192, 300)
+        budget = limits((1 + reviews) * len(jobs), 1200, 8192, 300)
     budget["parallel"] = parallel
     return safe_input(
         dict(
@@ -241,7 +247,9 @@ def make_plan(
             roles=prompt_digest(quick=quick),
             limits=budget,
             policy="closed-book; no tools, human assistance or Professor; no automatic retries",
-            comparison="team (GLM and Inkling alternate authors, Muse reviews)"
+            comparison="team (GLM and Inkling alternate authors and single blind referees)"
+            if version == 3
+            else "team (GLM and Inkling alternate authors, Muse reviews)"
             if version == 2
             else "author"
             if use_muse

@@ -137,11 +137,19 @@ class Journal:
                 raise ProblemError("Monetary limit reached")
             if self.remaining() < 1 or time.time() >= self.deadline:
                 raise ProblemError("Run budget exhausted")
-            if (
-                role == "professor"
-                and self.db.execute("SELECT 1 FROM calls WHERE role='professor'").fetchone()
-            ):
-                raise ProblemError("Professor already consulted")
+            if role == "professor":
+                count = self.db.execute(
+                    "SELECT count(*) FROM calls WHERE role='professor'"
+                ).fetchone()[0]
+                match = re.fullmatch(r"consult(?:/wave-([2-4]))?", slot)
+                if not match:
+                    wave = 0
+                elif match[1] is None:
+                    wave = 1
+                else:
+                    wave = int(match[1])
+                if not match or wave != count + 1 or wave > self.manifest.get("professor_waves", 1):
+                    raise ProblemError("Professor wave is outside the approved sequence")
             if (
                 self.db.execute("SELECT count(*) FROM calls WHERE status='pending'").fetchone()[0]
                 >= self.limits["parallel"]
@@ -152,13 +160,15 @@ class Journal:
                 claims = self.path.parents[1] / "consultations"
                 claims.mkdir(exist_ok=True)
                 key = digest(self.manifest["jobs"][0]["problem"])
+                lock_path = claims / key
                 try:
-                    with (claims / key).open("x", encoding="ascii") as lock:
+                    with lock_path.open("x", encoding="ascii") as lock:
                         lock.write(self.id)
                 except FileExistsError:
-                    raise ProblemError(
-                        "A consultation is already reserved for this problem"
-                    ) from None
+                    if lock_path.read_text(encoding="ascii") != self.id:
+                        raise ProblemError(
+                            "A consultation is already reserved for this problem"
+                        ) from None
             self.db.execute(
                 "INSERT INTO calls VALUES (?,?,?,?,?,NULL,'pending',?,NULL,?)",
                 (slot, fingerprint, request["model"], role, time.time(), self.put(request), cost),

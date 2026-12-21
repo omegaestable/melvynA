@@ -6,7 +6,7 @@ import time
 from .credentials import ProblemError
 from .domain import gate, parse_review
 from .evaluation import extract
-from .providers import ROSTER, Receipt
+from .providers import ACTIVE, ROSTER, Receipt
 from .roles import POLICY, QUICK, card
 from .scheduler import limits, snapshot
 from .storage import digest, safe_input
@@ -93,7 +93,7 @@ HYPERFIELD_TRACKS = [
 
 def plan(models, data, *, hyperfield=False):
     cases, _ = extract(data)
-    pool = [ROSTER[k] for k in ("glm", "inkling", "muse") if ROSTER[k] in models]
+    pool = [ROSTER[k] for k in ACTIVE if ROSTER[k] in models]
     if not {ROSTER["glm"], ROSTER["inkling"]} <= set(pool):
         raise ProblemError("GLM and Inkling are required for the rotation")
     if ROSTER["kimi"] not in models:
@@ -125,7 +125,8 @@ def plan(models, data, *, hyperfield=False):
             "effort": "low",
             "allow_openai": False,
             "postdoc": ROSTER["kimi"],
-            "limits": {**limits(100, 14400, 24576, 900), "parallel": 7},
+            "referees_per_panel": 1,
+            "limits": {**limits(9 * len(jobs), 14400, 24576, 900), "parallel": 7},
             "cooldown": 60,
             "collaboration": "Name the earlier step you are addressing. Give a new derivation, an explicit correction, a different example, or a sharper bound. Never repeat a checked case unless identifying a mistake. State what your contribution changes and the next unsolved step.",
             "policy": "Matched initial prompts, then three stages of shared work within each author family. Carry earlier work on the same question. No retries. Two consecutive outages pause a family for 60 seconds. Missing independent reviews prevent promotion.",
@@ -139,7 +140,9 @@ def assignments(m):
         i = job["rotation"] % 2
         author = m["pool"][i]
         seats = {k: author for k in (*SPECIALISTS, "author")}
-        seats.update(postdoc=m["postdoc"], referee_a=m["pool"][1 - i], referee_b=ROSTER["muse"])
+        seats.update(postdoc=m["postdoc"], referee_a=m["pool"][1 - i])
+        if m.get("referees_per_panel", 2) == 2:
+            seats["referee_b"] = ROSTER["muse"]
         result[job["id"]] = seats
     return result
 
@@ -314,7 +317,8 @@ async def run(s):
             if body and r.status == "ok":
                 return parse_review(r.text, j["problem"], body, role, family(seats[role]))
 
-        reports = [r for r in await asyncio.gather(inspect("referee_a"), inspect("referee_b")) if r]
+        referees = [role for role in ("referee_a", "referee_b") if role in seats]
+        reports = [r for r in await asyncio.gather(*(inspect(role) for role in referees)) if r]
         contributors = {family(seats[k]) for k in ("author", *notes) if k in seats}
         if "prior_panel" in notes:
             contributors.add(family(m["postdoc"]))

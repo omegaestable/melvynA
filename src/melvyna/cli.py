@@ -54,9 +54,7 @@ def parser():
     p = argparse.ArgumentParser(prog="melvyna", description=__doc__)
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
-    council = sub.add_parser(
-        "council", help="100 rotated assignments on the two First Proof questions"
-    )
+    council = sub.add_parser("council", help="Rotated assignments on the two First Proof questions")
     council.add_argument("--live", action="store_true")
     council.add_argument(
         "--hyperfield", action="store_true", help="Use all five pairs on Batch 3 Problem 5"
@@ -103,7 +101,7 @@ def parser():
     q.add_argument("--header", type=Path)
     q.add_argument("--author", choices=["glm", "inkling"])
     q.add_argument(
-        "--quick", action="store_true", help="One focused research draft and two blind reviews"
+        "--quick", action="store_true", help="One focused research draft and a blind review"
     )
     q.add_argument("--worker", choices=TEAM, help="Select a specialist for a routine task")
     q.add_argument(
@@ -126,6 +124,18 @@ def parser():
         "--professor-output",
         type=int,
         help="Professor-only token ceiling, including reasoning (1–128000)",
+    )
+    q.add_argument(
+        "--professor-waves",
+        type=int,
+        default=1,
+        help="Explicitly authorized Professor rounds, doubling the output ceiling each round (1–4)",
+    )
+    q.add_argument(
+        "--http-retry-budget",
+        type=int,
+        default=0,
+        help="Bounded extra attempts for explicit HTTP 502/503/504 worker responses",
     )
     q.add_argument("--usd", type=float, default=0)
     q.add_argument(
@@ -164,13 +174,13 @@ def parser():
         help="Concurrent requests across independent arms",
     )
     plan.add_argument(
-        "--quick", action="store_true", help="Three requests per selected quotient council"
+        "--quick", action="store_true", help="Two requests per selected quotient council"
     )
     plan.add_argument(
-        "--compact", action="store_true", help="One draft per council, no repair, 24 calls maximum"
+        "--compact", action="store_true", help="One draft per council, no repair, 20 calls maximum"
     )
     plan.add_argument(
-        "--three-family", action="store_true", help="Use the current three-family roster (default)"
+        "--three-family", action="store_true", help="Compatibility alias for the current roster"
     )
     plan.add_argument("--out", type=Path, default=HOME / "plan.json")
     run = subbench.add_parser("run")
@@ -183,6 +193,10 @@ def parser():
 
 
 def research_manifest(args, models):
+    if not 0 <= args.http_retry_budget <= 10:
+        raise ProblemError("HTTP retry budget must be between 0 and 10")
+    if not 1 <= args.professor_waves <= 4:
+        raise ProblemError("Professor waves must be between 1 and 4")
     team = {name: ROSTER[name] for name in TEAM if ROSTER[name] in models}
     if args.quick and (args.task != "research" or args.allow_openai or args.blocker):
         raise ProblemError("Quick mode is for worker-only research")
@@ -266,13 +280,13 @@ def research_manifest(args, models):
         "jobs": [job],
         "catalog": snapshot(models),
         "effort": effort,
-        "limits": limits(9, output=24576) if args.task == "research" else limits(2),
+        "limits": limits(7, output=24576) if args.task == "research" else limits(2),
         "allow_openai": False,
     }
     if args.task == "formalize" and args.header:
         m["limits"]["calls"] = 3
     if args.quick:
-        m.update(quick=True, limits=limits(3, 1200, 8192, 300))
+        m.update(quick=True, limits=limits(2, 1200, 8192, 300))
     if args.blocker:
         from .domain import hard_obstruction
 
@@ -285,8 +299,16 @@ def research_manifest(args, models):
             raise ProblemError("Kimi Pro missing from catalog")
         models[ROSTER["kimi"]].options(effort)
         m.update(blocker=blocker.model_dump(), postdoc=ROSTER["kimi"])
-        m["limits"]["calls"] = 10
-    if args.allow_openai or args.price_ceiling or args.usd or args.professor_output is not None:
+        m["limits"]["calls"] += 1
+    m["limits"]["http_retry_budget"] = args.http_retry_budget
+    m["limits"]["calls"] += args.http_retry_budget
+    if (
+        args.allow_openai
+        or args.price_ceiling
+        or args.usd
+        or args.professor_output is not None
+        or args.professor_waves > 1
+    ):
         if not (
             args.task == "research"
             and args.allow_openai
@@ -300,18 +322,32 @@ def research_manifest(args, models):
         m.update(
             allow_openai=True,
             price_ceiling=dict(zip(("input", "output"), args.price_ceiling)),
+            professor_waves=args.professor_waves,
         )
-        m["limits"].update(calls=13, usd=args.usd)
+        m["limits"].update(
+            calls=8 + 4 * args.professor_waves + args.http_retry_budget,
+            usd=args.usd,
+        )
         # An explicit ceiling must fit the authorized cap. Never silently shrink it.
         rate_in, rate_out = args.price_ceiling
-        if args.professor_output is not None:
-            if not 1 <= args.professor_output <= 128000:
-                raise ProblemError("Invalid Professor token ceiling")
-            m["limits"]["professor_output"] = args.professor_output
-        elif (
-            m["limits"]["input"] * rate_in + m["limits"]["output"] * rate_out
-        ) > args.usd * 1_000_000:
-            m["limits"]["professor_output"] = 8192
+        output_cap = args.professor_output
+        if output_cap is None:
+            output_cap = 16384 if args.professor_waves > 1 else m["limits"]["output"]
+        if not 1 <= output_cap <= 128000:
+            raise ProblemError("Invalid Professor token ceiling")
+        m["limits"]["professor_output"] = output_cap
+        professor_caps = [
+            min(128000, output_cap * (2**wave)) for wave in range(args.professor_waves)
+        ]
+        total_reserve = (
+            sum(m["limits"]["input"] * rate_in + cap * rate_out for cap in professor_caps)
+            / 1_000_000
+        )
+        if total_reserve > args.usd:
+            raise ProblemError(
+                f"Professor wave reservations ${total_reserve:.2f} exceed the authorized cap"
+            )
+        m["professor_output_caps"] = professor_caps
         from .domain import qualify
 
         qualify(blocker, m, m["limits"]["calls"], m["limits"]["seconds"])
@@ -447,6 +483,11 @@ async def dispatch(a):
         if any(ROSTER["kimi"] in j.get("seats", {}).values() for j in log.manifest.get("jobs", [])):
             log.close()
             raise ProblemError("Historical Kimi runs are read-only")
+        if any(ROSTER["muse"] in j.get("seats", {}).values() for j in log.manifest["jobs"]) or (
+            log.manifest["kind"] == "council100" and log.manifest.get("referees_per_panel", 2) == 2
+        ):
+            log.close()
+            raise ProblemError("Muse is suspended. Use report to read the historical run.")
         if log.manifest.get("allow_openai") and not a.allow_openai:
             log.close()
             raise ProblemError("Resuming mixed research requires --allow-openai")
@@ -465,6 +506,7 @@ async def dispatch(a):
                         "enabled": snapshot(models),
                         "inactive": [mid for name, mid in ROSTER.items() if mid not in models],
                         "project_roster": TEAM,
+                        "suspended": [ROSTER["muse"]],
                         "hard_math_postdoc": ROSTER["kimi"] if ROSTER["kimi"] in models else None,
                     },
                     indent=2,
@@ -498,8 +540,8 @@ async def dispatch(a):
             print(a.out, digest(plan), plan["comparison"], plan["limits"])
         elif a.action == "run":
             plan = validate_plan(a.manifest, models, source_files())
-            if plan["version"] == 1:
-                raise ProblemError("Retired Kimi plan. Create a new plan.")
+            if plan["version"] != 3:
+                raise ProblemError("Historical benchmark roster. Create a new plan.")
             await run_log(Journal.create(plan), c)
 
 

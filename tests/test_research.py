@@ -29,7 +29,7 @@ def test_restricted_scope_is_separate(roster, dataset, tmp_path):
     path = tmp_path / "restricted.json"
     freeze(plan, path)
     assert validate_plan(path, roster, dataset) == plan
-    for panels, expected in [("F", 5), ("R", 5), ("both", 10)]:
+    for panels, expected in [("F", 4), ("R", 4), ("both", 8)]:
         reduced = make_plan(roster, dataset, suite="firstproof-quotient", councils=panels)
         assert reduced["limits"]["calls"] == expected
         freeze(reduced, path)
@@ -48,15 +48,15 @@ def test_restricted_scope_is_separate(roster, dataset, tmp_path):
     try:
         client = Script()
         asyncio.run(execute(Scheduler(log, client)))
-        assert len(client.sent) == 3 and log.remaining() == 0
-        assert [row["role"] for row in log.rows()] == ["author", "referee_a", "referee_b"]
-        assert len({row["model"] for row in log.rows()}) == 3
+        assert len(client.sent) == 2 and log.remaining() == 0
+        assert [row["role"] for row in log.rows()] == ["author", "referee_a"]
+        assert len({row["model"] for row in log.rows()}) == 2
         assert log.result("result/B3-prob-005-quotient_R")["status"] == "disputed"
     finally:
         log.close()
     with pytest.raises(ProblemError):
         make_plan(roster, dataset, councils="both")
-    assert plan["limits"]["calls"] == 12 and plan["compact"]
+    assert plan["limits"]["calls"] == 10 and plan["compact"]
     assert {job["arm"] for job in plan["jobs"]} == {"S-glm", "S-inkling", "F", "R"}
     assert all(
         job["problem"].count("-xyz") == 3 and job["sha256"] != plan["parent_sha256"]
@@ -99,6 +99,8 @@ def test_mixed_research_gate(roster, tmp_path, reply, expected, quota):
             "--price-ceiling",
             "10",
             "50",
+            "--professor-output",
+            "8192",
             "--usd",
             "1",
             "--live",
@@ -115,12 +117,25 @@ def test_mixed_research_gate(roster, tmp_path, reply, expected, quota):
             if professor:
                 assert payload["model"] == PROFESSOR
                 assert "private statement" not in payload["input"]
-                assert json.loads(payload["input"]) == blocker().model_dump()
+                assert json.loads(payload["input"]) == {"blocker": blocker().model_dump()}
                 self.consultations += 1
                 if quota:
                     return Receipt(status="failed", error="quota")
-                return Receipt(status="ok", text="New sufficient lemma.", actual=PROFESSOR)
-            if "obstruction" in json.loads(payload["messages"][-1]["content"]):
+                text = json.dumps(
+                    {
+                        "summary": "New sufficient lemma.",
+                        "tasks": [
+                            {
+                                "id": "lemma",
+                                "question": "Can the bound be proved by induction?",
+                                "why_decisive": "It would cover all stages of the exhaustion.",
+                                "expected_evidence": "A base case and an inductive step.",
+                            }
+                        ],
+                    }
+                )
+                return Receipt(status="ok", text=text, actual=PROFESSOR)
+            if postdoc:
                 return Receipt(status="ok", text=reply, actual=payload["model"])
             return await super().generate(payload)
 
@@ -128,11 +143,11 @@ def test_mixed_research_gate(roster, tmp_path, reply, expected, quota):
         client = ResearchScript()
         asyncio.run(execute(Scheduler(log, client)))
         assert client.consultations == expected
-        assert len(log.rows()) == 10 + (1 if quota else 3) * expected
+        assert len(log.rows()) == 8 + (1 if quota else 4) * expected
         if quota and expected:
-            assert log.result("consultation_error")["error"] == "quota"
+            assert log.result("consultation/wave-1/error")["error"] == "quota"
             assert any(r["role"] == "author" for r in log.rows())
-        assert sum("/consult/" in row["slot"] for row in log.rows()) == (
+        assert sum("/professor-wave-1/" in row["slot"] for row in log.rows()) == (
             0 if quota else 2 * expected
         )
         assert log.result("result/research")["version"] == 2
@@ -150,28 +165,16 @@ def test_rotation_and_manual_assignment(roster, capsys):
     args = parser().parse_args(["bench", "rotations", "--checker", "glm"])
     asyncio.run(dispatch(args))
     grid = json.loads(capsys.readouterr().out)["rounds_by_case"]
-    assert len(grid) == 2
-    for row in grid:
-        assert set(row) == {"muse", "inkling"}
-    args = parser().parse_args(
-        [
-            "run",
-            "compute",
-            "--problem",
-            "examples/squares/problem.md",
-            "--live",
-            "--worker",
-            "muse",
-            "--checker",
-            "glm",
-        ]
-    )
+    assert grid == [["inkling"]]
+    command = ["run", "compute", "--problem", "examples/squares/problem.md", "--live"]
+    with pytest.raises(SystemExit):
+        parser().parse_args([*command, "--worker", "muse"])
+    args = parser().parse_args([*command, "--worker", "inkling", "--checker", "glm"])
     seats = research_manifest(args, roster)["jobs"][0]["seats"]
-    assert seats == {"author": ROSTER["muse"], "referee_a": ROSTER["glm"]}
+    assert seats == {"author": ROSTER["inkling"], "referee_a": ROSTER["glm"]}
     args.profile = "three-family"
     roster.pop(ROSTER["muse"])
-    with pytest.raises(ProblemError):
-        research_manifest(args, roster)
+    assert research_manifest(args, roster)["jobs"][0]["seats"] == seats
     args.worker = "glm"
     with pytest.raises(ProblemError):
         research_manifest(args, roster)
@@ -227,12 +230,12 @@ def test_concurrent_independent_arms(roster, dataset, tmp_path):
         asyncio.run(execute(Scheduler(log, client)))
         assert client.peak == 4 and log.remaining() == 0
         assert all(
-            log.result("result/" + j["id"])["status"] in ("one_shot", "candidate_proof")
+            log.result("result/" + j["id"])["status"] in ("one_shot", "unreviewed")
             for j in plan["jobs"]
         )
         summary = local_usage(tmp_path)
-        assert summary["attempts"] == 36 and summary["usage_missing"] == 0
-        assert summary["known_input"] == 7 * 36 and summary["known_output"] == 11 * 36
+        assert summary["attempts"] == 28 and summary["usage_missing"] == 0
+        assert summary["known_input"] == 7 * 28 and summary["known_output"] == 11 * 28
         assert all(m["pending"] == 0 for m in summary["models"].values())
         with pytest.raises(ProblemError):
             make_plan(roster, dataset, parallel=0)
@@ -259,9 +262,9 @@ def test_fast_research(roster, tmp_path):
     try:
         client = Script()
         asyncio.run(execute(Scheduler(log, client)))
-        assert len(client.sent) == 3 and all(r["reasoning_effort"] == "low" for r in client.sent)
+        assert len(client.sent) == 2 and all(r["reasoning_effort"] == "low" for r in client.sent)
         assert client.sent[0]["model"] == ROSTER["inkling"]
-        assert len({r["model"] for r in client.sent}) == 3
+        assert len({r["model"] for r in client.sent}) == 2
         assert log.result("result/research")["status"] == "disputed"
         args.allow_openai = True
         with pytest.raises(ProblemError):

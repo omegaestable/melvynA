@@ -38,7 +38,7 @@ def test_explicit_professor_cap(roster, tmp_path):
     assert manifest["limits"]["professor_output"] == 128000
     assert qualify(blocker(), manifest, 8, 3000) == pytest.approx(6.72)
     args.usd = 5
-    with pytest.raises(ProblemError, match="cost reserve"):
+    with pytest.raises(ProblemError, match="exceed the authorized cap"):
         research_manifest(args, roster)
     args.usd = 12
     args.professor_output = 128001

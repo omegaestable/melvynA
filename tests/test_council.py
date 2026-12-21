@@ -36,7 +36,7 @@ def test_empty_author_keeps_leads_without_promotion(roster, dataset, tmp_path):
         assert result["status"] == "partial" and not result["closed"]
         assert "Useful partial calculation" in result["text"]
         assert "unfinished" in result["text"] and "excerpt" in result["text"]
-        assert len(result["review"]) == 2
+        assert len(result["review"]) == 1
     finally:
         log.close()
 
@@ -46,7 +46,7 @@ def test_single_problem_council(roster, dataset):
         model.supported_reasoning_efforts = ["low"]
     manifest = plan(roster, dataset, hyperfield=True)
     jobs = manifest["jobs"]
-    assert len(jobs) == 10 and manifest["limits"]["calls"] == 100
+    assert len(jobs) == 10 and manifest["limits"]["calls"] == 90
     assert {j["case"] for j in jobs} == {"B3-prob-005"}
     assert len({j["sha256"] for j in jobs}) == 1
     assert len({j["focus"] for j in jobs}) == 5
@@ -57,7 +57,9 @@ def test_single_problem_council(roster, dataset):
     assert not manifest["allow_openai"]
 
 
-@pytest.mark.parametrize("available,recover", [(True, False), (False, False), (False, True)])
+@pytest.mark.parametrize(
+    "available,recover", [(None, False), (True, False), (False, False), (False, True)]
+)
 def test_rotation(roster, dataset, tmp_path, available, recover, monkeypatch):
     from types import SimpleNamespace
 
@@ -68,6 +70,11 @@ def test_rotation(roster, dataset, tmp_path, available, recover, monkeypatch):
     for model in roster.values():
         model.supported_reasoning_efforts = ["low"]
     m = plan(roster, dataset)
+    if available is not None:
+        # Frozen layout of a historical council, with a scripted provider.
+        del m["referees_per_panel"]
+        m["pool"].append(ROSTER["muse"])
+        m["limits"]["calls"] = 100
 
     class Fake:
         active = peak = 0
@@ -110,17 +117,19 @@ def test_rotation(roster, dataset, tmp_path, available, recover, monkeypatch):
         assert "prior_panel" not in packet("panel03/skeptic")["notes"]
         assert set(packet("panel01/referee_a")) == {"original", "manuscript"}
         assert all(p[ROSTER["glm"]] == p[ROSTER["inkling"]] == "ok" for p in log.result("matched"))
-        count = 100 if available or recover else 92
+        count = 90 if available is None else 100 if available or recover else 92
         assert len(log.rows()) == count and client.peak <= 7
         assert (
             sum(r["model"] == ROSTER["kimi"] and r["role"] == "postdoc" for r in log.rows()) == 10
         )
-        assert len({r["role"] for r in log.rows()}) == 10
+        assert len({r["role"] for r in log.rows()}) == (9 if available is None else 10)
         assert all(
-            log.result("result/" + j["id"])["closed"] == (available or (recover and i >= 2))
+            log.result("result/" + j["id"])["closed"] == (available is True or (recover and i >= 2))
             for i, j in enumerate(m["jobs"])
         )
-        if not available and not recover:
+        if available is None:
+            assert all(r["model"] != ROSTER["muse"] for r in log.rows())
+        elif not available and not recover:
             assert sum(r["model"] == ROSTER["muse"] for r in log.rows()) == 2
         asyncio.run(run(Scheduler(log, client)))
         assert len(log.rows()) == count

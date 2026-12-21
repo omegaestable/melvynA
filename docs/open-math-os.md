@@ -25,9 +25,9 @@ The [OpenClaw guide](https://os.openmathmodel.org/v1/doc/openclaw) lists a broad
 | Kimi K3.1 Pro · `moonshotai/kimi-k3.1-pro` | text + image, 1,048,000 | low, **high**, max | Hard mathematical postdoc only. Use low for the council. |
 | Inkling 2 Small · `thinkingmachines/inkling-2-small` | text + image, 262,144 | low, medium, **high**, xhigh | Counterexamples, alternate author, notation, literature |
 | GLM 5.3 · `z-ai/glm-5.3` | text, 1,048,000 | low, **high**, max | Reconstruction referee, independent checker, Lean prover |
-| Muse Spark Open · `meta/muse-spark-open` | text + image, 1,048,000 | low, medium, high, **xhigh**, max | Adversarial referee, case analysis and counterexample testing |
+| Muse Spark Open · `meta/muse-spark-open` | text + image, 1,048,000 | low, medium, high, **xhigh**, max | Suspended after Open Math OS returned HTTP 503 `no healthy upstream for this model` |
 
-The CLI sends text. The three active families are GLM, Inkling and Muse. Availability in discovery does not guarantee inference service. New pilot plans rotate GLM and Inkling as authors. Muse holds a review seat. The larger [council](runner.md#100-agent-council) records an explicit fallback if the first Muse call fails. Only distinct noncontributing families can approve a manuscript.
+The CLI sends text. GLM and Inkling are the active families for ordinary work. Discovery may still list Muse during the suspension. In new research and pilot plans, GLM and Inkling rotate as authors and sole blind referees. Only two distinct noncontributing families can approve the same manuscript, so a single review cannot promote a generated draft.
 
 ## Direct Model API
 
@@ -45,7 +45,7 @@ The CLI sends text. The three active families are GLM, Inkling and Muse. Availab
 | Anthropic discovery | `anthropic-version` or `x-api-key` selects aliases and normally 20 entries per page. The header alternative is for discovery. Use bearer for inference and original IDs for OpenAI-style calls. |
 | Streaming | The three inference routes document SSE when `stream` is true. Parse the selected protocol's events and terminal condition. Preserve incomplete work separately. |
 
-**Transport faults.** Stop on authentication, permission, quota exhaustion or invalid configuration. Respect provider backoff for transient rate limits, distinguish them from exhausted quotas, and bound retries by remaining time and reserved spend. Treat model service errors as provider-specific. An uncertain outcome after dispatch is pending reconciliation. Do not automatically repeat a possibly billed generation. Cache completed calls for resume only. An experimental replicate must create fresh requests.
+**Transport faults.** Stop on authentication, permission, quota exhaustion or invalid configuration. Respect provider backoff for transient rate limits, distinguish them from exhausted quotas, and bound retries by remaining time and reserved spend. By default the runner makes no extra request. An explicit `--http-retry-budget` permits bounded, separately journaled retries only after definite worker HTTP 502, 503 or 504 responses. It respects `Retry-After`, defaults to 60 seconds and caps the wait at five minutes. It excludes the Professor, timeouts, connection loss, malformed envelopes and any uncertain billed outcome. An uncertain outcome after dispatch is pending reconciliation. Cache completed calls for resume only. An experimental replicate must create fresh requests.
 
 Do not assume these endpoints grant the app's web search, Lean, shell, project files, memory or Ultramath. Use explicitly brokered tools for the direct council. This makes the information boundary reproducible across worker families.
 
@@ -71,6 +71,8 @@ The [Nucleus runtime](https://github.com/openmathmodel/open-math-harness/tree/68
 [OpenAI's model catalog](https://developers.openai.com/api/docs/models) names [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) as the flagship. Pin `gpt-6.3-astra` in the OpenAI Responses client, set `reasoning.effort` to `max`, omit `reasoning.mode` and use a bounded output budget. The [reasoning guide](https://developers.openai.com/api/docs/guides/reasoning#reasoning-mode) explicitly excludes Pro mode for this model. Do not copy the earlier ProofCouncil Astra Pro configuration. Record requested and returned IDs. No dated snapshot was listed, so the fixed ID cannot guarantee immutable weights. A model upgrade requires a deliberate configuration revision and a new comparison block.
 
 Send only a [qualified obstruction](research.md#when-the-professor-enters), with `store: false` and no tools by default. This setting alone does not establish zero retention. Keep unpublished materials inside their approved provider boundary. Track reasoning usage without double counting it as additional output. This role is excluded from availability probes that generate text.
+
+An explicitly authorized iterative calibration may use up to four Professor calls. Each call remains `gpt-6.3-astra` at `max` effort. The runner doubles `max_output_tokens` at each wave and caps it at 128,000; this single API field includes both reasoning and visible output, with no separate reasoning budget. Each response must give a structured list of concrete tasks to two high-effort GLM workers. Kimi K3.1 Pro then tests the findings before a later Professor wave. The runner reserves the aggregate conservative spend before the first call and stores every wave under one exact-problem lock.
 
 ## Setup references
 

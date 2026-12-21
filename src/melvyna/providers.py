@@ -18,7 +18,8 @@ ROSTER = {
     "inkling": "thinkingmachines/inkling-2-small",
     "glm": "z-ai/glm-5.3",
 }
-ACTIVE = ("glm", "inkling", "muse")
+# Keep the Muse ID for historical manifests while its project route is suspended.
+ACTIVE = ("glm", "inkling")
 
 
 class Model(BaseModel):
@@ -53,6 +54,7 @@ class Receipt(BaseModel):
     finish_reason: str = ""
     error: str = ""
     retry_after: str = ""
+    http_status: int | None = None
 
 
 def error_class(response):
@@ -182,7 +184,11 @@ class Client:
                 return Receipt(
                     status="failed" if r.status_code < 500 else "unknown",
                     error=error_class(r),
+                    request_id=redact(
+                        r.headers.get("x-request-id", r.headers.get("request-id", ""))
+                    )[:200],
                     retry_after=redact(r.headers.get("retry-after", ""))[:60],
+                    http_status=r.status_code,
                 )
             if "text/event-stream" in r.headers.get("content-type", ""):
                 return Receipt(status="unknown", error="unexpected_stream")

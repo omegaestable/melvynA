@@ -27,7 +27,7 @@ Open the printed `.melvyn/runs/<id>/report/index.md`. The [worked example](examp
 
 ## Research with the project team
 
-**Inkling 2 Small and GLM 5.3** start with matched questions. Specialists exchange findings in stages before the author drafts. **Muse Spark Open** supplies a separate referee. **Kimi K3.1 Pro** works on hard lemmas and screens Professor consultations. Ordinary work and calibration exclude Kimi. See the [Platform credential and research instructions](docs/runner.md#platform-access).
+**Inkling 2 Small and GLM 5.3** start with matched questions. Specialists exchange findings in stages before the author drafts. **Muse Spark Open** is suspended. The other author family provides one blind review, and generated drafts need a second independent report before approval. **Kimi K3.1 Pro** works on hard lemmas and screens Professor consultations. Ordinary work and calibration exclude Kimi. See the [Platform credential and research instructions](docs/runner.md#platform-access).
 
 In the [three-workflow comparison](docs/comparison.md), the collaborative council returned 47 complete answers from 60 calls. The Professor proposed a countable counterexample. Independent verification remains open.
 

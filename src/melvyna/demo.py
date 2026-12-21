@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from .credentials import ProblemError
-from .evaluation import current_panel, prompt_digest
+from .evaluation import prompt_digest
 from .providers import ROSTER, Model, Receipt
 from .scheduler import limits, snapshot
 from .storage import digest
@@ -29,7 +29,7 @@ def demo_manifest():
         if name in ("kimi", "inkling", "glm", "muse")
     }
     problem = (ROOT / "problem.md").read_text(encoding="utf8")
-    seats = current_panel("inkling")
+    seats = {"referee_a": ROSTER["glm"], "referee_b": ROSTER["inkling"]}
     jobs = [
         {
             "id": name,

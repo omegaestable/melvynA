@@ -1,6 +1,7 @@
 """Isolated role packets, bounded repair and blind review."""
 
 import asyncio
+import json
 import re
 import time
 
@@ -21,6 +22,35 @@ def manuscript(text):
     return (match[1].lower(), body.strip()) if match else ("unclassified", text.strip())
 
 
+def professor_task_list(text):
+    try:
+        value = json.loads(text)
+    except (ValueError, TypeError):
+        raise ProblemError("Professor response is not the required JSON task list") from None
+    summary = value.get("summary") if isinstance(value, dict) else None
+    tasks = value.get("tasks") if isinstance(value, dict) else None
+    if not isinstance(summary, str) or not summary.strip() or len(summary) > 2500:
+        raise ProblemError("Professor response has no bounded summary")
+    if not isinstance(tasks, list) or not 1 <= len(tasks) <= 4:
+        raise ProblemError("Professor response must assign 1 to 4 next-wave tasks")
+    cleaned = []
+    seen = set()
+    for task in tasks:
+        if not isinstance(task, dict):
+            raise ProblemError("Professor task is malformed")
+        item = {}
+        for key in ("id", "question", "why_decisive", "expected_evidence"):
+            part = task.get(key)
+            if not isinstance(part, str) or not part.strip() or len(part) > 1500:
+                raise ProblemError("Professor task is missing a bounded required field")
+            item[key] = part.strip()
+        if item["id"] in seen:
+            raise ProblemError("Professor task IDs must be unique")
+        seen.add(item["id"])
+        cleaned.append(item)
+    return {"summary": summary.strip(), "tasks": cleaned}
+
+
 async def pair(*tasks):
     results = await asyncio.gather(*tasks, return_exceptions=True)
     for r in results:
@@ -32,9 +62,9 @@ async def pair(*tasks):
 async def reviews(s, job, candidate, version, contributors):
     problem = job["problem"]
     seats = job["seats"]
-    roles = ("referee_a", "referee_b")
+    roles = tuple(role for role in ("referee_a", "referee_b") if role in seats)
     families = {family(seats[role]) for role in roles}
-    if len(families) != 2 or families.intersection(contributors):
+    if not roles or len(families) != len(roles) or families.intersection(contributors):
         raise ProblemError("Independent reviewers unavailable")
     packet = {"original": problem, "manuscript": candidate}
     if job.get("sources"):
@@ -200,6 +230,7 @@ async def solve(s, job):
         s.log.checkpoint(
             "routes/" + name, {"routes": routes, "distinct_text": routes[0] != routes[1]}
         )
+        base_attempts = list(routes)
         if m.get("blocker"):
             b = Blocker.model_validate(m["blocker"])
             report = await s.ask(
@@ -229,26 +260,158 @@ async def solve(s, job):
             else:
                 s.log.checkpoint("postdoc_error", {"error": report.error or report.status})
         if m.get("allow_openai") and m.get("blocker") and confirmed:
-            answer = await s.consult(b)
-            if answer.status != "ok":
-                s.log.checkpoint(
-                    "consultation_error", {"status": answer.status, "error": answer.error}
-                )
-            else:
-                checked = await pair(
-                    *(
-                        require(
-                            s,
-                            name + "/consult/" + role,
-                            role,
-                            seats[who],
-                            card(role),
-                            {"original": problem, "proposal": answer.text},
-                        )
-                        for role, who in (("reconstruct", "strategy"), ("skeptic", "skeptic"))
+            rounds = []
+            professor_caps = m.get(
+                "professor_output_caps",
+                [m["limits"].get("professor_output", m["limits"]["output"])],
+            )
+            for wave in range(1, m.get("professor_waves", 1) + 1):
+                output_cap = professor_caps[wave - 1]
+                prior = [
+                    {
+                        "wave": item["wave"],
+                        "summary": item["tasks"]["summary"][:500],
+                        "tasks": [
+                            {
+                                "id": task["id"][:60],
+                                "question": task["question"][:200],
+                                "why_decisive": task["why_decisive"][:150],
+                                "expected_evidence": task["expected_evidence"][:150],
+                            }
+                            for task in item["tasks"]["tasks"]
+                        ],
+                        "cheap_findings": [
+                            {"role": finding["role"], "finding": finding["text"][:600]}
+                            for finding in item["cheap_findings"]
+                        ],
+                        "postdoc": item.get("postdoc", "")[:700],
+                    }
+                    for item in rounds
+                ]
+                answer = await s.consult(b, wave=wave, output_cap=output_cap, prior=prior or None)
+                if answer.status != "ok":
+                    s.log.checkpoint(
+                        f"consultation/wave-{wave}/error",
+                        {"status": answer.status, "error": answer.error, "output_cap": output_cap},
                     )
+                    if answer.error not in ("truncated", "no_visible_answer"):
+                        break
+                    rounds.append(
+                        {
+                            "wave": wave,
+                            "tasks": {"summary": "No visible Professor task list.", "tasks": []},
+                            "cheap_findings": [],
+                            "postdoc": "",
+                        }
+                    )
+                    continue
+                try:
+                    tasks = professor_task_list(answer.text)
+                except ProblemError as exc:
+                    s.log.checkpoint(
+                        f"consultation/wave-{wave}/error",
+                        {
+                            "status": "invalid_task_list",
+                            "error": str(exc),
+                            "output_cap": output_cap,
+                        },
+                    )
+                    break
+                s.log.checkpoint(
+                    f"consultation/wave-{wave}/tasks",
+                    {"output_cap": output_cap, **tasks},
                 )
-                routes.extend(checked)
+                wave_packet = {
+                    "original": problem,
+                    "obstruction": b.model_dump(),
+                    "task_list": tasks,
+                }
+
+                async def cheap(role, wave=wave, wave_packet=wave_packet):
+                    return await s.ask(
+                        f"{name}/professor-wave-{wave}/{role}",
+                        role,
+                        seats["author"],
+                        card(role)
+                        + "\nExecute every applicable assignment in the Professor's task list. "
+                        "Do not treat the Professor's authority as evidence. Show derivations, "
+                        "check counterexamples and edge cases, and mark each task done or unresolved. "
+                        "Keep this report under 700 words.",
+                        wave_packet,
+                    )
+
+                cheap_receipts = await pair(cheap("reconstruct"), cheap("skeptic"))
+                findings = [
+                    {
+                        "role": role,
+                        "status": receipt.status,
+                        "error": receipt.error,
+                        "text": receipt.text[:1800],
+                    }
+                    for role, receipt in zip(("reconstruct", "skeptic"), cheap_receipts)
+                ]
+                s.log.checkpoint(f"professor-wave-{wave}/cheap-findings", {"findings": findings})
+                postdoc_packet = {
+                    "original": problem,
+                    "attempts": [attempt[:2500] for attempt in base_attempts],
+                    "obstruction": b.model_dump(),
+                    "professor_tasks": {
+                        "summary": tasks["summary"][:800],
+                        "tasks": [
+                            {
+                                "id": task["id"][:80],
+                                "question": task["question"][:400],
+                                "why_decisive": task["why_decisive"][:400],
+                                "expected_evidence": task["expected_evidence"][:400],
+                            }
+                            for task in tasks["tasks"]
+                        ],
+                    },
+                    "cheap_findings": findings,
+                }
+                followup = await s.ask(
+                    f"{name}/postdoc/wave-{wave}",
+                    "postdoc",
+                    m["postdoc"],
+                    POLICY + "\n" + DIAGNOSIS,
+                    postdoc_packet,
+                )
+                opinion = followup.text if followup.status == "ok" else ""
+                decision, _, reason = opinion.strip().partition("\n")
+                remains_blocked = (
+                    ready and decision.strip() == "BLOCKED" and len(reason.strip()) >= 40
+                )
+                s.log.checkpoint(
+                    f"diagnosis/wave-{wave}",
+                    {
+                        "confirmed": remains_blocked,
+                        "packet": digest(b.model_dump()),
+                        "opinion": opinion,
+                        "postdoc": m["postdoc"],
+                        "wave": wave,
+                    },
+                )
+                rounds.append(
+                    {
+                        "wave": wave,
+                        "tasks": tasks,
+                        "cheap_findings": findings,
+                        "postdoc": reason.strip() if remains_blocked else opinion[:1200],
+                    }
+                )
+                routes.extend(
+                    [
+                        f"Professor wave {wave} task list: {tasks['summary'][:1000]}",
+                        *[
+                            f"{finding['role']} ({finding['status']}/{finding['error']}): {finding['text'][:1200]}"
+                            for finding in findings
+                        ],
+                        f"Kimi postdoc after wave {wave}: "
+                        + (reason.strip()[:1500] if remains_blocked else opinion[:1500]),
+                    ]
+                )
+                if not remains_blocked:
+                    break
         text = await require(
             s,
             name + "/author",
@@ -275,6 +438,12 @@ async def solve(s, job):
             status = "double_reviewed" if accepted else "disputed"
         elif accepted:
             status = "candidate_" + disposition
+        elif (
+            disposition in ("proof", "disproof")
+            and len(reports) < 2
+            and all(r.verdict == "pass" for r in reports)
+        ):
+            status = "unreviewed"
         claim = Claim(
             id="target",
             statement=problem,
@@ -295,6 +464,8 @@ async def solve(s, job):
             "intent": disposition,
             "closed": ledger.closed("target"),
         }
+        if len(reports) < 2:
+            result["interruption"] = "Second independent reviewer unavailable."
         s.log.checkpoint("assessed/" + base, result)
         if (
             accepted

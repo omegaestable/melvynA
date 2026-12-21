@@ -38,6 +38,8 @@ For C4 retain the distinction between a statement about most graphs and one aver
 
 ## Pilot and rotations
 
+**Current version 3.** While Muse is suspended, F and R each use only the other author family as a blind referee. The standard cap is 28 calls and the compact cap is 20. The quotient diagnostic uses four calls per full council or two per quick council, plus two one-shot baselines when no council filter is set. A single review can surface objections but cannot approve a candidate. Keep these runs separate from the original two-review designs below.
+
 Freeze a manifest before any calls. Include case and prompt digests, model catalog and effective reasoning settings, family map, tool and corpus versions, routing seed, arm order, context and output budgets, timeouts, concurrency, maximum attempts, human input policy and missing-data rules. Log availability failures separately. The Professor is disabled in the main comparison.
 
 | Arm | Design | Interpretation |

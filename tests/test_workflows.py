@@ -75,9 +75,9 @@ def test_review_invariants():
         assert not gate("statement", "draft", reports, set())
 
 
-@pytest.mark.parametrize("muse", [True, False])
-def test_full_pilot_no_leaks(roster, dataset, tmp_path, muse):
-    plan = make_plan(roster, dataset, use_muse=muse)
+@pytest.mark.parametrize("version", [2, 3])
+def test_full_pilot_no_leaks(roster, dataset, tmp_path, version):
+    plan = make_plan(roster, dataset, version=version)
     assert len(plan["jobs"]) == 8
     assert extract(dataset)[0]["B3-prob-010"] == "corrected ten"
     assert len(extract(dataset)[0]) == 11
@@ -89,7 +89,7 @@ def test_full_pilot_no_leaks(roster, dataset, tmp_path, muse):
         client = Script()
         asyncio.run(execute(Scheduler(log, client)))
         first_count = len(client.sent)
-        assert first_count == 36
+        assert first_count == (36 if version == 2 else 28)
         assert log.remaining() == 0
         assert "secret-grader-sentinel" not in json.dumps(client.sent)
         for j in plan["jobs"]:
@@ -100,20 +100,23 @@ def test_full_pilot_no_leaks(roster, dataset, tmp_path, muse):
                 continue
             assert log.result("assessed/" + key + "/1")["status"] == "disputed"
             assert log.result("candidate/" + key + "/1")["text"] == "invalid"
-            assert result["version"] == 2 and result["status"] == "candidate_proof"
-            assert result["closed"]
+            assert result["version"] == 2
+            assert result["status"] == ("candidate_proof" if version == 2 else "unreviewed")
+            assert result["closed"] == (version == 2)
             for v in (1, 2):
                 requests = [
                     log.get(r["request"])
                     for r in log.rows()
                     if r["slot"].startswith(f"{key}/{v}/referee")
                 ]
-                assert requests[0]["messages"][-1] == requests[1]["messages"][-1]
+                assert len(requests) == (2 if version == 2 else 1)
                 assert set(json.loads(requests[0]["messages"][-1]["content"])) == {
                     "original",
                     "manuscript",
                 }
-                assert requests[0]["model"].split("/")[0] != requests[1]["model"].split("/")[0]
+                if version == 2:
+                    assert requests[0]["messages"][-1] == requests[1]["messages"][-1]
+                    assert requests[0]["model"].split("/")[0] != requests[1]["model"].split("/")[0]
         asyncio.run(execute(Scheduler(log, client)))
         assert first_count == len(client.sent)
         root = export(log).parent
@@ -122,7 +125,7 @@ def test_full_pilot_no_leaks(roster, dataset, tmp_path, muse):
             not any(model in f.read_text("utf8") for model in roster)
             for f in (root / "blind").glob("*.md")
         )
-        assert usage_summary(log)["missing_counts"]["input"] == 36
+        assert usage_summary(log)["missing_counts"]["input"] == first_count
         plan["limits"]["calls"] = 37
         freeze(plan, path)
         with pytest.raises(ProblemError):
