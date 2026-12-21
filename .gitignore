@@ -1,0 +1,6 @@
+# Local provider credentials and private research artifacts
+.env
+.env.*
+!.env.example
+/.secrets/
+/.melvyn/
