@@ -8,7 +8,7 @@ from .providers import ROSTER, Model, Receipt
 from .scheduler import limits, snapshot
 from .storage import digest
 
-ROOT = Path("examples/squares")
+ROOT = Path(__file__).parent / "controls"
 ORIGINAL = "3d42fa26111fb95950b0f453df39ff2609ecd2ec2606240c758135e34e3d60a0"
 CONTROLS = {
     "correct": "16fdd0ce033abe28cd5e6be7cfccd145fc407ac702b65401144d50ae57d704f2",

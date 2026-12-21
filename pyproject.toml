@@ -1,9 +1,14 @@
 [project]
 name = "melvyna"
-version = "0.1.0"
+version = "1.0.0"
+readme = "README.md"
 description = "Evidence-first mathematical research with Open Math OS"
 requires-python = ">=3.12,<3.14"
 dependencies = ["httpx>=0.28,<1", "pydantic>=2.10,<3"]
+
+[project.urls]
+Repository = "https://github.com/omegaestable/melvynA"
+Documentation = "https://github.com/omegaestable/melvynA/blob/v1.0.0/docs/runner.md"
 
 [project.scripts]
 melvyna = "melvyna.cli:main"

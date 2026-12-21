@@ -6,6 +6,7 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from . import USER_AGENT
 from .credentials import ProblemError, load_key, redact
 
 OM = "https://os.openmathmodel.org/v1"
@@ -121,7 +122,7 @@ class Client:
             trust_env=False,
             follow_redirects=False,
             timeout=httpx.Timeout(timeout, connect=15),
-            headers={"User-Agent": "melvynA/0.1 (Open Math OS client)"},
+            headers={"User-Agent": USER_AGENT + " (Open Math OS client)"},
         )
 
     async def __aenter__(self):

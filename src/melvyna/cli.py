@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 from pydantic import ValidationError
 
+from . import __version__
 from .calibration import calibrate
 from .credentials import ProblemError, location
 from .demo import Scripted, demo_manifest
@@ -51,6 +52,7 @@ def file_text(path):
 
 def parser():
     p = argparse.ArgumentParser(prog="melvyna", description=__doc__)
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
     council = sub.add_parser(
         "council", help="100 rotated assignments on the two First Proof questions"
@@ -59,9 +61,11 @@ def parser():
     council.add_argument(
         "--hyperfield", action="store_true", help="Use all five pairs on Batch 3 Problem 5"
     )
-    sub.add_parser(
-        "platform", help="Verify Costa Rica / melvynA access and read Ultramath availability"
+    platform = sub.add_parser(
+        "platform", help="Verify project access and read Ultramath availability"
     )
+    platform.add_argument("--team", default="Costa Rica")
+    platform.add_argument("--project", default="melvynA")
     doctor = sub.add_parser("doctor", help="Check local prerequisites without reading keys")
     doctor.add_argument("--offline", action="store_true")
     sub.add_parser("demo", help="Offline proof audit with two scripted controls")
@@ -376,7 +380,7 @@ async def dispatch(a):
     if a.command == "platform":
         from .platform import status
 
-        print(json.dumps(await status(), indent=2))
+        print(json.dumps(await status(team_name=a.team, project_name=a.project), indent=2))
         return
     if a.command == "doctor":
         print(

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import httpx
 
+from . import USER_AGENT
 from .credentials import ProblemError, redact
 from .storage import digest, safe_input
 
@@ -27,7 +28,7 @@ def arxiv_search(query, count=5):
     result = httpx.get(
         "https://export.arxiv.org/api/query",
         params={"search_query": safe_input(query), "max_results": count, "start": 0},
-        headers={"User-Agent": "melvynA/0.1 (mathematical bibliography)"},
+        headers={"User-Agent": USER_AGENT + " (mathematical bibliography)"},
         timeout=30,
         trust_env=False,
         follow_redirects=False,

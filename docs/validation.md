@@ -2,7 +2,7 @@
 
 ## Follow-up · 100 rotated assignments
 
-The initial retirement excluded Kimi from all live work. The current postdoc profile restores it for hard mathematics only. The original 100 assignments below predate paired prompts and the availability controls. The revised profile has been tested offline. Its live availability and mathematical quality remain unmeasured.
+The initial retirement excluded Kimi from all live work. The current postdoc profile restores it for hard mathematics only. The historical 100 assignments below predate paired prompts and availability controls. See the [v1 comparison](comparison.md) for the subsequent live study and its limitations.
 
 The separate live run used ten panels, ten seats per panel and at most eight concurrent calls. It finished in 361 seconds. All 100 distinct dispatches matched their assignments, with zero Kimi, Professor or Platform calls. The first Muse call returned HTTP 503. GLM and Inkling rotated through the remaining seats. Families alternated between drafting and critique. No manuscript could earn two independent family approvals in that configuration.
 

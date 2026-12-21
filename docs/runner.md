@@ -97,4 +97,4 @@ For an explicitly authorized $12 consultation, `--usd 12 --price-ceiling 10 50 -
 
 In Open Math OS use Settings → API keys → Platform API. Save the single `nuc_oc_` key in the ignored `.secrets/platform.txt` or set `OPENMATHOS_PLATFORM_KEY`. This credential acts across teams. Keep it out of chat and separate from project inference.
 
-`melvyna doctor` checks location offline. `melvyna platform` verifies Costa Rica / melvynA using read-only orgs, org_projects and model_catalog operations. It reports only known Ultramath swarm model availability. That catalog does not predict direct inference uptime. No project file reads, VM wake, chat or model generation occur.
+`melvyna doctor` checks location offline. `melvyna platform --team "TEAM" --project "PROJECT"` checks the named project and reads Ultramath availability using orgs, org_projects and model_catalog. The defaults are Costa Rica and melvynA. That catalog does not predict direct inference uptime. No project file reads, VM wake, chat or model generation occur.
