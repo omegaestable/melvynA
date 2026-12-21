@@ -6,7 +6,7 @@ from test_core import blocker
 from melvyna.cli import parser, research_manifest
 from melvyna.credentials import ProblemError
 from melvyna.domain import qualify
-from melvyna.report import export
+from melvyna.report import export, local_usage
 
 
 def test_explicit_professor_cap(roster, tmp_path):
@@ -66,3 +66,21 @@ def test_retry_report_distinguishes_reservation_from_usage(book):
     summary = json.loads((index.parent / "summary.json").read_bytes())
     assert summary["professor_retry"]["usage"] == {"output_tokens": 123}
     assert summary["usage"]["attempts"] == 0
+
+
+def test_separate_retry_in_local_totals(tmp_path):
+    from melvyna.demo import demo_manifest
+    from melvyna.storage import Journal
+
+    journal = Journal.create({**demo_manifest(), "mode": "live"}, tmp_path)
+    try:
+        journal.checkpoint("professor-retry-reserved", {"cap_usd": 12, "reserve": 6.72})
+        journal.checkpoint(
+            "professor-retry-result",
+            {"receipt": {"status": "ok", "usage": {"input_tokens": 471, "output_tokens": 14939}}},
+        )
+        usage = local_usage(tmp_path)
+        assert usage["attempts"] == 1
+        assert usage["known_input"] == 471 and usage["known_output"] == 14939
+    finally:
+        journal.close()

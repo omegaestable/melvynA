@@ -2,17 +2,22 @@
 
 import httpx
 
+from . import USER_AGENT
 from .credentials import ProblemError, load_key
 from .providers import OM, ROSTER
 
 
-async def status(*, transport=None, key_loader=load_key):
+async def status(
+    *, team_name="Costa Rica", project_name="melvynA", transport=None, key_loader=load_key
+):
+    if not team_name.strip() or not project_name.strip():
+        raise ProblemError("A team and project name are required")
     async with httpx.AsyncClient(
         transport=transport,
         trust_env=False,
         follow_redirects=False,
         timeout=20,
-        headers={"Authorization": "Bearer " + key_loader("platform"), "User-Agent": "melvynA/0.1"},
+        headers={"Authorization": "Bearer " + key_loader("platform"), "User-Agent": USER_AGENT},
     ) as client:
 
         async def read(path, payload):
@@ -36,14 +41,14 @@ async def status(*, transport=None, key_loader=load_key):
             raise ProblemError("Platform pagination limit reached")
 
         try:
-            team = await find("orgs", "orgs", "Costa Rica")
-            await find("org_projects", "projects", "melvynA", team=team)
+            team = await find("orgs", "orgs", team_name)
+            await find("org_projects", "projects", project_name, team=team)
             catalog = await read("model_catalog", {})
             busy = set(catalog["busy_swarm_models"])
             offered = set(catalog["swarm_models"])
             return {
-                "team": "Costa Rica",
-                "project": "melvynA",
+                "team": team_name,
+                "project": project_name,
                 "ultramath_swarm": {
                     name: "busy" if mid in busy else "offered" if mid in offered else "unlisted"
                     for name, mid in ROSTER.items()

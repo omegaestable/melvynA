@@ -33,7 +33,21 @@ def local_usage(home=HOME):
                 "statuses": summary["statuses"],
                 "limit": log.limits["calls"],
             }
-            for row in summary["calls"]:
+            calls = list(summary["calls"])
+            if log.result("professor-retry-reserved"):
+                from .providers import PROFESSOR
+
+                retry = (log.result("professor-retry-result") or {}).get("receipt", {})
+                calls.append(
+                    {
+                        "model": PROFESSOR,
+                        "status": retry.get("status", "pending"),
+                        "usage": retry.get("usage"),
+                        "seconds": None,
+                    }
+                )
+                result["runs"][log.id]["separate_professor_retry"] = calls[-1]["status"]
+            for row in calls:
                 name = row["model"]
                 u = row["usage"] or {}
                 t_in = u.get("prompt_tokens", u.get("input_tokens"))
@@ -385,7 +399,7 @@ def export(log):
         if error := results.get("consultation_error"):
             lines.extend(
                 [
-                    f"Professor unavailable ({error['error'] or error['status']}). No Professor answer used.",
+                    f"Initial Professor request failed ({error['error'] or error['status']}). No answer from that request was used.",
                     "",
                 ]
             )

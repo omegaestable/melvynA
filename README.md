@@ -1,10 +1,20 @@
 # melvynA
 
+[**Download v1.0.0**](https://github.com/omegaestable/melvynA/releases/tag/v1.0.0) · [Research comparison](docs/comparison.md) · [CLI guide](docs/runner.md)
+
 A local, BMAD-inspired research harness for mathematicians using [Open Math OS](https://www.openmathmodel.org/). Give it a conjecture, a manuscript or a specific task. The result is a private research record with the statement, attempted arguments, evidence, objections and next checks.
 
 ## First run
 
-From the repository root with Python 3.12 and uv installed, run the offline controls.
+With Python 3.12 or 3.13, install the downloaded wheel and run the bundled proof checks from any working directory.
+
+```sh
+python -m pip install melvyna-1.0.0-py3-none-any.whl
+melvyna --version
+melvyna demo
+```
+
+For a source checkout, run the following commands from the repository root.
 
 ```sh
 uv sync --locked --python 3.12
@@ -17,7 +27,9 @@ Open the printed `.melvyn/runs/<id>/report/index.md`. The [worked example](examp
 
 ## Research with the project team
 
-**Inkling 2 Small and GLM 5.3** tackle matched questions. **Muse Spark Open** supplies a separate referee. **Kimi K3.1 Pro** works on hard lemmas and screens Professor consultations. Ordinary work and calibration exclude Kimi. See the [Platform credential and research instructions](docs/runner.md#platform-access).
+**Inkling 2 Small and GLM 5.3** start with matched questions. Specialists exchange findings in stages before the author drafts. **Muse Spark Open** supplies a separate referee. **Kimi K3.1 Pro** works on hard lemmas and screens Professor consultations. Ordinary work and calibration exclude Kimi. See the [Platform credential and research instructions](docs/runner.md#platform-access).
+
+In the [three-workflow comparison](docs/comparison.md), the collaborative council returned 47 complete answers from 60 calls. The Professor proposed a countable counterexample. Independent verification remains open.
 
 ### 100-agent council
 
