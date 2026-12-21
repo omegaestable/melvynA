@@ -163,11 +163,16 @@ class Client:
                 raise ProblemError("Catalog unreachable or unexpected schema") from None
         raise ProblemError("Catalog page limit reached")
 
-    async def generate(self, payload, *, professor=False):
+    async def generate(self, payload, *, professor=False, postdoc=False):
         url = OA + "/responses" if professor else OM + "/chat/completions"
-        if payload["model"] not in (
-            (PROFESSOR,) if professor else tuple(ROSTER[k] for k in ACTIVE)
-        ):
+        allowed = (
+            (PROFESSOR,)
+            if professor
+            else (ROSTER["kimi"],)
+            if postdoc
+            else tuple(ROSTER[k] for k in ACTIVE)
+        )
+        if (postdoc and professor) or payload["model"] not in allowed:
             raise ProblemError("Incompatible provider binding")
         headers = self.headers(professor)
         try:

@@ -48,7 +48,10 @@ QUICK = """This is a focused first pass. Prioritize the decisive inference and s
 edge cases. Keep the answer under 500 words and avoid broad exploration. Preserve the
 requested answer format. Give an explicit gap if a complete argument is unavailable."""
 
-DIAGNOSIS = """Compare the current attempts with the precise obstruction. Only confirm it
+DIAGNOSIS = """Act as the research postdoc. First try to remove the obstruction yourself.
+Isolate the weakest sufficient lemma with exact quantifiers. Derive it, attack it with an
+extremal example, or give a different reduction. Show the calculation or proof, identify the
+first unjustified implication, and state exactly what remains. Compare the current attempts. Only confirm it
 if the given problem is genuinely blocked on this hard mathematical question and neither
 attempt removes or bypasses it. Check necessity, failed arguments, the independent diagnosis
 and any unresolved routine prerequisites. If unsure, decline. Start with exactly BLOCKED

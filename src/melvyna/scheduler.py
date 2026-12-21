@@ -49,6 +49,19 @@ class Scheduler:
         entry = self.models.get(model)
         if not entry or model != entry.id or model not in ROSTER.values():
             raise ProblemError("Unbound worker")
+        if (model == ROSTER["kimi"] or role == "postdoc") and not (
+            role == "postdoc"
+            and model == ROSTER["kimi"] == self.manifest.get("postdoc")
+            and (
+                self.manifest["kind"] == "council100"
+                or (
+                    self.manifest["kind"] == "research"
+                    and self.manifest.get("blocker")
+                    and not self.manifest.get("quick")
+                )
+            )
+        ):
+            raise ProblemError("Kimi is reserved for hard mathematical obstructions")
         if self.manifest.get("effort") is not None:
             if effort is not None and effort != self.manifest["effort"]:
                 raise ProblemError("Cannot change frozen effort")
@@ -66,7 +79,7 @@ class Scheduler:
             "max_tokens": self.cap["output"],
             **entry.options(effort),
         }
-        if self.manifest["kind"] == "council100":
+        if self.manifest["kind"] == "council100" and role != "postdoc":
             if model not in self.manifest["pool"] or model == ROSTER["kimi"]:
                 raise ProblemError("Excluded worker")
             if role not in ("author", "referee_a", "referee_b"):
@@ -95,7 +108,10 @@ class Scheduler:
                 return Receipt.model_validate(saved)
             try:
                 async with asyncio.timeout(min(600, stop - time.time())):
-                    receipt = await self.client.generate(req, professor=role == "professor")
+                    if role == "postdoc":
+                        receipt = await self.client.generate(req, postdoc=True)
+                    else:
+                        receipt = await self.client.generate(req, professor=role == "professor")
             except TimeoutError:
                 receipt = Receipt(status="unknown", error="timeout")
             except ProblemError:
@@ -110,8 +126,10 @@ class Scheduler:
         if self.manifest.get("blocker") != blocker.model_dump():
             raise ProblemError("Blocker differs from the approved packet")
         finding = self.log.result("diagnosis") or {}
-        if finding.get("confirmed") is not True or finding.get("packet") != digest(
-            blocker.model_dump()
+        if (
+            finding.get("postdoc") != ROSTER["kimi"]
+            or finding.get("confirmed") is not True
+            or finding.get("packet") != digest(blocker.model_dump())
         ):
             raise ProblemError("The current research routes have no confirmed obstruction")
         # A replay may read its own receipt after the budget or deadline has elapsed.

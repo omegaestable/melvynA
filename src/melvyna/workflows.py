@@ -186,9 +186,9 @@ async def solve(s, job):
             b = Blocker.model_validate(m["blocker"])
             opinion = await require(
                 s,
-                name + "/diagnose",
-                "diagnose",
-                seats["skeptic"],
+                name + "/postdoc",
+                "postdoc",
+                m["postdoc"],
                 POLICY + "\n" + DIAGNOSIS,
                 {"original": problem, "attempts": routes, "obstruction": b.model_dump()},
             )
@@ -196,9 +196,16 @@ async def solve(s, job):
             confirmed = decision.strip() == "BLOCKED" and len(reason.strip()) >= 40
             s.log.checkpoint(
                 "diagnosis",
-                {"confirmed": confirmed, "packet": digest(b.model_dump()), "opinion": opinion},
+                {
+                    "confirmed": confirmed,
+                    "packet": digest(b.model_dump()),
+                    "opinion": opinion,
+                    "postdoc": m["postdoc"],
+                },
             )
-        if m.get("blocker") and confirmed:
+            contributors.add(family(m["postdoc"]))
+            routes.append(reason.strip() or opinion)
+        if m.get("allow_openai") and m.get("blocker") and confirmed:
             answer = await s.consult(b)
             if answer.status != "ok":
                 raise ProblemError("Professor consultation unresolved")

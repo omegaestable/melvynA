@@ -79,7 +79,7 @@ def test_concurrent_cap(book):
     async def run():
         s = Scheduler(book, client)
         await asyncio.gather(
-            *(s.ask(str(i), "strategy", ROSTER["kimi"], "", "x") for i in range(4)),
+            *(s.ask(str(i), "strategy", ROSTER["glm"], "", "x") for i in range(4)),
             return_exceptions=True,
         )
 
@@ -161,7 +161,11 @@ def test_professor_gate(book):
             s = Scheduler(book, c)
             with pytest.raises(ProblemError, match="confirmed"):
                 await s.consult(b)
-            finding = {"confirmed": True, "packet": digest(b.model_dump())}
+            finding = {
+                "confirmed": True,
+                "packet": digest(b.model_dump()),
+                "postdoc": ROSTER["kimi"],
+            }
             book.checkpoint("diagnosis", finding)
             assert (await s.consult(b)).text == "untested proposal"
             assert (await s.consult(b)).text == "untested proposal"

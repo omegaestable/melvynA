@@ -2,7 +2,7 @@
 
 ## Follow-up · 100 rotated assignments
 
-Kimi was retired after the first pilot. The new provider allowlist rejects Kimi before loading credentials. Version 1 manifests remain available for historical reporting. The updated suite passed 58 offline tests, Ruff and both package builds.
+The initial retirement excluded Kimi from all live work. The current postdoc profile restores it for hard mathematics only. The original 100 assignments below predate paired prompts and the availability controls. The revised profile has been tested offline. Its live availability and mathematical quality remain unmeasured.
 
 The separate live run used ten panels, ten seats per panel and at most eight concurrent calls. It finished in 361 seconds. All 100 distinct dispatches matched their assignments, with zero Kimi, Professor or Platform calls. The first Muse call returned HTTP 503. GLM and Inkling rotated through the remaining seats. Families alternated between drafting and critique. No manuscript could earn two independent family approvals in that configuration.
 

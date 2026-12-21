@@ -1,6 +1,6 @@
 # Open Math OS field guide
 
-**Reference snapshot, 21 December 2026.** The [official reference](https://os.openmathmodel.org/v1/doc) and [OpenAPI document](https://os.openmathmodel.org/v1/openapi.json) reported API v0.72.3, OpenAPI 3.1.0 and 191 paths. The CLI uses the direct Model API. See [validation](validation.md) for the observed behavior. The Platform section is reference material for future work.
+**Reference snapshot, 21 December 2026.** The [official reference](https://os.openmathmodel.org/v1/doc) and [OpenAPI document](https://os.openmathmodel.org/v1/openapi.json) reported API v0.72.3, OpenAPI 3.1.0 and 191 paths. The CLI uses the direct Model API and supports [read-only Platform discovery](runner.md#platform-access). See [validation](validation.md) for the observed behavior.
 
 ## Credentials
 
@@ -22,7 +22,7 @@ The [OpenClaw guide](https://os.openmathmodel.org/v1/doc/openclaw) lists a broad
 
 | Worker | Modalities and context | Reasoning choices (default bold) | Current assignments |
 | --- | --- | --- | --- |
-| Kimi K3.1 Pro · `moonshotai/kimi-k3.1-pro` | text + image, 1,048,000 | low, **high**, max | Retired after the latency study. Historical runs only. |
+| Kimi K3.1 Pro · `moonshotai/kimi-k3.1-pro` | text + image, 1,048,000 | low, **high**, max | Hard mathematical postdoc only. Use low for the council. |
 | Inkling 2 Small · `thinkingmachines/inkling-2-small` | text + image, 262,144 | low, medium, **high**, xhigh | Counterexamples, alternate author, notation, literature |
 | GLM 5.3 · `z-ai/glm-5.3` | text, 1,048,000 | low, **high**, max | Reconstruction referee, independent checker, Lean prover |
 | Muse Spark Open · `meta/muse-spark-open` | text + image, 1,048,000 | low, medium, high, **xhigh**, max | Adversarial referee, case analysis and counterexample testing |

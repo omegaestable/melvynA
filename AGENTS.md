@@ -17,7 +17,7 @@ This repository supports research mathematicians. Keep the exact question, the b
 
 ## Provider boundaries
 
-- Live workers are Inkling 2 Small, GLM 5.3 and Muse Spark Open. Kimi is retired. Keep historical records readable. Discovery never grants permission to add another worker. Use direct project-scoped Open Math OS inference.
+- Rotate Inkling 2 Small and GLM 5.3 on matched tasks. Muse Spark Open is an independent referee. Reserve Kimi K3.1 Pro for hard mathematical postdoc work and require its attempt before escalation. Keep historical records readable. Discovery never grants permission to add another worker. Use direct project-scoped Open Math OS inference.
 - Keep the Professor fixed at `gpt-6.3-astra` with maximum reasoning effort, outside rotation. Only a qualifying mathematical blocker may reach it. No routine reviews, benchmark grading, smoke generations or automatic model upgrades.
 - Keep credentials local. Do not inspect or print editor buffers to find keys. Never send raw repository contents or private run logs as a prompt. Keep model and platform credentials separate from OpenAI and from generated programs.
 - Separate offline, live and externally published results. Identify actual checks, unavailable tools, incurred costs and unresolved errors. Respect the current user's requested phase.

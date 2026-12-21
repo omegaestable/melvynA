@@ -17,7 +17,7 @@ Open the printed `.melvyn/runs/<id>/report/index.md`. The [worked example](examp
 
 ## Research with the project team
 
-The active workers are **Inkling 2 Small, GLM 5.3 and Muse Spark Open**. Kimi is retired from live work. Reports from earlier experiments remain readable. Proof audits use GLM and Inkling. In research, the author family supplies the initial approaches and two other families referee.
+**Inkling 2 Small and GLM 5.3** tackle matched questions. **Muse Spark Open** supplies a separate referee. **Kimi K3.1 Pro** works on hard lemmas and screens Professor consultations. Ordinary work and calibration exclude Kimi. See the [Platform credential and research instructions](docs/runner.md#platform-access).
 
 ### 100-agent council
 
@@ -27,7 +27,7 @@ uv run --locked melvyna council
 uv run --locked melvyna council --live
 ```
 
-The second command checks the roster and prints the plan. The third launches up to **100 separate requests** across ten panels with eight requests in flight at most. Use it only with a fresh allowance. See the [rotation and review rules](docs/runner.md#100-agent-council).
+The second command checks the roster and prints the plan. The third launches up to **100 separate requests** across ten panels with at most seven requests in flight. Use it only with a fresh allowance. See the [rotation and review rules](docs/runner.md#100-agent-council) and the separate [hyperfield argument and finite check](examples/singleton/README.md).
 
 The **Professor** is fixed at OpenAI `gpt-6.3-astra`, maximum effort. It can receive one separately authorized, independently diagnosed mathematical blocker. Routine tasks and benchmarks have no Professor access.
 

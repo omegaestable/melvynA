@@ -109,7 +109,8 @@ def test_mixed_research_gate(roster, tmp_path, reply, expected):
     class ResearchScript(Script):
         consultations = 0
 
-        async def generate(self, payload, *, professor):
+        async def generate(self, payload, *, professor=False, postdoc=False):
+            assert postdoc == (payload["model"] == ROSTER["kimi"])
             if professor:
                 assert payload["model"] == PROFESSOR
                 assert "private statement" not in payload["input"]

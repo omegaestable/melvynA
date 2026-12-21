@@ -176,6 +176,21 @@ def export(log):
     if m["kind"] == "council100":
         assignments = results.get("assignments", {})
         summary["assignments"] = assignments
+        if matched := results.get("matched"):
+            from .providers import ROSTER
+
+            summary["matched"] = matched
+            counts = Counter(
+                (row[ROSTER["glm"]] == "ok", row[ROSTER["inkling"]] == "ok") for row in matched
+            )
+            lines.extend(
+                [
+                    "## Identical specialist prompts",
+                    "",
+                    f"Both answered {counts[True, True]}/{len(matched)}. GLM only {counts[True, False]}. Inkling only {counts[False, True]}. Neither {counts[False, False]}. Only complete pairs support paired grading. See summary.json for missingness.",
+                    "",
+                ]
+            )
         lines.extend(
             [
                 "## Council overview",
@@ -306,6 +321,11 @@ def export(log):
             lines.extend([f"[All ten assignments and contributions]({name}-agents.md)", ""])
         if entry["interruption"]:
             lines.extend(["Interruption — " + entry["interruption"], ""])
+        if (diagnosis := results.get("diagnosis")) and diagnosis.get("postdoc"):
+            write(root / "postdoc.md", diagnosis["opinion"])
+            lines.extend(
+                ["[Kimi Pro mathematical argument and remaining obstruction](postdoc.md)", ""]
+            )
         if routes := results.get("routes/" + name):
             write(
                 root / (name + "-routes.md"),

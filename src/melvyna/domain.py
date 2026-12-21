@@ -141,13 +141,9 @@ class Blocker(Record):
     hard_mathematics: bool
 
 
-def qualify(blocker, manifest, remaining, seconds):
-    cap = manifest["limits"]
-    if (
-        manifest["kind"] != "research"
-        or manifest.get("mode") != "live"
-        or not manifest.get("allow_openai")
-        or not blocker.hard_mathematics
+def hard_obstruction(blocker):
+    return not (
+        not blocker.hard_mathematics
         or blocker.routine_dependencies
         or blocker.alternative_ready
         or len(
@@ -166,6 +162,16 @@ def qualify(blocker, manifest, remaining, seconds):
             }
         )
         < 2
+    )
+
+
+def qualify(blocker, manifest, remaining, seconds):
+    cap = manifest["limits"]
+    if (
+        manifest["kind"] != "research"
+        or manifest.get("mode") != "live"
+        or not manifest.get("allow_openai")
+        or not hard_obstruction(blocker)
         or remaining < 6
         or seconds <= cap["review_seconds"] + 60
     ):

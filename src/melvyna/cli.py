@@ -56,6 +56,9 @@ def parser():
         "council", help="100 rotated assignments on the two First Proof questions"
     )
     council.add_argument("--live", action="store_true")
+    sub.add_parser(
+        "platform", help="Verify Costa Rica / melvynA access and read Ultramath availability"
+    )
     doctor = sub.add_parser("doctor", help="Check local prerequisites without reading keys")
     doctor.add_argument("--offline", action="store_true")
     sub.add_parser("demo", help="Offline proof audit with two scripted controls")
@@ -258,7 +261,20 @@ def research_manifest(args, models):
         m["limits"]["calls"] = 3
     if args.quick:
         m.update(quick=True, limits=limits(3, 1200, 8192, 300))
-    if args.blocker or args.allow_openai or args.price_ceiling or args.usd:
+    if args.blocker:
+        from .domain import hard_obstruction
+
+        blocker = Blocker.model_validate_json(file_text(args.blocker))
+        if args.task != "research" or not hard_obstruction(blocker):
+            raise ProblemError(
+                "Postdoc requires two failed approaches to a hard mathematical obstruction"
+            )
+        if ROSTER["kimi"] not in models:
+            raise ProblemError("Kimi Pro missing from catalog")
+        models[ROSTER["kimi"]].options(effort)
+        m.update(blocker=blocker.model_dump(), postdoc=ROSTER["kimi"])
+        m["limits"]["calls"] = 10
+    if args.allow_openai or args.price_ceiling or args.usd:
         if not (
             args.task == "research"
             and args.allow_openai
@@ -269,9 +285,7 @@ def research_manifest(args, models):
             raise ProblemError(
                 "Mixed research requires explicit permission, blocker, positive cap and rates"
             )
-        blocker = Blocker.model_validate_json(file_text(args.blocker))
         m.update(
-            blocker=blocker.model_dump(),
             allow_openai=True,
             price_ceiling=dict(zip(("input", "output"), args.price_ceiling)),
         )
@@ -341,13 +355,20 @@ async def dispatch(a):
     if a.command == "usage":
         print(json.dumps(local_usage(), indent=2))
         return
+    if a.command == "platform":
+        from .platform import status
+
+        print(json.dumps(await status(), indent=2))
+        return
     if a.command == "doctor":
         print(
             json.dumps(
                 {
                     "python": sys.version.split()[0],
                     "offline": True,
-                    "credentials": {p: location(p, Path(".")) for p in ("openmathos", "openai")},
+                    "credentials": {
+                        p: location(p, Path(".")) for p in ("openmathos", "openai", "platform")
+                    },
                     "executables": {
                         k: bool(shutil.which(k)) for k in ("docker", "lean", "lake", "pdflatex")
                     },
@@ -420,12 +441,9 @@ async def dispatch(a):
                 json.dumps(
                     {
                         "enabled": snapshot(models),
-                        "inactive": [
-                            mid
-                            for name, mid in ROSTER.items()
-                            if name not in TEAM or mid not in models
-                        ],
+                        "inactive": [mid for name, mid in ROSTER.items() if mid not in models],
                         "project_roster": TEAM,
+                        "hard_math_postdoc": ROSTER["kimi"] if ROSTER["kimi"] in models else None,
                     },
                     indent=2,
                 )
@@ -434,7 +452,7 @@ async def dispatch(a):
             from .council import plan as council_plan
 
             m = council_plan(models, source_files())
-            print("Council", digest(m), m["pool"], m["limits"], flush=True)
+            print("Council", digest(m), m["pool"], "postdoc", m["postdoc"], m["limits"], flush=True)
             if a.live:
                 await run_log(Journal.create(m), c)
         elif a.command == "calibrate":
