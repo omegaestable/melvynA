@@ -56,6 +56,9 @@ def parser():
         "council", help="100 rotated assignments on the two First Proof questions"
     )
     council.add_argument("--live", action="store_true")
+    council.add_argument(
+        "--hyperfield", action="store_true", help="Use all five pairs on Batch 3 Problem 5"
+    )
     sub.add_parser(
         "platform", help="Verify Costa Rica / melvynA access and read Ultramath availability"
     )
@@ -115,6 +118,11 @@ def parser():
     q.add_argument("--live", action="store_true", required=True)
     q.add_argument("--blocker", type=Path, help="An independently diagnosed hard research blocker")
     q.add_argument("--allow-openai", action="store_true")
+    q.add_argument(
+        "--professor-output",
+        type=int,
+        help="Professor-only token ceiling, including reasoning (1–128000)",
+    )
     q.add_argument("--usd", type=float, default=0)
     q.add_argument(
         "--price-ceiling",
@@ -254,7 +262,7 @@ def research_manifest(args, models):
         "jobs": [job],
         "catalog": snapshot(models),
         "effort": effort,
-        "limits": limits(9 if args.task == "research" else 2),
+        "limits": limits(9, output=24576) if args.task == "research" else limits(2),
         "allow_openai": False,
     }
     if args.task == "formalize" and args.header:
@@ -274,7 +282,7 @@ def research_manifest(args, models):
         models[ROSTER["kimi"]].options(effort)
         m.update(blocker=blocker.model_dump(), postdoc=ROSTER["kimi"])
         m["limits"]["calls"] = 10
-    if args.allow_openai or args.price_ceiling or args.usd:
+    if args.allow_openai or args.price_ceiling or args.usd or args.professor_output is not None:
         if not (
             args.task == "research"
             and args.allow_openai
@@ -290,6 +298,16 @@ def research_manifest(args, models):
             price_ceiling=dict(zip(("input", "output"), args.price_ceiling)),
         )
         m["limits"].update(calls=13, usd=args.usd)
+        # An explicit ceiling must fit the authorized cap. Never silently shrink it.
+        rate_in, rate_out = args.price_ceiling
+        if args.professor_output is not None:
+            if not 1 <= args.professor_output <= 128000:
+                raise ProblemError("Invalid Professor token ceiling")
+            m["limits"]["professor_output"] = args.professor_output
+        elif (
+            m["limits"]["input"] * rate_in + m["limits"]["output"] * rate_out
+        ) > args.usd * 1_000_000:
+            m["limits"]["professor_output"] = 8192
         from .domain import qualify
 
         qualify(blocker, m, m["limits"]["calls"], m["limits"]["seconds"])
@@ -451,7 +469,7 @@ async def dispatch(a):
         elif a.command == "council":
             from .council import plan as council_plan
 
-            m = council_plan(models, source_files())
+            m = council_plan(models, source_files(), hyperfield=a.hyperfield)
             print("Council", digest(m), m["pool"], "postdoc", m["postdoc"], m["limits"], flush=True)
             if a.live:
                 await run_log(Journal.create(m), c)

@@ -186,7 +186,7 @@ class Client:
             if "text/event-stream" in r.headers.get("content-type", ""):
                 return Receipt(status="unknown", error="unexpected_stream")
             receipt = unpack(r.json(), professor)
-            if receipt.status == "ok" and receipt.actual != payload["model"]:
+            if receipt.text and receipt.actual != payload["model"]:
                 return receipt.model_copy(
                     update={"status": "unknown", "error": "unverified_model", "text": ""}
                 )

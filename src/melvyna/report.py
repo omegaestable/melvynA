@@ -146,6 +146,27 @@ def usage_summary(log):
     }
 
 
+def working_notes(log, name):
+    """Recover visible fragments without upgrading any review or run status."""
+    notes = []
+    for row in log.rows():
+        if not row["slot"].startswith(name + "/") or not row["receipt"]:
+            continue
+        r = log.get(row["receipt"])
+        if not r["text"].strip() or not (
+            r["status"] == "ok" or (r["status"] == "incomplete" and r["error"] == "truncated")
+        ):
+            continue
+        flag = " · unfinished" if r["status"] == "incomplete" else ""
+        notes.append(f"## {row['slot']}{flag}\n\n{r['text']}")
+    if not notes:
+        return ""
+    return (
+        "# Unreviewed working notes\n\nThese contributions may build on one another or disagree. No complete manuscript is available.\n\n"
+        + "\n\n".join(notes)
+    )
+
+
 def export(log):
     log.verify()
     root = log.path / "report"
@@ -173,7 +194,45 @@ def export(log):
         "The reports below are workflow outcomes. Human mathematical assessment is separate.",
         "",
     ]
+    if reservation := results.get("professor-retry-reserved"):
+        retry = results.get("professor-retry-result", {})
+        receipt = retry.get("receipt", {})
+        status = receipt.get("status", "pending or unconfirmed")
+        summary["professor_retry"] = {
+            **reservation,
+            **{k: v for k, v in retry.items() if k != "receipt"},
+            "status": status,
+            "usage": receipt.get("usage"),
+            "error": receipt.get("error"),
+        }
+        lines.extend(
+            [
+                "## Separately authorized Professor retry",
+                "",
+                f"Outside the original dispatch count. Cap ${reservation['cap_usd']:.2f}, reserved ${reservation['reserve']:.2f}. Outcome {status}.",
+                "",
+            ]
+        )
+        if retry.get("code") or receipt.get("error"):
+            lines.extend([f"Provider error {retry.get('code') or receipt['error']}.", ""])
+        if receipt.get("text"):
+            write(root / "professor-retry.md", receipt["text"])
+            lines.extend(["[Professor response, unreviewed](professor-retry.md)", ""])
     if m["kind"] == "council100":
+        if child := results.get("continuation"):
+            lines.extend(
+                [
+                    f"Continued in [{child['id']}](../../{child['id']}/report/index.md) with at most {child['calls']} further calls.",
+                    "",
+                ]
+            )
+        if parent := m.get("parent"):
+            lines.extend(
+                [
+                    f"Continues [{parent}](../../{parent}/report/index.md). Counts here cover this continuation only.",
+                    "",
+                ]
+            )
         assignments = results.get("assignments", {})
         summary["assignments"] = assignments
         if matched := results.get("matched"):
@@ -283,7 +342,9 @@ def export(log):
         name = j["id"]
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", name):
             raise ProblemError("Invalid job ID")
-        res = results.get("result/" + name, {"status": "pending"})
+        res = results.get("worker-recovery/" + name) or results.get(
+            "result/" + name, {"status": "pending"}
+        )
         text = res.get("text", "")
         code = digest([log.id, name])[:12]
         entry = {
@@ -308,7 +369,7 @@ def export(log):
             notes = [
                 "# " + j["focus"],
                 "",
-                "Only completed notes within the size limit went into the draft.",
+                "The supplied notes may include labelled excerpts and unfinished leads. The full visible responses follow.",
                 "",
             ]
             for role, mid in seats.items():
@@ -321,7 +382,18 @@ def export(log):
             lines.extend([f"[All ten assignments and contributions]({name}-agents.md)", ""])
         if entry["interruption"]:
             lines.extend(["Interruption — " + entry["interruption"], ""])
-        if (diagnosis := results.get("diagnosis")) and diagnosis.get("postdoc"):
+        if error := results.get("consultation_error"):
+            lines.extend(
+                [
+                    f"Professor unavailable ({error['error'] or error['status']}). No Professor answer used.",
+                    "",
+                ]
+            )
+        if (
+            (diagnosis := results.get("diagnosis"))
+            and diagnosis.get("postdoc")
+            and diagnosis.get("opinion")
+        ):
             write(root / "postdoc.md", diagnosis["opinion"])
             lines.extend(
                 ["[Kimi Pro mathematical argument and remaining obstruction](postdoc.md)", ""]
@@ -330,9 +402,9 @@ def export(log):
             write(
                 root / (name + "-routes.md"),
                 "# Approach\n\n"
-                + routes["routes"][0]
+                + (routes["routes"][0] or "No visible answer")
                 + "\n\n# Adversarial test\n\n"
-                + routes["routes"][1],
+                + (routes["routes"][1] or "No visible answer"),
             )
             lines.extend([f"[Initial independent attempts]({name}-routes.md)", ""])
         else:
@@ -348,6 +420,13 @@ def export(log):
                 write(root / filename, attempt)
                 lines.extend([f"[Unreviewed {row['role']} attempt]({filename})", ""])
                 entry.setdefault("initial_attempts", {})[row["role"]] = digest(attempt)
+        if not text and m["kind"] in ("council100", "research"):
+            recovered = working_notes(log, name)
+            if recovered:
+                filename = name + "-working.md"
+                write(root / filename, recovered)
+                entry["working_notes"] = filename
+                lines.extend([f"[Unreviewed working notes]({filename})", ""])
         if text:
             lines.extend([f"[Artifact]({name}.md) · SHA-256 \x60{entry['sha256']}\x60", ""])
             write(root / (name + ".md"), text)

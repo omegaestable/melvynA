@@ -1,4 +1,4 @@
-"""One hundred bounded, stateless assignments on two released questions."""
+"""Paired mathematical investigations with staged handoffs and blind review."""
 
 import asyncio
 import time
@@ -43,7 +43,12 @@ TRACKS = [
         "Derive a shortcut estimate uniform enough to survive the outer probability and choices of endpoints. Calculate the loss explicitly.",
     ),
 ]
-BRIEF = "Stay within your assigned focus. Give a checkable derivation in at most 300 words. Mark gaps and do not claim to have run tools."
+BRIEF = """Deliver one small result in at most 180 words. Start with a usable claim, then give its check and one precise open step. If stuck, give a failed inference and a concrete test. Do not try to solve the whole problem. If given notes, identify one by role and correct, test or extend it. Treat every note as an unverified lead, especially excerpts. Do not claim to have run tools."""
+WAVES = (
+    ("analyst", "strategist"),
+    ("skeptic", "experimentalist"),
+    ("lemma_prover", "hypothesis_auditor"),
+)
 AUTHOR = "Use the supplied notes only after checking them. Address the full question. Report partial results honestly. Keep the paper under 900 words."
 FALLBACK = "The draft is unavailable. Supply an independent diagnostic on the hardest unresolved step, without a verdict."
 
@@ -56,6 +61,7 @@ def signature():
         [
             POLICY,
             SPECIALISTS,
+            WAVES,
             POSTDOC_BRIEF,
             TRACKS,
             BRIEF,
@@ -67,7 +73,25 @@ def signature():
     )
 
 
-def plan(models, data):
+HYPERFIELD_TRACKS = [
+    (
+        "B3-prob-005",
+        "Give a direct proof from the hyperfield axioms or isolate the first invalid inclusion in a proposed proof. Track all witnesses.",
+    ),
+    TRACKS[1],
+    (
+        "B3-prob-005",
+        "Construct a small explicit counterexample or prove an obstruction to such examples. Verify all hyperfield axioms including associativity.",
+    ),
+    TRACKS[3],
+    (
+        "B3-prob-005",
+        "Find a structural reduction that handles genuinely multivalued sums. Distinguish arbitrary hyperfields from those with a field lift.",
+    ),
+]
+
+
+def plan(models, data, *, hyperfield=False):
     cases, _ = extract(data)
     pool = [ROSTER[k] for k in ("glm", "inkling", "muse") if ROSTER[k] in models]
     if not {ROSTER["glm"], ROSTER["inkling"]} <= set(pool):
@@ -77,7 +101,7 @@ def plan(models, data):
     for mid in [*pool, ROSTER["kimi"]]:
         models[mid].options("low")
     jobs = []
-    for i, (case, focus) in enumerate(TRACKS):
+    for i, (case, focus) in enumerate(HYPERFIELD_TRACKS if hyperfield else TRACKS):
         for c in range(2):
             jobs.append(
                 {
@@ -101,9 +125,10 @@ def plan(models, data):
             "effort": "low",
             "allow_openai": False,
             "postdoc": ROSTER["kimi"],
-            "limits": {**limits(100, 5400, 8192, 600), "parallel": 7},
+            "limits": {**limits(100, 14400, 24576, 900), "parallel": 7},
             "cooldown": 60,
-            "policy": "Five matched pairs. Two concurrent calls per family, one for Muse. Two consecutive outages trigger a 60-second pause before a single fresh probe. No reassignment or retries. Missing independent reviews prevent promotion.",
+            "collaboration": "Name the earlier step you are addressing. Give a new derivation, an explicit correction, a different example, or a sharper bound. Never repeat a checked case unless identifying a mistake. State what your contribution changes and the next unsolved step.",
+            "policy": "Matched initial prompts, then three stages of shared work within each author family. Carry earlier work on the same question. No retries. Two consecutive outages pause a family for 60 seconds. Missing independent reviews prevent promotion.",
         }
     )
 
@@ -119,8 +144,32 @@ def assignments(m):
     return result
 
 
+def excerpt(text, limit):
+    raw = text.strip().encode()
+    if len(raw) <= limit:
+        return text.strip()
+    half = (limit - 55) // 2
+    return (
+        raw[:half].decode("utf8", "ignore")
+        + "\n[excerpt, middle omitted]\n"
+        + raw[-half:].decode("utf8", "ignore")
+    )
+
+
+def lead(r, limit):
+    if not r.text.strip():
+        return ""
+    if r.status == "ok":
+        return excerpt(r.text, limit)
+    if r.status == "incomplete" and r.error == "truncated":
+        return "[unfinished, verify before use] " + excerpt(r.text, limit)
+    return ""
+
+
 async def run(s):
     m = s.manifest
+    if s.log.result("continuation"):
+        raise ProblemError("This council has a separate continuation. Resume the child run only.")
     if m["roles"] != signature() or any(digest(j["problem"]) != j["sha256"] for j in m["jobs"]):
         raise ProblemError("Council inputs changed")
 
@@ -174,13 +223,18 @@ async def run(s):
         print(slot, mid, r.status, r.error, flush=True)
         return r
 
-    async def specialist(j, role, mid):
+    async def specialist(j, role, mid, notes):
         return await ask(
             j,
             role,
             mid,
-            POLICY + "\n" + SPECIALISTS[role] + "\n" + BRIEF,
-            {"original": j["problem"], "focus": j["focus"]},
+            POLICY
+            + "\n"
+            + SPECIALISTS[role]
+            + "\n"
+            + BRIEF
+            + ("\n" + m["collaboration"] if notes and "collaboration" in m else ""),
+            {"original": j["problem"], "focus": j["focus"], "notes": dict(notes)},
         )
 
     roster = assignments(m)
@@ -193,12 +247,24 @@ async def run(s):
             return
         seats = roster[name]
 
-        roles = [k for k in SPECIALISTS if k != "postdoc"]
-        replies = await asyncio.gather(*(specialist(j, k, seats[k]) for k in roles))
         notes = {}
-        for role, r in zip(roles, replies):
-            if r.status == "ok" and len(r.text.encode()) <= 3500:
-                notes[role] = r.text
+        previous = m.get("carry", {}).get(name, {})
+        for prior in m["jobs"]:
+            if prior["id"] == name:
+                break
+            if prior["sha256"] != j["sha256"] or roster[prior["id"]]["author"] != seats["author"]:
+                continue
+            found = s.log.result("handoff/" + prior["id"])
+            if found:
+                previous = found
+        for index, wave in enumerate(WAVES):
+            if index == 1 and previous:
+                notes["prior_panel"] = previous
+            replies = await asyncio.gather(*(specialist(j, k, seats[k], notes) for k in wave))
+            for role, r in zip(wave, replies):
+                if contribution := lead(r, 2300):
+                    notes[role] = contribution
+            s.log.checkpoint(f"work/{name}/{index}", dict(notes))
         crux = await ask(
             j,
             "postdoc",
@@ -206,11 +272,29 @@ async def run(s):
             POLICY + "\n" + SPECIALISTS["postdoc"] + "\n" + POSTDOC_BRIEF,
             {"original": j["problem"], "focus": j["focus"], "attempts": notes},
         )
-        if crux.status == "ok" and len(crux.text.encode()) <= 7500:
-            notes["postdoc"] = crux.text
+        if contribution := lead(crux, 5200):
+            notes["postdoc"] = contribution
         packet = {"original": j["problem"], "focus": j["focus"], "notes": notes}
         draft = await ask(j, "author", seats["author"], card("author") + "\n" + AUTHOR, packet)
         intent, body = manuscript(draft.text) if draft.status == "ok" else ("missing", "")
+        handoff = {}
+        for key, value in (("draft", lead(draft, 1900)), ("postdoc", lead(crux, 1500))):
+            if value:
+                handoff[name + "/" + key] = value
+        if not handoff:
+            handoff = {
+                name + "/" + k: excerpt(v, 550) for k, v in notes.items() if k != "prior_panel"
+            }
+        s.log.checkpoint("handoff/" + name, handoff)
+        if not body and (handoff or notes):
+            details = {k: v for k, v in notes.items() if k != "prior_panel"}
+            if fragment := lead(draft, 3500):
+                details["unfinished draft"] = fragment
+            if details:
+                intent = "partial"
+                body = "Unverified working notes. No complete draft.\n\n" + "\n\n".join(
+                    f"{k}\n{v}" for k, v in details.items()
+                )
 
         async def inspect(role):
             packet = {"original": j["problem"]}
@@ -231,7 +315,9 @@ async def run(s):
                 return parse_review(r.text, j["problem"], body, role, family(seats[role]))
 
         reports = [r for r in await asyncio.gather(inspect("referee_a"), inspect("referee_b")) if r]
-        contributors = {family(seats[k]) for k in ("author", *notes)}
+        contributors = {family(seats[k]) for k in ("author", *notes) if k in seats}
+        if "prior_panel" in notes:
+            contributors.add(family(m["postdoc"]))
         independent = len(reports) == 2 and len({r.family for r in reports} - contributors) == 2
         passed = gate(j["problem"], body, reports, contributors) and intent in ("proof", "disproof")
         status = (
@@ -263,9 +349,7 @@ async def run(s):
         await asyncio.gather(*(panel(j) for j in m["jobs"][i : i + 2]))
     paired = []
     for left, right in zip(m["jobs"][::2], m["jobs"][1::2]):
-        for role in SPECIALISTS:
-            if role == "postdoc":
-                continue
+        for role in WAVES[0]:
             pair = {"case": left["case"], "focus": left["focus"], "role": role}
             for j in (left, right):
                 seat = s.log.result(f"seat/{j['id']}/{role}")

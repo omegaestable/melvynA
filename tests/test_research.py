@@ -79,7 +79,8 @@ def test_restricted_scope_is_separate(roster, dataset, tmp_path):
         ("BLOCKED\nNeither route recovers uniformity over the required compact exhaustion.", 1),
     ],
 )
-def test_mixed_research_gate(roster, tmp_path, reply, expected):
+@pytest.mark.parametrize("quota", [False, True])
+def test_mixed_research_gate(roster, tmp_path, reply, expected, quota):
     problem = tmp_path / "question.md"
     problem.write_text(
         "A private statement. Establish the desired bound uniformly in the parameter."
@@ -116,6 +117,8 @@ def test_mixed_research_gate(roster, tmp_path, reply, expected):
                 assert "private statement" not in payload["input"]
                 assert json.loads(payload["input"]) == blocker().model_dump()
                 self.consultations += 1
+                if quota:
+                    return Receipt(status="failed", error="quota")
                 return Receipt(status="ok", text="New sufficient lemma.", actual=PROFESSOR)
             if "obstruction" in json.loads(payload["messages"][-1]["content"]):
                 return Receipt(status="ok", text=reply, actual=payload["model"])
@@ -125,8 +128,13 @@ def test_mixed_research_gate(roster, tmp_path, reply, expected):
         client = ResearchScript()
         asyncio.run(execute(Scheduler(log, client)))
         assert client.consultations == expected
-        assert len(log.rows()) == 10 + 3 * expected
-        assert sum("/consult/" in row["slot"] for row in log.rows()) == 2 * expected
+        assert len(log.rows()) == 10 + (1 if quota else 3) * expected
+        if quota and expected:
+            assert log.result("consultation_error")["error"] == "quota"
+            assert any(r["role"] == "author" for r in log.rows())
+        assert sum("/consult/" in row["slot"] for row in log.rows()) == (
+            0 if quota else 2 * expected
+        )
         assert log.result("result/research")["version"] == 2
         assert log.result("diagnosis")["confirmed"] is bool(expected)
         for row in log.rows():

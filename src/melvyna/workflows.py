@@ -173,27 +173,45 @@ async def solve(s, job):
         packet = {"original": problem}
         if job.get("sources"):
             packet["sources"] = job["sources"]
-        routes = await pair(
-            *(
-                require(s, name + "/" + role, role, seats[role], card(role), packet)
-                for role in ("strategy", "skeptic")
+        if m["kind"] == "research":
+            attempts = await pair(
+                *(
+                    s.ask(name + "/" + role, role, seats[role], card(role), packet)
+                    for role in ("strategy", "skeptic")
+                )
             )
-        )
+            routes = [
+                r.text
+                if r.status == "ok"
+                else "[Unfinished, verify] " + r.text
+                if r.error == "truncated" and r.text.strip()
+                else ""
+                for r in attempts
+            ]
+            ready = all(r.status == "ok" and r.text.strip() for r in attempts)
+        else:
+            routes = await pair(
+                *(
+                    require(s, name + "/" + role, role, seats[role], card(role), packet)
+                    for role in ("strategy", "skeptic")
+                )
+            )
+            ready = True
         s.log.checkpoint(
             "routes/" + name, {"routes": routes, "distinct_text": routes[0] != routes[1]}
         )
         if m.get("blocker"):
             b = Blocker.model_validate(m["blocker"])
-            opinion = await require(
-                s,
+            report = await s.ask(
                 name + "/postdoc",
                 "postdoc",
                 m["postdoc"],
                 POLICY + "\n" + DIAGNOSIS,
                 {"original": problem, "attempts": routes, "obstruction": b.model_dump()},
             )
+            opinion = report.text if report.status == "ok" else ""
             decision, _, reason = opinion.strip().partition("\n")
-            confirmed = decision.strip() == "BLOCKED" and len(reason.strip()) >= 40
+            confirmed = ready and decision.strip() == "BLOCKED" and len(reason.strip()) >= 40
             s.log.checkpoint(
                 "diagnosis",
                 {
@@ -204,25 +222,33 @@ async def solve(s, job):
                 },
             )
             contributors.add(family(m["postdoc"]))
-            routes.append(reason.strip() or opinion)
+            if opinion:
+                routes.append(reason.strip() or opinion)
+            elif report.error == "truncated" and report.text:
+                routes.append("[Unfinished postdoc note, verify] " + report.text)
+            else:
+                s.log.checkpoint("postdoc_error", {"error": report.error or report.status})
         if m.get("allow_openai") and m.get("blocker") and confirmed:
             answer = await s.consult(b)
             if answer.status != "ok":
-                raise ProblemError("Professor consultation unresolved")
-            checked = await pair(
-                *(
-                    require(
-                        s,
-                        name + "/consult/" + role,
-                        role,
-                        seats[who],
-                        card(role),
-                        {"original": problem, "proposal": answer.text},
-                    )
-                    for role, who in (("reconstruct", "strategy"), ("skeptic", "skeptic"))
+                s.log.checkpoint(
+                    "consultation_error", {"status": answer.status, "error": answer.error}
                 )
-            )
-            routes.extend(checked)
+            else:
+                checked = await pair(
+                    *(
+                        require(
+                            s,
+                            name + "/consult/" + role,
+                            role,
+                            seats[who],
+                            card(role),
+                            {"original": problem, "proposal": answer.text},
+                        )
+                        for role, who in (("reconstruct", "strategy"), ("skeptic", "skeptic"))
+                    )
+                )
+                routes.extend(checked)
         text = await require(
             s,
             name + "/author",
@@ -311,6 +337,16 @@ async def execute(s):
     async def run_job(job):
         name = job["id"]
         label = "result/" + name
+        previous = s.log.result(label)
+        if (
+            previous
+            and previous.get("interruption") == "Professor consultation unresolved"
+            and any(
+                row["role"] == "professor" and row["receipt"] and row["status"] == "failed"
+                for row in s.log.rows()
+            )
+        ):
+            label = "worker-recovery/" + name
         if s.log.result(label):
             return
         try:

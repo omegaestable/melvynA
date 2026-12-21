@@ -154,6 +154,24 @@ def test_transport_refusal_and_absent_usage():
     asyncio.run(run())
 
 
+def test_truncated_wrong_model_is_not_a_lead():
+    def reply(request):
+        return httpx.Response(
+            200,
+            json={
+                "model": ROSTER["inkling"],
+                "choices": [{"message": {"content": "wrong family"}, "finish_reason": "length"}],
+            },
+        )
+
+    async def run():
+        async with Client(transport=httpx.MockTransport(reply), key_loader=lambda _: KEY) as c:
+            return await c.generate({"model": ROSTER["glm"]})
+
+    result = asyncio.run(run())
+    assert result.error == "unverified_model" and not result.text
+
+
 def test_redacted_receipts_and_inputs(book):
     def handler(request):
         assert request.url.path == "/v1/chat/completions"

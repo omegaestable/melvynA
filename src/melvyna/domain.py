@@ -180,7 +180,9 @@ def qualify(blocker, manifest, remaining, seconds):
     rates = manifest.get("price_ceiling", {})
     if not all(rates.get(k, 0) > 0 for k in ("input", "output")):
         raise ProblemError("No Professor price bound")
-    cost = (cap["input"] * rates["input"] + cap["output"] * rates["output"]) / 1_000_000
+    cost = (
+        cap["input"] * rates["input"] + cap.get("professor_output", cap["output"]) * rates["output"]
+    ) / 1_000_000
     if not 0 < cost <= cap.get("usd", 0):
         raise ProblemError("No Professor cost reserve")
     return cost
