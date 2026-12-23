@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from collections import Counter
 from statistics import median
 
@@ -187,6 +188,143 @@ def working_notes(log, name):
     )
 
 
+def progress(log):
+    """Read a live journal without writing reports, replaying calls or using keys."""
+    rows = log.rows()
+    cap = log.limits
+    lines = [
+        (
+            f"{log.id}  {len(rows)}/{cap['calls']} dispatched  "
+            f"{sum(r['role'] == 'professor' for r in rows)} Professor  "
+            f"{sum(r['reserve'] for r in rows):.2f} USD reserved"
+        )
+    ]
+    for row in rows:
+        r = log.get(row["receipt"]) if row["receipt"] else {}
+        seconds = (row["finished"] or time.time()) - row["started"]
+        state = r.get("error") or row["status"]
+        lines.append(
+            f"{row['slot']:<42} {row['model'].split('/')[-1]:<24} {state:<20} {seconds:.0f}s"
+        )
+    for job in log.manifest.get("jobs", []):
+        result = log.result("result/" + job["id"])
+        if result:
+            lines.append(f"{job['id']}  {result['status']}  {result.get('interruption', '')}")
+    for key, value in log.results().items():
+        if key.startswith("diagnosis") and "state" in value:
+            lines.append(f"{key}  {value['state']}")
+    return "\n".join(lines)
+
+
+def exchange_report(log, root, name, results, entry):
+    """Expose the mathematics by role, separate from the blind manuscript."""
+    parts = []
+    for row in log.rows():
+        if (
+            not row["slot"].startswith(name + "/")
+            or not row["receipt"]
+            or row["role"] not in {"postdoc", "build", "test", "reconstruct", "skeptic", "sol"}
+        ):
+            continue
+        if row["slot"] == name + "/skeptic":
+            continue
+        reply = log.get(row["receipt"])
+        parts.extend(
+            [f"## {row['slot']} · {row['model']}", "", reply["error"] or reply["status"], ""]
+        )
+        if reply["status"] == "ok" or (
+            reply["status"] == "incomplete" and reply["error"] == "truncated"
+        ):
+            parts.extend([reply["text"], ""])
+    links = []
+    if parts:
+        filename = name + "-exchange.md"
+        write(
+            root / filename,
+            "\n".join(["# Mathematical contributions awaiting verification", "", *parts]),
+        )
+        links.extend([f"[Postdoc and student contributions]({filename})", ""])
+        entry["exchange"] = filename
+    for wave in range(1, log.manifest.get("professor_waves", 1) + 1):
+        key = f"consultation/wave-{wave}"
+        if error := results.get(key + "/error"):
+            links.extend(
+                [f"Consultation {wave} ended with {error['error'] or error['status']}.", ""]
+            )
+        if recovery := results.get(f"recovery/{wave}"):
+            save(root / f"recovery-{wave}.json", recovery)
+            links.extend([f"[Worker recovery and narrowed question](recovery-{wave}.json)", ""])
+            if recovery["requires_reconciliation"]:
+                links.extend(["Reconcile this paid request before any new consultation.", ""])
+        if record := results.get(f"integration/{wave}"):
+            entry.setdefault("integration", {})[str(wave)] = record
+            links.extend(
+                [
+                    f"Wave {wave} ({record['origin']}) - next question",
+                    "",
+                    record["next_question"] or "No narrower question supplied.",
+                    "",
+                ]
+            )
+            if not record["advance"]:
+                links.extend(
+                    [
+                        "Further consultation blocked. Check task coverage, receipts and the postdoc diagnosis.",
+                        "",
+                    ]
+                )
+        if brief := results.get(key + "/tasks"):
+            filename = f"feedback-{wave}.md"
+            body = [f"# Unverified mathematical feedback · wave {wave}", "", brief["summary"], ""]
+            expected = {k: v for k, v in brief.items() if k != "output_cap"}
+            recipients = []
+            for row in log.rows():
+                if row["role"] not in {
+                    "reconstruct",
+                    "skeptic",
+                    "postdoc",
+                    "author",
+                    "sol",
+                    "repair",
+                }:
+                    continue
+                request = log.get(row["request"])
+                packet = json.loads(
+                    request["input"] if row["role"] == "sol" else request["messages"][-1]["content"]
+                )
+                if packet.get("task_list") == expected:
+                    recipients.append(row["slot"])
+            entry.setdefault("feedback_recipients", {})[str(wave)] = recipients
+            if recipients:
+                body.extend(
+                    [
+                        "## Requests containing the complete brief",
+                        "",
+                        *[f"- {slot}" for slot in recipients],
+                        "",
+                    ]
+                )
+            for label, value in brief.get("feedback", {}).items():
+                body.extend(["## " + label.replace("_", " ").capitalize(), "", value, ""])
+            for task in brief["tasks"]:
+                body.extend(
+                    [
+                        f"## {task['id']}",
+                        "",
+                        task["question"],
+                        "",
+                        task["why_decisive"],
+                        "",
+                        task["expected_evidence"],
+                        "",
+                    ]
+                )
+            write(root / filename, "\n".join(body))
+            entry.setdefault("feedback", []).append(filename)
+            links.extend([f"[Professor feedback and assignments, wave {wave}]({filename})", ""])
+    return links
+
+
 def export(log):
     log.verify()
     root = log.path / "report"
@@ -214,6 +352,58 @@ def export(log):
         "The reports below are workflow outcomes. Human mathematical assessment is separate.",
         "",
     ]
+    notes = [entry for key, entry in results.items() if key.startswith("memory/")]
+    if notes:
+        assignments = {
+            key.removeprefix("reassignment/"): item
+            for key, item in results.items()
+            if key.startswith("reassignment/")
+        }
+        save(root / "memory.json", {"contributions": notes, "reassignments": assignments})
+        summary["memory"] = {
+            "notes": len(notes),
+            "duplicates": sum(bool(n["duplicate_of"]) for n in notes),
+            "reassignments": len(assignments),
+        }
+        lines.extend(
+            [
+                "[Complete mathematical notes, credit and reassignments](memory.json)",
+                "",
+                (
+                    f"{len(notes)} notes, {len(assignments)} redirected assignments. "
+                    "Supplied IDs record exposure. Uses are contributor-reported dependencies."
+                ),
+                "",
+            ]
+        )
+    if error := results.get("handoff_error"):
+        summary["handoff_error"] = error
+        lines.extend([error["error"] + ". Further exchange stopped.", ""])
+    if m.get("sol"):
+        summary["sol"] = {
+            "reserved_usd": sum(r["reserve"] for r in usage["calls"] if r["role"] == "sol"),
+            "calls": sum(r["role"] == "sol" for r in usage["calls"]),
+        }
+    for row in usage["calls"]:
+        if row["role"] not in ("professor", "sol") or row["status"] == "ok":
+            continue
+        receipt = log.get(row["receipt"]) if row["receipt"] else {}
+        summary.setdefault("incomplete_openai", []).append(
+            {
+                "slot": row["slot"],
+                "request_id": receipt.get("request_id"),
+                "usage": row["usage"],
+                "reserved_usd": row["reserve"],
+                "status": row["status"],
+                "error": row["error"],
+            }
+        )
+        if receipt.get("text"):
+            filename = row["slot"].replace("/", "-") + "-fragment.md"
+            write(root / filename, receipt["text"])
+            lines.extend(
+                [f"[Incomplete {row['role']} output, excluded from findings]({filename})", ""]
+            )
     if reservation := results.get("professor-retry-reserved"):
         retry = results.get("professor-retry-result", {})
         receipt = retry.get("receipt", {})
@@ -264,6 +454,37 @@ def export(log):
             )
         assignments = results.get("assignments", {})
         summary["assignments"] = assignments
+        if m.get("students"):
+            stages = {key: Counter() for key in ("Students", "Postdocs", "Blind reviews")}
+            actual = {r["slot"]: r for r in usage["calls"]}
+            for panel, seats in assignments.items():
+                for role in seats:
+                    group = (
+                        "Postdocs"
+                        if role == "postdoc"
+                        else "Blind reviews"
+                        if role.startswith("referee_")
+                        else "Students"
+                    )
+                    counts = stages[group]
+                    counts["planned"] += 1
+                    if row := actual.get(f"{panel}/{role}"):
+                        counts["dispatched"] += 1
+                        counts["complete"] += int(row["status"] == "ok")
+            summary["stages"] = stages
+            lines.extend(
+                [
+                    "## Assignment coverage",
+                    "",
+                    "| Group | Planned | Dispatched | Complete |",
+                    "| --- | ---: | ---: | ---: |",
+                ]
+            )
+            for group, counts in stages.items():
+                lines.append(
+                    f"| {group} | {counts['planned']} | {counts['dispatched']} | {counts['complete']} |"
+                )
+            lines.append("")
         if search := results.get("arxiv/council"):
             save(root / "council-arxiv.json", search)
             summary["arxiv"] = {
@@ -410,6 +631,43 @@ def export(log):
             ]
         )
         summary.update(comparison=m["comparison"])
+    if council := m.get("council_parent"):
+        summary["council_parent"] = council["run"]
+        lines.extend(
+            [
+                f"Continued from [council {council['run']}](../../{council['run']}/report/index.md) with {len(council['notes'])} Kimi reports.",
+                "",
+            ]
+        )
+    if parent := m.get("workshop_parent"):
+        summary["workshop_parent"] = {k: parent[k] for k in ("run", "panel")}
+        lines.extend(
+            [
+                (
+                    f"Separate {m['kind']} follow-up to [{parent['panel']}](../../{parent['run']}/report/index.md). "
+                    "This run is outside the benchmark."
+                ),
+                "",
+            ]
+        )
+    if m.get("blocker"):
+        state = results.get("diagnosis", {}).get("state", "unavailable")
+        mode = m.get("professor_mode", "research") if m.get("allow_openai") else "worker only"
+        reserved = sum(row["reserve"] for row in usage["calls"] if row["role"] == "professor")
+        summary["consultation"] = {
+            "mode": mode,
+            "initial_diagnosis": state,
+            "reserved_usd": reserved,
+        }
+        lines.extend(
+            [
+                (
+                    f"Professor policy **{mode}** · initial postdoc decision **{state}** · "
+                    f"reserved USD {reserved:.4f}. Charges are unknown."
+                ),
+                "",
+            ]
+        )
     grading = []
     for j in m.get("jobs", []):
         name = j["id"]
@@ -431,6 +689,8 @@ def export(log):
         }
         summary["jobs"][name] = entry
         lines.extend(["## " + name, "", f"Disposition **{res['status']}**", "", j["problem"], ""])
+        if m.get("suite") == "firstproof-workshop" or m.get("blocker"):
+            lines.extend(exchange_report(log, root, name, results, entry))
         if m["kind"] in ("council100", COUNCIL):
             entry.update(
                 focus=j["focus"],
@@ -515,7 +775,12 @@ def export(log):
                 + "\n\n# Adversarial test\n\n"
                 + (routes["routes"][1] or "No visible answer"),
             )
-            lines.extend([f"[Initial independent attempts]({name}-routes.md)", ""])
+            label = (
+                "Earlier student findings"
+                if m.get("workshop_parent")
+                else "Initial independent attempts"
+            )
+            lines.extend([f"[{label}]({name}-routes.md)", ""])
         else:
             # A failed companion request must not bury a completed mathematical attempt.
             for row in usage["calls"]:
@@ -552,6 +817,7 @@ def export(log):
         if stored == "incomplete":
             reviews = [v for k, v in results.items() if k.startswith("review/" + name + "/1/")]
             lines.extend(["Review incomplete. The manuscript cannot be promoted.", ""])
+        entry["verdicts"] = [r["verdict"] for r in reviews]
         for review in reviews:
             lines.extend(
                 [

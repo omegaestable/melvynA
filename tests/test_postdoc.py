@@ -15,6 +15,30 @@ from melvyna.storage import Journal
 from melvyna.workflows import execute
 
 
+def test_team_usage_only_returns_windows():
+    def respond(req):
+        if req.url.path.endswith("/orgs"):
+            return httpx.Response(200, json={"orgs": [{"id": "t", "name": "Costa Rica"}]})
+        if req.url.path.endswith("/org_projects"):
+            return httpx.Response(200, json={"projects": [{"id": "p", "name": "melvynA"}]})
+        assert req.url.path.endswith("/org_model_usage")
+        assert json.loads(req.content) == {"team": "t"}
+        return httpx.Response(
+            200,
+            json={
+                "windows": [
+                    {"window": "5h", "spent_usd": 0.5, "limit_usd": None, "extra": "private"}
+                ]
+            },
+        )
+
+    data = asyncio.run(
+        status(usage=True, transport=httpx.MockTransport(respond), key_loader=lambda _: "fake")
+    )
+    assert data["windows"][0]["spent_usd"] == 0.5
+    assert data["windows"][0]["limit_usd"] is None and "private" not in str(data)
+
+
 def test_platform_isolation(monkeypatch):
     token = "nuc_oc_" + "x" * 20
     monkeypatch.setenv("OPENMATHOS_PLATFORM_KEY", token)

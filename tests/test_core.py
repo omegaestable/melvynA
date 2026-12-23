@@ -179,6 +179,26 @@ def test_professor_gate(book):
                 assert not second.rows()
             finally:
                 second.close()
+            comparison = dict(
+                m, professor_mode="feedback", professor_waves=1, feedback_comparison=book.id
+            )
+            for overrides, error in [
+                ({"feedback_comparison": "0" * 16}, "original consultation owner"),
+                ({"professor_mode": "research"}, "feedback only"),
+                ({}, None),
+                ({}, "already reserved"),
+            ]:
+                arm = Journal.create({**comparison, **overrides}, book.path.parents[1])
+                try:
+                    arm.checkpoint("diagnosis", finding)
+                    if error:
+                        with pytest.raises(ProblemError, match=error):
+                            await Scheduler(arm, c).consult(b)
+                        assert not arm.rows()
+                    else:
+                        assert (await Scheduler(arm, c).consult(b)).status == "ok"
+                finally:
+                    arm.close()
 
     asyncio.run(run())
-    assert calls == ["api.openai.com"]
+    assert calls == ["api.openai.com"] * 2

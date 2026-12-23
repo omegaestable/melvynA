@@ -1,4 +1,57 @@
-# Implementation checks · 21 December 2026
+# Implementation checks · 23 December 2026
+
+## Connected research runner · offline
+
+The full offline suite passed 118 tests with `python -m pytest -q`. Ruff lint and formatting checks passed. The [collaboration fixtures](../tests/test_collaboration.py) use scripted agents and mock HTTP responses. They check that a derivation survives across panels and into Sol, that the second Sol response reaches Kimi, and that a fresh question and worker results reach the next Professor request after exhaustion. They also exercise duplicate reassignment, missing task coverage, oversized notes, a cut stream and an HTTP 524 with unknown usage. The repair author now receives the current brief. Reviewers remain isolated.
+
+These checks establish packet routing and accounting behavior only. There was no live discovery, inference, spend, publication or Lean run for this change. The gateway's behavior under long streaming calls remains unmeasured. A useful next authorized test is to inspect one connected run for a cited Kimi or Sol result that another postdoc independently strengthens, and compare the saved usage with the provider receipt.
+
+## Collaborative Erdős 200 experiment
+
+**Unresolved.** For the longest prime progression below $N$, the teams recovered $L(N)\le(1+o(1))\log N$. They did not establish the requested little-o bound or its negation. The [strongest working construction](erdos-200-rough-extension.md) extends the [first construction](erdos-200-rough.md) and complements a [periodic sieve bound](erdos-200-barrier.md). The progression terms survive a superlinear small-prime cutoff. They can still be composite. None of these results has a human grade or a novelty assessment.
+
+Council `3e7ecfd2c16b4f7e` and its continuations `b469570aee2b4ef7` and `b75a6a3c4c7c4378` completed 200 student assignments, ten Kimi postdocs and 13 of 20 independent reviews. Seven GLM seats remained unavailable. All ten drafts were partial. Recovery carried forward completed seats and preserved the original receipts. The scheduler now applies short rate limits per model. Quota and credential failures still halt the run.
+
+Twenty-four Sol xhigh assignments ran in four groups of 8, 8, 4 and 4. Later groups received selected mathematical handoffs, including Kimi findings and Sol proofs. The last group received the historical Professor tasks from `d754751320474e40`. New research run `f0e68017ade14754` had two complete student routes and a Kimi blocker. The first two Professor requests exhausted their reasoning budgets without visible answers. The third returned HTTP 524 after 1,800 seconds. The time reserve closed the run before a fourth request. No new Professor advice reached workers. The final triangle counts in audits `e7d5f6cd1be8444a` and `5f38eaf85f5f479d` remain disputed. The next test is to derive the fixed-start estimates with explicit dependence on the starting residue and the incomplete final interval.
+
+Sol reported 78,861 input and 325,187 output tokens. The first two Professor calls reported 1,860 input and 98,304 output tokens together. Standard short-context rates imply $7.36 known estimated usage. The timed-out request has unknown usage and a separate $8.192 reservation. Neither figure is an invoice. The session ceiling was $50. Open Math OS team windows reset during the experiment.
+
+## Sol counterexample and a separate hints-only comparison
+
+**Batch 3, Problem 5 has a negative answer.** The [proof](hyperfield-counterexample.md) uses a countable difference set to construct a hyperfield. Four parallel GPT-6.2 Sol xhigh postdocs returned manuscripts. Assignment 2 (zero-based) produced the geometric proof. Both blind reviewers passed the identical candidate in `9952698517524ffb`. The other three manuscripts have not been certified. The [offline plan](runner.md#parallel-sol-postdocs-for-the-hyperfield-experiment) reproduced all four live request bodies exactly. The host checked the difference construction and the associativity cases and tested the seed. No formal proof, human grade or claim of independence from possible training exposure is implied.
+
+**Separate worker comparison.** Fresh run `5bd7062ac2be4136` exhausted the opening budgets and ended partial. Continuing the two frozen F workshop notes led to BLOCKED in `560428eb56874753`, where the previous research lock prevented dispatch. A fresh assessment of the identical request in `5b665ce211e44697` returned CONTINUE and the worker draft exhausted its budget. Both assessments identified the same final cancellation gap. The explicitly authorized comparison `f5aae4d678344201` recovered the first receipt without another Kimi request. It preserved the earlier research lock and used one separate hints-only reservation. Sol's answer stayed out of all these packets.
+
+The Professor suggested cutting the cycle twice. Two students, Kimi and the author received the advice. They established two nonempty intersections without a common witness. The suggested finite search was not executed. All eight new calls completed, both blind reviewers reported GAP and the manuscript remained partial. These are separate assisted trials with different inputs and roles, not a controlled model ranking.
+
+**Usage.** Sol used 1,374 input and 36,824 output tokens across four calls. The single maximum-effort Professor call used 700 input and 23,008 output tokens in 550 seconds. At [standard short-context rates](https://developers.openai.com/api/docs/pricing) the combined estimate is $1.296908 against $12 authorized. The Open Math OS team meters moved from $2.090126192 to $2.466539664. These are team-wide readings. Final invoices were not checked.
+
+## Fresh hyperfield council · 200 students
+
+The [expanded profile](runner.md#200-assignment-council) dispatched 200 student assignments, ten Kimi postdocs and 20 blind reviews in 1,411 seconds. All returned IDs matched. All 190 initial and follow-up specialist calls completed. DeepSeek supplied five drafts and Inkling two. Three Inkling drafts and one GLM review exhausted their output allowances without visible text. All ten Kimi attempts completed. Median dispatch durations were 87.93 seconds for Kimi, 145.36 for DeepSeek drafts and 236.61 for Inkling drafts, including incomplete calls. Three Kimi slots were available. No Sol, OpenAI inference, external search, prior answers or automatic retries were used.
+
+The two review packets matched within every panel. All 19 completed reports found gaps. Nine panels were partial, including one with an incomplete review pair. Panel 08's claimed proof inferred membership in a subset from membership in a superset. No human grades were received. Known usage was 734,155 input and 854,978 output tokens. The team-wide five-hour and weekly meters each rose from USD 0.593827484 to USD 2.090126192 against limits of USD 500. The difference cannot be attributed exclusively to this run.
+
+**Four-element check.** Panel 05's constructor and synthesizer reduced the addition table to two cells. The host [exhaustive check](../tests/test_four_element_hyperfields.py) completes that case independently. The three nonzero elements form a cyclic group generated by $g$. Since $-1$ has order dividing two, it equals $1$. Thus $1\boxplus1$ contains zero and may include any subset of the three units. The nonempty $1\boxplus g$ excludes zero. Commutativity and scaling determine all other entries, yielding $8\cdot7=56$ possibilities. Nine labeled tables pass the axioms and all 252 eligible ordered triples satisfy the cubic conclusion. This excludes four-element counterexamples only. No novelty claim is made. A next test is to parameterize five-element tables, allowing both possible values of $-1$ in the cyclic group of order four.
+
+## First Proof workshop and one advisory consultation
+
+The [mathematical record](workshop.md) gives the counterexamples, credit, surviving claims, reference comparison and next test. These are live Open Math OS results on public material. No human grades were entered.
+
+| Run | Calls | Complete | Known input | Known output | Dispatch span |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Workshop v7, Batch 3 Problems 5 and 8 | 32 | 26 | 88,434 | 212,811 | 934 s |
+| Separate audit of hyperfield F | 2 | 2 | 9,170 | 11,788 | 66 s |
+| Separate audit of entropy F | 2 | 1 | 4,977 | 1,208 | 126 s |
+| Separate entropy R continuation, including one Professor call | 9 | 9 | 40,192 | 64,586 | 949 s |
+
+Workshop manifest SHA-256 `d59e160c83fbf7fcb423f37e8cbf4ebbcc37a4715018dce5adc9a9fe6b5bc5b1`. Five generations hit the output limit. The DeepSeek strategy's companion on Problem 5 and the Inkling draft on Problem 8 had visible fragments. Neither DeepSeek draft nor GLM's first review of hyperfield F had visible text. GLM's entropy F review returned HTTP 524 in both the workshop and the separate audit. Those two calls have unknown usage. No automatic retries or additional workers were used.
+
+In the continuation Kimi confirmed the obstruction. The one maximum-effort advisory request took 506 seconds and reported 835 input and 18,681 output tokens including 16,776 reasoning tokens. The reservation was $4.44416 of a $12 ceiling at conservative input/output bounds of $16/$60 per million and a 65,536 output cap. The standard short-context [API rates](https://developers.openai.com/api/docs/pricing) of $8/$40 imply an estimate of $0.75392 for the receipt. Actual charges and Open Math OS quota cost are unknown. Verification of the request bodies found the complete advice in both student requests, the next postdoc request and the draft request. The two review packets were identical and excluded those notes.
+
+All four journals passed integrity checks. All seven pairs of review requests contained the same question and manuscript within each pair, including the two pairs with a missing response. The v8 budget and shorter prompts were tested offline and the plan was regenerated against live discovery. The full v8 workflow has not run live. The recovered reviews are separate from the frozen v7 experiment. The offline suite passed 101 tests. Ruff checks and the offline source and wheel builds passed. No model-generated program, Lean check, Platform operation or external publication was performed in this session.
+
+## Earlier checks · 21 December 2026
 
 ## DeepSeek worker rotation and GLM blind review
 

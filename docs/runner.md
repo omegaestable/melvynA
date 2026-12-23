@@ -33,6 +33,19 @@ melvyna run formalize --problem examples/squares/problem.md --header examples/sq
 
 ## 200-assignment council
 
+For **200 student assignments** on the full hyperfield question, use the larger profile below. Check the team quota first. The planning command discovers the enabled models without generating text. Add `--live` once to launch.
+
+```sh
+melvyna platform --usage
+melvyna council --hyperfield --students-200
+melvyna council --hyperfield --students-200 --live
+melvyna status RUN
+```
+
+The ceiling is **230 calls**. Each of ten panels has 19 specialist students, one student author, one Kimi postdoc and two blind reviews. Inkling and DeepSeek each have 100 student assignments and five reviews. GLM reviews ten manuscripts. Five matched pairs explore repeated inputs, explicit witnesses, small tables, maps and lifting, and intersection criteria. Each panel runs an independent student check alongside Kimi, then two students separately develop and attack the postdoc's proposals. Both council sizes now finish a matched pair before starting the next. Opening attempts stay independent. Subsequent seats share findings within each author family. There is no OpenAI allowance.
+
+`platform --usage` uses the separate Platform key to resolve the selected team and project and read the team's aggregate five-hour and weekly windows. It does not measure project-specific charges. `usage` remains local and uses no key.
+
 Run `melvyna bench fetch` once, then `melvyna council` to inspect the catalog and budget. `melvyna council --live` starts a new run with at most 200 model requests. Use `melvyna resume ID --live` after interruption. Avoid relaunching a fresh run to inspect progress. Run `melvyna report ID` to rebuild the local panel overview and linked assignment notes.
 
 Use `melvyna council --hyperfield` for a single-problem plan with five matched pairs on Batch 3 Problem 5. Add `--live` only to start a new run. The five focuses cover direct argument, normalization, finite counterexamples, compatible witnesses and structural reduction. Keep this separate from the default two-problem profile.
@@ -57,7 +70,7 @@ The default pairs tackle three graph questions and two hyperfield questions. Eac
 | 10 | The author checks the notes and drafts a self-contained manuscript. |
 | 11 | GLM and the other author family independently review identical manuscript bytes. They swap reconstruction and adversarial duties between panels. |
 
-The host keeps full visible responses and passes bounded excerpts to collaborators. It labels truncated text as unfinished. Empty responses, refusals and model mismatches contribute no text. When drafting fails, a panel can send working notes for criticism but cannot promote them. Reports link visible research notes even when no draft survived. A failed OpenAI call is recorded separately so the workers can continue without repeating the consultation.
+The host records full visible responses. It packs whole notes into the available input space, prioritizing the local postdoc, recent tests and the latest same-family postdoc from another panel. Truncated worker text carries an unfinished label. Empty responses, refusals and model mismatches contribute no text. When drafting fails, a panel can send working notes for criticism but cannot promote them.
 
 The council schedules one matched pair of panels at a time. It allows up to 90 DeepSeek, 90 Inkling, 10 Kimi and 10 GLM calls. GLM has one concurrent slot and each other family has two. After an upstream outage interrupts a specialist stage, each panel can wait once for up to 60 seconds before the next stage. The wait uses no dispatch permit and cannot consume the review reserve. If the model stays unavailable, the council records skipped assignments and continues with the available notes. The next eligible assignment probes recovery. No automatic retries or substitutions. The four-hour ceiling includes 15 minutes reserved for review. A continuation records its own calls, parent and remaining allowance. The problems are public and the prompts reflect earlier research.
 
@@ -111,11 +124,76 @@ New benchmark plans default to low effort and `--parallel 4`. Up to eight concur
 
 Give graders only the completed `report/blind/` bundle. Copy `grading-template.json` and add an array of independent scores for each anonymous ID, e.g. `[{"C":0.5,"E":1,"A":0}]`. Keep an empty array for missing grades. Run `melvyna bench score ID --grades FILE`. Scores go to `report/human-scores.json`. Provider failures remain separate from mathematical blanks. Any identity embedded by a model needs review before sharing.
 
+## First Proof workshop
+
+Use this diagnostic to see whether students can improve or refute a postdoc's proposal. It selects the full [Batch 3](https://1stproof.org/third-batch.html) questions 5 and 8. A plan freezes two independent panels per question. F uses DeepSeek as author, R uses Inkling. Each panel starts with a constructive and a skeptical attempt. Kimi identifies the surviving claim, checks its proof, corrects an error and sets construction and stress-test assignments. Two fresh instances of the author family take those assignments in parallel. The author then drafts for the other family and GLM to review independently.
+
+```sh
+melvyna bench fetch
+melvyna bench plan --suite firstproof-workshop --seed 20261223 --out .melvyn/workshop.json
+melvyna bench run --manifest .melvyn/workshop.json --live
+melvyna status RUN
+melvyna report RUN
+```
+
+Use a fresh plan filename. There are at most 32 requests, four in flight by default, with 90 minutes total and 15 reserved for review. Version 8 uses 16,384 output tokens for the exploratory work and 24,576 for each draft and review. Version 7 used 16,384 throughout. One empty route can no longer erase its companion. A failed draft with surviving notes permits a critique of those notes only. The panel stays partial even if both readers like the notes.
+
+`status` reads the local journal without exporting or dispatching. In the report, follow **Initial independent attempts**, **Postdoc and student contributions**, and **Artifact** in order. Check the objections below the links. Only the anonymized question and candidate belong in the blind grading bundle.
+
+### Continue a frozen panel
+
+If reviews ran out of room, this command requests two fresh blind reports on identical candidate bytes. It preserves the author exclusions, uses a shorter review prompt, allows 24,576 tokens per review and records a separate audit. No original score or receipt changes.
+
+```sh
+melvyna run audit --from-workshop RUN B3-prob-005_F --live
+```
+
+For new research, prepare an operator-checked [blocker](../src/melvyna/domain.py) that names the exact mathematical gap, two failed methods, countertest and independent diagnosis. The continuation recovers the question and the completed construction and test responses from the named panel. The two original receipts must match their assigned author. Kimi makes a fresh attempt. The author family stays fixed so its counterpart remains available for blind review. With no usable Professor feedback the students work on Kimi's assignments. The following worker-only command allows ten new requests.
+
+```sh
+melvyna run research --from-workshop RUN B3-prob-008_R --blocker gap.json --live
+```
+
+For **one separately authorized feedback-only consultation**, add `--allow-openai --professor-feedback-only --usd CAP --price-ceiling INPUT OUTPUT --professor-output TOKENS` to the research command. Supply the authorized dollar cap and conservative rates per million tokens. This variant allows up to 12 new requests including the consultation. The Professor receives the curated blocker alone. It is instructed to leave the solution to the workers. The runner accepts a bounded mathematical diagnosis and task list, checks the allowed fields and passes the same feedback to the two students, Kimi and the author. A schema cannot certify that the prose contains no solution. Inspect the linked feedback when interpreting the trial. Referees receive only the original question and candidate, plus any declared source material.
+
+The feedback-only flag applies to this invocation. Ordinary authorized research still asks the Professor to attack the obstruction and give detailed feedback even when stuck. Look for `feedback-1.md`, the student and postdoc contributions and the two independent reports. Missing or malformed advice cannot approve a claim or authorize another paid attempt.
+
+### Comparing advice with an earlier research consultation
+
+Only for a separately authorized comparison, add `--feedback-comparison PRIOR_RUN` to the feedback-only command. The prior run must own the exact question's original lock and have a completed research consultation. Its advice stays out of the new packet. The runner preserves the original lock and creates one additional exclusive feedback lock for this question. A different run ID cannot open another slot. Kimi's assessment and all spending checks still apply.
+
+If the original lock interrupted a feedback-only run before any Professor dispatch, add `--continue-diagnosis BLOCKED_RUN` to the comparison with otherwise identical arguments. This verifies the frozen manifest, request and receipt and logs the source of the reused diagnosis. It neither replays the Kimi charge nor changes the original journal.
+
+### Parallel Sol postdocs for the hyperfield experiment
+
+Run `python examples/hyperfield/postdocs.py` for an offline plan. Its [curated packet](../examples/hyperfield/packet.json) contains the problem, two failed arguments and four distinct assignments. Only with an explicit new OpenAI allowance, add `--live --allow-openai --usd CAP`. Check current pricing first. Four GPT-6.2 Sol xhigh requests reserve $2.912 at $4/$15 per million with 32,000 input and 40,000 output tokens each. The cap covers this batch alone. Deduct other reservations from the session allowance first.
+
+The script checks the OpenAI catalog, writes receipts to `.melvyn/sol-replays/SHA` keyed by the batch digest, and refuses to overwrite a previous batch. This separate experiment does not enter the Open Math OS rotation or local journal usage totals. Use `melvyna run audit` on a frozen candidate for blind review.
+
+## Connected research
+
+The private `report/memory.json` contains the question digest, assignment ID, model, full note, text digest, reported gap and dependency links. `supplied` lists what was sent. `uses` records only cited IDs that were actually supplied. A matching whitespace-normalized claim or a contributor's `REPEATS` reference to a supplied note redirects the next council specialists to a strengthening and a counterexample test. This costs no extra calls. Duplicate detection can miss paraphrases. A match does not certify mathematical equivalence. Referees never receive the board.
+
+Continue a single-question council with the same exact statement. The runner verifies completed Kimi receipts for panels with the selected author family, preserving the other family for blind review. It imports the prior council's Professor assignments when available. The first command below uses only project workers. The second illustrates an explicitly budgeted exchange, with example rate ceilings in USD per million tokens. Verify ceilings and authorization before running it. Choose one command per experiment.
+
+```sh
+melvyna run research --from-council RUN --author inkling --blocker gap.json --live
+melvyna run research --from-council RUN --author inkling --blocker gap.json --allow-openai --sol-price-ceiling 4 15 --price-ceiling 16 60 --professor-waves 2 --usd 20 --live
+```
+
+Use `--problem FILE` instead to start fresh. Sol requires `--sol-price-ceiling INPUT OUTPUT`, `--allow-openai`, a qualified blocker and a positive aggregate `--usd` limit. Omit `--price-ceiling` for Sol without the Professor. The runner checks the OpenAI catalog for `gpt-6.2-sol` and uses xhigh effort and 40,000 output tokens. Sol receives the exact statement, obstruction and selected mathematical notes. The two Sol calls develop and strengthen Kimi's work. Kimi then checks both results. Each authorized Professor wave allows one more Sol response after the two student tests and before Kimi's reassessment. At the example ceilings four Sol calls and two Professor calls reserve at most $19.296 together. The runner adds 90 minutes for the Sol exchange and one hour per Professor wave to the ordinary research deadline. These are scheduling allowances. A dispatched OpenAI call can outlast them.
+
+The author, repair author, students, Kimi and any assigned Sol receive the current complete task list. Check `feedback-N.md` and the task outcomes in `summary.json`. Before another Professor wave, both students must return usable findings, any assigned Sol response must complete, and Kimi must confirm the obstruction, record a disposition and reason for each task ID, and pose a changed question. This checks coverage. It cannot establish that a proposed answer is correct. If required derivations cannot fit together, the runner records the handoff failure and proceeds toward drafting with available material.
+
 ## Exceptional consultation
 
 Ordinary runs are Open Math OS only. Professor calls have no client or scheduler timeout once dispatched. The host checks budget and time before dispatch. An outstanding call can outlast the review reserve. Reconcile it before considering any separately authorized retry. Mixed research requires all of `--blocker FILE`, `--allow-openai`, a positive `--usd` cap and `--price-ceiling INPUT OUTPUT` in conservative USD per million tokens. The blocker JSON follows [Blocker](../src/melvyna/domain.py). The operator attests to mathematical necessity and independent diagnosis. The host checks two distinct failed methods, a countertest, no routine prerequisites, no ready alternative, remaining time and budget. A local reservation keyed by the exact problem digest rejects duplicate consultations across runs. Resuming a mixed run also requires explicit OpenAI permission.
 
-Use `--blocker FILE` alone with `run research` for a worker-only mathematical intervention. Kimi K3.1 Pro tries to resolve the gap and supplies its argument to the author. A qualifying BLOCKED response is necessary for escalation. A bypass, uncertainty or failed call keeps the Professor out. OpenAI receives the operator's blocker packet and, in an explicitly authorized multiwave run, bounded summaries of prior task lists and worker findings. The council reconstructs and attacks returned proposals before drafting. Kimi never grades its own work.
+Use `--blocker FILE` alone with `run research` for a worker-only mathematical intervention. Kimi K3.1 Pro tries to resolve the gap and supplies its argument to the author. A qualifying BLOCKED response is necessary for escalation. Feedback-only and ordinary single consultations receive the curated blocker alone. Multiwave, Sol-assisted and council continuations in research mode also send selected mathematical findings to the Professor from the first wave. Later waves include the narrowed question, latest complete findings and recent task history. Earlier rounds can be omitted to fit. Kimi never grades its own work.
+
+The Professor defaults to the [128,000-token maximum](https://developers.openai.com/api/docs/models/gpt-6.3-astra) from the first wave. An explicit lower ceiling still doubles on subsequent authorized waves up to that maximum. The runner requests [streamed Responses](https://developers.openai.com/api/docs/guides/streaming-responses) with storage disabled. Interrupted output is saved separately from usable feedback. Only provider-reported usage counts as known. Hidden reasoning and unsent text cannot be recovered from a gateway failure.
+
+After an exhausted allowance or timeout, the students attack a narrower subproblem and Kimi checks the result. See `recovery-N.json` for the revised question and findings. A confirmed exhaustion may lead to another authorized wave after reassessment. A timeout, broken connection or HTTP 524 stops paid dispatches and retains the reservation for reconciliation. No empty task list is sent as feedback.
 
 For an explicitly authorized $12 single consultation, `--usd 12 --price-ceiling 10 50 --professor-output 128000` reserves $6.72 at those conservative ceilings. This setting leaves worker limits unchanged and includes reasoning tokens. It cannot raise the provider's account quota. Explicit token ceilings that exceed the authorized budget fail before dispatch.
 

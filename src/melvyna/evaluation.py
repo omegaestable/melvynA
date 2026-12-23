@@ -8,9 +8,24 @@ from pathlib import Path
 import httpx
 
 from .calibration import bindings
+from .collaboration import INTEGRATE, MEMORY, RECOVERY, SOL_BRIEF
 from .credentials import ProblemError
 from .providers import ACTIVE, LEGACY_MUSE, REFEREE, ROSTER
-from .roles import CARDS, DIAGNOSIS, FORMATS, POLICY, QUICK, SEARCH_PLAN, SYNTHESIS
+from .roles import (
+    CARDS,
+    DIAGNOSIS,
+    FOLLOW_UP,
+    FOLLOW_UP_BRIEF,
+    FORMATS,
+    POLICY,
+    PROFESSOR_BRIEF,
+    PROFESSOR_MODE,
+    QUICK,
+    SEARCH_PLAN,
+    SYNTHESIS,
+    WORKSHOP,
+    WORKSHOP_DRAFT,
+)
 from .scheduler import limits, snapshot
 from .storage import HOME, digest, safe_input, save
 
@@ -98,11 +113,34 @@ def rotations(models, seed):
     return [ids[j:] + ids[:j] for j in range(len(ids))]
 
 
-def prompt_digest(kind=None, quick=False):
+def prompt_digest(kind=None, quick=False, *, version=None):
+    if kind == "firstproof-workshop":
+        cards = [POLICY, CARDS, WORKSHOP, SYNTHESIS]
+        if version != 7:
+            cards.extend([WORKSHOP_DRAFT, QUICK])
+        return digest(cards)
     if quick:
         return digest([POLICY, CARDS, QUICK])
     if kind == "research":
-        return digest([POLICY, CARDS, DIAGNOSIS, FORMATS["literature"], SEARCH_PLAN, SYNTHESIS])
+        return digest(
+            [
+                POLICY,
+                CARDS,
+                DIAGNOSIS,
+                MEMORY,
+                INTEGRATE,
+                RECOVERY,
+                SOL_BRIEF,
+                FORMATS["literature"],
+                SEARCH_PLAN,
+                SYNTHESIS,
+                PROFESSOR_BRIEF,
+                PROFESSOR_MODE,
+                FOLLOW_UP,
+                FOLLOW_UP_BRIEF,
+                WORKSHOP,
+            ]
+        )
     return digest([POLICY, CARDS, FORMATS[kind]] if kind in FORMATS else [POLICY, CARDS])
 
 
@@ -176,6 +214,54 @@ def make_plan(
     if quick and (suite != "firstproof-quotient" or not councils):
         raise ProblemError("Quick benchmark runs require a restricted council")
     cases, baseline = extract(data)
+    if suite == "firstproof-workshop":
+        if version not in (6, 7, 8) or councils is not None or compact:
+            raise ProblemError("Workshop uses two matched panels per full question")
+        version = 7 if version == 7 else 8
+        for mid in ROSTER.values():
+            if mid not in models:
+                raise ProblemError("Missing workshop worker")
+            models[mid].options(effort)
+        jobs = []
+        order = [("F", "deepseek"), ("R", "inkling")]
+        random.Random(seed).shuffle(order)
+        for case in ("B3-prob-005", "B3-prob-008"):
+            for arm, author in order:
+                jobs.append(
+                    {
+                        "id": case + "_" + arm,
+                        "case": case,
+                        "arm": arm,
+                        "problem": cases[case],
+                        "sha256": digest(cases[case]),
+                        "seats": current_panel(author),
+                    }
+                )
+            order.reverse()
+        return safe_input(
+            {
+                "version": version,
+                "kind": "pilot",
+                "suite": suite,
+                "mode": "live",
+                "seed": seed,
+                "catalog": snapshot(models),
+                "effort": effort,
+                "jobs": jobs,
+                "roles": prompt_digest(suite, version=version),
+                "postdoc": ROSTER["kimi"],
+                "limits": {
+                    **limits(8 * len(jobs), output=16384),
+                    "parallel": parallel,
+                    **({"draft_review_output": 24576} if version == 8 else {}),
+                },
+                "sources": {k: {"url": u, "sha256": h} for k, (u, h) in SOURCES.items()},
+                "repair": "Strip broken Ques wrapper and label only on problem 5.",
+                "policy": "Closed book. No tools, intervention, retries or Professor in these arms.",
+                "comparison": "Workshop with two routes, postdoc, parallel build and test, draft and two blind reviews. Separate from the pilot.",
+                "grading": "Blind human C/E/A. Missing grades unknown.",
+            }
+        )
     selected = ("C4", "B3-prob-005")
     extra = {}
     if suite == "firstproof-quotient":

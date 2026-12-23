@@ -38,6 +38,8 @@ For C4 retain the distinction between a statement about most graphs and one aver
 
 ## Pilot and rotations
 
+**Separate diagnostic, firstproof-workshop.** The [workshop procedure](runner.md#first-proof-workshop) compares two author families on full Batch 3 Problems 5 and 8. Each gets the same initial prompts and an independent postdoc within its own panel. Later assignments depend on that panel's observations. Only the opening calls support direct matched comparisons. There is no baseline or repair arm. A separate audit or assisted research continuation gets a new run ID and stays outside the benchmark. Keep the solution files inaccessible to workers, including during any continuation. Version 7 used 16,384 tokens per call. Version 8 requests shorter manuscripts and reviews and gives them 24,576 tokens. The original pilot below keeps its version and budget.
+
 **Current version 6.** Both councils use two blind reviewers. GLM 5.3 takes the independent seat held by DeepSeek in version 5. Keep the manifests separate. The standard cap is 36 calls and the compact cap is 24. Each quick quotient council uses three calls. The historical version 3 used one referee and caps of 28 and 20. Keep those results separate. Create a fresh plan before live dispatch.
 
 Freeze a manifest before any calls. Include case and prompt digests, model catalog and effective reasoning settings, family map, tool and corpus versions, routing seed, arm order, context and output budgets, timeouts, concurrency, maximum attempts, human input policy and missing-data rules. Log availability failures separately. The Professor is disabled in the main comparison.

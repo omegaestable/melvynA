@@ -112,6 +112,7 @@ def test_bounded_backoff_replays_exactly_once(roster, tmp_path, monkeypatch):
     "error,code,hint",
     [
         ("transport", None, ""),
+        ("http_524", 524, ""),
         ("timeout", None, ""),
         ("quota", 503, ""),
         ("invalid_envelope", None, ""),

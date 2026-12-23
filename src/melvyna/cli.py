@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import math
 import os
 import shutil
 import sys
@@ -28,8 +29,8 @@ from .evaluation import (
     validate_plan,
 )
 from .providers import ACTIVE as TEAM
-from .providers import COUNCIL, LEGACY_MUSE, REFEREE, ROSTER, Client
-from .report import export, local_usage
+from .providers import COUNCIL, LEGACY_MUSE, PROFESSOR_MAX, REFEREE, ROSTER, SOL, SOL_OUTPUT, Client
+from .report import export, local_usage, progress
 from .scheduler import Scheduler, limits, snapshot
 from .storage import HOME, Journal, digest, safe_input, save
 from .tooling import arxiv_search, isolated, squares_examples
@@ -57,6 +58,11 @@ def parser():
     council = sub.add_parser("council", help="Plan 200 rotating assignments in ten panels")
     council.add_argument("--live", action="store_true")
     council.add_argument(
+        "--students-200",
+        action="store_true",
+        help="200 students plus 10 postdocs and 20 reviews on --hyperfield or --erdos-200",
+    )
+    council.add_argument(
         "--from-professor", metavar="RUN", help="Use a verified Erdos 200 task list"
     )
     profile = council.add_mutually_exclusive_group()
@@ -73,6 +79,9 @@ def parser():
     )
     platform.add_argument("--team", default="Costa Rica")
     platform.add_argument("--project", default="melvynA")
+    platform.add_argument(
+        "--usage", action="store_true", help="Show team-wide five-hour and weekly usage"
+    )
     doctor = sub.add_parser("doctor", help="Check local prerequisites without reading keys")
     doctor.add_argument("--offline", action="store_true")
     sub.add_parser("demo", help="Offline proof audit with two scripted controls")
@@ -83,7 +92,7 @@ def parser():
     c.add_argument("--provider", choices=["openmathos"], default="openmathos")
     c = sub.add_parser("calibrate", help="Run one synthetic question per project model")
     c.add_argument("--live", action="store_true", required=True)
-    for name in ("report", "resume"):
+    for name in ("report", "resume", "status"):
         q = sub.add_parser(name)
         q.add_argument("id")
         if name == "resume":
@@ -98,7 +107,26 @@ def parser():
     q.add_argument("file", type=Path)
     q = sub.add_parser("run")
     q.add_argument("task", choices=TASKS)
-    q.add_argument("--problem", type=Path, required=True)
+    question = q.add_mutually_exclusive_group(required=True)
+    question.add_argument("--problem", type=Path)
+    question.add_argument(
+        "--from-council",
+        metavar="RUN",
+        help="Continue a single-question council with same-family Kimi findings",
+    )
+    question.add_argument(
+        "--from-workshop",
+        nargs=2,
+        metavar=("RUN", "PANEL"),
+        help="Reaudit a frozen First Proof panel or continue research with its two student notes and --blocker",
+    )
+    q.add_argument(
+        "--sol-price-ceiling",
+        nargs=2,
+        type=float,
+        metavar=("INPUT", "OUTPUT"),
+        help="Enable Sol exchange at conservative USD rates per million tokens",
+    )
     q.add_argument("--proof", type=Path)
     q.add_argument("--source", type=Path, action="append", default=[])
     q.add_argument(
@@ -139,17 +167,32 @@ def parser():
     q.add_argument("--profile", choices=["project", "three-family"], default="project")
     q.add_argument("--live", action="store_true", required=True)
     q.add_argument("--blocker", type=Path, help="An independently diagnosed hard research blocker")
+    q.add_argument(
+        "--professor-feedback-only",
+        action="store_true",
+        help="One authorized consultation for diagnosis and assignments only. Leave the solution to workers.",
+    )
     q.add_argument("--allow-openai", action="store_true")
+    q.add_argument(
+        "--continue-diagnosis",
+        metavar="BLOCKED_RUN",
+        help="Recover the verified Kimi receipt from a comparison interrupted by the original lock.",
+    )
+    q.add_argument(
+        "--feedback-comparison",
+        metavar="PRIOR_RUN",
+        help="Authorize one separate hints-only arm after a research consultation on this question.",
+    )
     q.add_argument(
         "--professor-output",
         type=int,
-        help="Professor-only token ceiling, including reasoning (1–128000)",
+        help="Professor output including reasoning, default and maximum 128000 tokens",
     )
     q.add_argument(
         "--professor-waves",
         type=int,
         default=1,
-        help="Explicitly authorized Professor rounds, doubling the output ceiling each round (1–4)",
+        help="Authorize 1 to 4 Professor rounds. Lower initial ceilings double up to 128000.",
     )
     q.add_argument(
         "--http-retry-budget",
@@ -173,7 +216,9 @@ def parser():
     subbench.add_parser("fetch", help="Download only pinned statement sources and baseline prompt")
     plan = subbench.add_parser("plan")
     plan.add_argument(
-        "--suite", choices=["firstproof-pilot", "firstproof-quotient"], default="firstproof-pilot"
+        "--suite",
+        choices=["firstproof-pilot", "firstproof-quotient", "firstproof-workshop"],
+        default="firstproof-pilot",
     )
     plan.add_argument("--seed", type=int, default=20261221)
     plan.add_argument(
@@ -212,6 +257,103 @@ def parser():
     return p
 
 
+def workshop_handoff(run_id, panel, *, audit=False):
+    """Recover a frozen candidate for review or two student notes for research."""
+    parent = Journal(run_id)
+    try:
+        parent.verify()
+        m = parent.manifest
+        job = next((j for j in m["jobs"] if j["id"] == panel), None)
+        if (
+            m.get("suite") != "firstproof-workshop"
+            or not job
+            or digest(job["problem"]) != job["sha256"]
+            or not parent.result("result/" + panel)
+        ):
+            raise ProblemError("Expected a completed First Proof workshop panel")
+        author = next((k for k in TEAM if ROSTER[k] == job["seats"]["author"]), None)
+        if not author:
+            raise ProblemError("Unrecognized workshop author")
+        if audit:
+            candidate = parent.result("candidate/" + panel + "/1")
+            if not candidate or candidate["sha256"] != digest(candidate["text"]):
+                raise ProblemError("Missing or changed workshop candidate")
+            return (
+                job["problem"],
+                author,
+                {
+                    "run": run_id,
+                    "panel": panel,
+                    "candidate": candidate,
+                },
+            )
+        notes = {}
+        for role in ("build", "test"):
+            slot = f"{panel}/{role}"
+            row = parent.call(slot)
+            if (
+                not row
+                or row["status"] != "ok"
+                or row["model"] != ROSTER[author]
+                or row["role"] != role
+            ):
+                raise ProblemError(
+                    "Workshop needs two complete student notes. Use --problem for fresh attempts."
+                )
+            receipt = parent.get(row["receipt"])
+            if receipt["actual"] != row["model"] or not receipt["text"].strip():
+                raise ProblemError("Unverified workshop contribution")
+            notes[role] = {"text": receipt["text"], "receipt": row["receipt"]}
+        return job["problem"], author, {"run": run_id, "panel": panel, "notes": notes}
+    finally:
+        parent.close()
+
+
+def council_handoff(run_id, author):
+    """Freeze only verified mathematical replies. Never import reviews or private logs."""
+    from .council import assignments
+
+    parent = Journal(run_id)
+    try:
+        parent.verify()
+        m = parent.manifest
+        if (
+            m["kind"] != COUNCIL
+            or m["mode"] != "live"
+            or len({j["problem"] for j in m["jobs"]}) != 1
+        ):
+            raise ProblemError("Expected a single-question council")
+        original = m["jobs"][0]["problem"]
+        notes = {}
+        for name, seats in assignments(m).items():
+            if seats["author"] != ROSTER[author]:
+                continue
+            slot = name + "/postdoc"
+            row = parent.call(slot)
+            if not row or row["status"] != "ok":
+                continue
+            receipt = parent.get(row["receipt"])
+            packet = json.loads(parent.get(row["request"])["messages"][-1]["content"])
+            if not (
+                row["role"] == "postdoc"
+                and row["model"] == receipt["actual"] == ROSTER["kimi"]
+                and packet.get("original") == original
+                and receipt["text"].strip()
+            ):
+                raise ProblemError("Unverified council contribution")
+            notes[slot] = {"text": receipt["text"], "receipt": row["receipt"]}
+        if not notes:
+            raise ProblemError("No completed Kimi reports for this author family")
+        source = {"run": run_id, "notes": notes}
+        if brief := m.get("professor_brief"):
+            source["task_list"] = {
+                k: brief[k] for k in ("summary", "feedback", "tasks") if k in brief
+            }
+        return original, source
+    finally:
+        parent.close()
+
+
 def research_manifest(args, models):
     if not 0 <= args.http_retry_budget <= 10:
         raise ProblemError("HTTP retry budget must be between 0 and 10")
@@ -220,9 +362,32 @@ def research_manifest(args, models):
     team = {name: ROSTER[name] for name in TEAM if ROSTER[name] in models}
     if args.quick and (args.task != "research" or args.allow_openai or args.blocker):
         raise ProblemError("Quick mode is for worker-only research")
-    seats = current_panel(args.author or "inkling")
+    parent = None
+    council = None
+    if args.from_council:
+        if args.task != "research" or not args.blocker:
+            raise ProblemError("Council continuation requires research with a blocker")
+        author = args.author or "inkling"
+        original, council = council_handoff(args.from_council, author)
+    elif args.from_workshop:
+        if args.task == "audit" and (args.proof or args.source):
+            raise ProblemError("Workshop audit uses the frozen question and candidate alone")
+        if args.task != "audit" and not (args.task == "research" and args.blocker):
+            raise ProblemError(
+                "Use audit or research with a curated --blocker for a workshop panel"
+            )
+        original, author, parent = workshop_handoff(*args.from_workshop, audit=args.task == "audit")
+        if args.author and args.author != author:
+            raise ProblemError("Keep the original author family to preserve blind review")
+    else:
+        original = file_text(args.problem)
+        author = args.author or "inkling"
+    seats = current_panel(author)
+    contributors = list(args.author_family)
+    if parent and args.task == "audit":
+        contributors.extend(ROSTER[k].split("/")[0] for k in (author, "kimi"))
     if args.task in ("research", "audit"):
-        excluded = set(args.author_family)
+        excluded = set(contributors)
         if args.task == "research":
             excluded.add(seats["author"].split("/")[0])
         else:
@@ -269,7 +434,6 @@ def research_manifest(args, models):
         seats = {"author": team[specialist], "referee_a": team[checker]}
     elif args.worker or args.checker:
         raise ProblemError("Specialist overrides are available only on routine tasks")
-    original = file_text(args.problem)
     if not original.strip():
         raise ProblemError("Empty problem")
     sources = []
@@ -284,16 +448,20 @@ def research_manifest(args, models):
         "sha256": digest(original),
         "sources": sources,
         "seats": seats,
-        "author_families": args.author_family,
+        "author_families": contributors,
     }
     if args.hypothesis:
         if args.task not in ("research", "literature") or args.quick:
             raise ProblemError("--hypothesis applies to full research or literature checks only")
         job["hypotheses"] = args.hypothesis
     if args.task == "audit":
-        if not args.proof:
+        if parent:
+            candidate = parent.pop("candidate")
+            job.update(proof=candidate["text"], intent=candidate["intent"])
+        elif not args.proof:
             raise ProblemError("Audit requires --proof")
-        job["proof"] = file_text(args.proof)
+        else:
+            job["proof"] = file_text(args.proof)
         if not job["proof"].strip():
             raise ProblemError("Empty proof")
     elif args.proof:
@@ -330,6 +498,16 @@ def research_manifest(args, models):
     }
     if args.task == "formalize" and args.header:
         m["limits"]["calls"] = 3
+    if council:
+        m["council_parent"] = council
+    if parent:
+        m["workshop_parent"] = parent
+        if args.task == "audit":
+            m.update(quick=True, roles=prompt_digest("audit", quick=True))
+            m["limits"]["output"] = 24576
+        elif args.price_ceiling:
+            # Reuse two notes. Without a consultation give two students Kimi's new tasks.
+            m["limits"]["calls"] -= 2
     if args.quick:
         m.update(quick=True, limits=limits(3, 1200, 8192, 300))
     if args.arxiv_query is not None:
@@ -352,8 +530,20 @@ def research_manifest(args, models):
         m["limits"]["calls"] += 1
     m["limits"]["http_retry_budget"] = args.http_retry_budget
     m["limits"]["calls"] += args.http_retry_budget
+    if args.professor_feedback_only and args.professor_waves != 1:
+        raise ProblemError("Feedback-only research permits a single consultation")
+    if args.continue_diagnosis is not None:
+        if not args.feedback_comparison:
+            raise ProblemError("Diagnosis recovery requires a feedback comparison")
+        m["continue_diagnosis"] = args.continue_diagnosis
+    if args.feedback_comparison is not None:
+        if not args.professor_feedback_only or not args.allow_openai:
+            raise ProblemError("A comparison requires explicit OpenAI permission and feedback only")
+        m["feedback_comparison"] = args.feedback_comparison
     if (
         args.allow_openai
+        or args.sol_price_ceiling
+        or args.professor_feedback_only
         or args.price_ceiling
         or args.usd
         or args.professor_output is not None
@@ -363,39 +553,77 @@ def research_manifest(args, models):
             args.task == "research"
             and args.allow_openai
             and args.blocker
-            and args.price_ceiling
+            and (args.price_ceiling or args.sol_price_ceiling)
+            and math.isfinite(args.usd)
             and args.usd > 0
+            and all(
+                math.isfinite(r) and r > 0
+                for r in [*(args.price_ceiling or []), *(args.sol_price_ceiling or [])]
+            )
         ):
             raise ProblemError(
                 "Mixed research requires explicit permission, blocker, positive cap and rates"
             )
+        if not args.price_ceiling and (
+            args.professor_feedback_only
+            or args.professor_output is not None
+            or args.professor_waves > 1
+        ):
+            raise ProblemError("Professor options require --price-ceiling")
+        if args.sol_price_ceiling and args.professor_feedback_only:
+            raise ProblemError("Keep the Sol exchange separate from feedback-only comparisons")
+        waves = args.professor_waves if args.price_ceiling else 0
         m.update(
             allow_openai=True,
-            price_ceiling=dict(zip(("input", "output"), args.price_ceiling)),
-            professor_waves=args.professor_waves,
+            professor_mode="feedback"
+            if args.professor_feedback_only
+            else "research"
+            if waves
+            else "disabled",
+            professor_waves=waves,
         )
         m["limits"].update(
-            calls=m["limits"]["calls"] + 4 * args.professor_waves,
+            calls=m["limits"]["calls"] + 4 * waves,
             usd=args.usd,
+            seconds=5400 + 3600 * waves,
         )
+        total_reserve = 0
+        if args.sol_price_ceiling:
+            sol_in, sol_out = args.sol_price_ceiling
+            cost = (m["limits"]["input"] * sol_in + SOL_OUTPUT * sol_out) / 1_000_000
+            m["sol"] = {
+                "model": SOL,
+                "effort": "xhigh",
+                "rates": args.sol_price_ceiling,
+                "calls": 2 + waves,
+                "reserve": cost,
+            }
+            total_reserve += cost * (2 + waves)
+            m["limits"]["calls"] += 3 + waves
+            m["limits"]["seconds"] += 5400
+        if not waves:
+            if total_reserve > args.usd:
+                raise ProblemError("Sol reservations exceed the authorized cap")
+            return safe_input(m)
+        m["price_ceiling"] = dict(zip(("input", "output"), args.price_ceiling))
         # An explicit ceiling must fit the authorized cap. Never silently shrink it.
         rate_in, rate_out = args.price_ceiling
         output_cap = args.professor_output
         if output_cap is None:
-            output_cap = 16384 if args.professor_waves > 1 else m["limits"]["output"]
-        if not 1 <= output_cap <= 128000:
+            output_cap = PROFESSOR_MAX
+        if not 1 <= output_cap <= PROFESSOR_MAX:
             raise ProblemError("Invalid Professor token ceiling")
         m["limits"]["professor_output"] = output_cap
         professor_caps = [
-            min(128000, output_cap * (2**wave)) for wave in range(args.professor_waves)
+            min(PROFESSOR_MAX, output_cap * (2**wave)) for wave in range(args.professor_waves)
         ]
-        total_reserve = (
+        total_reserve += (
             sum(m["limits"]["input"] * rate_in + cap * rate_out for cap in professor_caps)
             / 1_000_000
         )
         if total_reserve > args.usd:
             raise ProblemError(
-                f"Professor wave reservations ${total_reserve:.2f} exceed the authorized cap"
+                f"OpenAI reservations ${total_reserve:.2f} exceed the authorized cap"
             )
         m["professor_output_caps"] = professor_caps
         from .domain import qualify
@@ -466,7 +694,11 @@ async def dispatch(a):
     if a.command == "platform":
         from .platform import status
 
-        print(json.dumps(await status(team_name=a.team, project_name=a.project), indent=2))
+        print(
+            json.dumps(
+                await status(team_name=a.team, project_name=a.project, usage=a.usage), indent=2
+            )
+        )
         return
     if a.command == "doctor":
         print(
@@ -491,10 +723,10 @@ async def dispatch(a):
         return
     if a.command == "demo":
         return await run_log(Journal.create(demo_manifest()), Scripted())
-    if a.command == "report":
+    if a.command in ("report", "status"):
         log = Journal(a.id)
         try:
-            print(export(log))
+            print(progress(log) if a.command == "status" else export(log))
         finally:
             log.close()
         return
@@ -545,6 +777,8 @@ async def dispatch(a):
             if snapshot(await c.discover()) != log.manifest["catalog"]:
                 log.close()
                 raise ProblemError("Catalog changed. Cannot resume with different assignments.")
+            if log.manifest.get("sol"):
+                await c.discover_sol()
             return await run_log(log, c)
     async with Client() as c:
         models = await c.discover()
@@ -583,6 +817,7 @@ async def dispatch(a):
                 models,
                 None if a.erdos_200 else source_files(),
                 hyperfield=a.hyperfield,
+                expanded=a.students_200,
                 erdos=a.erdos_200,
                 brief=brief,
             )
@@ -592,7 +827,10 @@ async def dispatch(a):
         elif a.command == "calibrate":
             await calibrate(c, models)
         elif a.command == "run":
-            await run_log(Journal.create(research_manifest(a, models)), c)
+            manifest = research_manifest(a, models)
+            if manifest.get("sol"):
+                await c.discover_sol()
+            await run_log(Journal.create(manifest), c)
         elif a.action == "plan":
             plan = make_plan(
                 models,
@@ -610,7 +848,7 @@ async def dispatch(a):
             print(a.out, digest(plan), plan["comparison"], plan["limits"])
         elif a.action == "run":
             plan = validate_plan(a.manifest, models, source_files())
-            if plan["version"] != 6:
+            if plan["version"] not in (6, 7, 8):
                 raise ProblemError("Historical benchmark roster. Create a new plan.")
             await run_log(Journal.create(plan), c)
 

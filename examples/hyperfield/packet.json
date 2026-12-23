@@ -1,0 +1,13 @@
+{
+  "problem": "Let $\\mathbb{H}$ be a hyperfield with multivalued addition operator $\\boxplus$. Let $x, y, z \\in \\mathbb{H}$ be elements. Suppose that $0 \\in x \\boxplus y \\boxplus z$. Does it then follow that \\[     0 \\in x^3 \\boxplus y^3 \\boxplus z^3 \\boxplus -xyz \\boxplus -xyz \\boxplus -xyz\\text{?} \\]",
+  "errors": {
+    "Six scaled triangles": "Scaling by x^2,y^2,z^2,-xy,-yz,-xz creates a cycle. After five legitimate joins the last opposite pair is internal to one sum and cannot simply be deleted.",
+    "Factorization and lifting": "Ordinary polynomial expansion only gives an inclusion into a larger sum. Zero membership in the larger set gives no witness in the subset. An arbitrary hyperfield has no supplied field lift."
+  },
+  "tasks": [
+    "Construct a free hyperfield by adding missing witnesses for associativity in stages. Seek a combinatorial invariant preventing the target null sum. Prove persistence, reversibility and totality.",
+    "Seek a concrete counterexample via incidence geometry or a scalable combinatorial construction. Examine sparse multiplicative translates of triples and how to complete them. Check ALL axioms.",
+    "Independently attack via formal null sums, tracts, tree proofs and universal constructions. Find a rigorous model or a complete proof. Account for every identification and possible degeneracy.",
+    "Try a different construction via valued groups, layers or generic extensions. Alternatively prove a universal identity with explicit witnesses. Aim for the shortest complete proof."
+  ]
+}

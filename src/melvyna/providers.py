@@ -1,5 +1,6 @@
 """Direct, stateless inference. Never accept an origin from a prompt or manifest."""
 
+import json
 import re
 from typing import Literal
 
@@ -12,6 +13,9 @@ from .credentials import ProblemError, load_key, redact
 OM = "https://os.openmathmodel.org/v1"
 OA = "https://api.openai.com/v1"
 PROFESSOR = "gpt-6.3-astra"
+PROFESSOR_MAX = 128000
+SOL = "gpt-6.2-sol"
+SOL_OUTPUT = 40000
 REFEREE = "glm"
 LEGACY_MUSE = "meta/muse-spark-open"
 ROSTER = {
@@ -102,6 +106,13 @@ def unpack(data, professor=False):
         answer = "\n".join(p["text"] for p in parts if p["type"] == "output_text")
         done = data.get("status") == "completed"
         fields["finish_reason"] = str(data.get("status", ""))[:60]
+        reason = (data.get("incomplete_details") or {}).get("reason")
+        if reason == "content_filter":
+            refused = True
+        elif not done and (
+            data.get("status") != "incomplete" or reason not in (None, "max_output_tokens")
+        ):
+            return Receipt(status="unknown", error="response_failed", text=redact(answer), **fields)
     else:
         choice = data["choices"][0]
         message = choice["message"]
@@ -119,6 +130,54 @@ def unpack(data, professor=False):
         error="" if done else "truncated",
         **fields,
     )
+
+
+async def streamed_receipt(response, expected):
+    """Only a matching terminal event can complete a Responses request."""
+    parts = []
+    fields = {"request_id": redact(response.headers.get("x-request-id", ""))[:200]}
+    error = "interrupted_stream"
+    data = []
+    try:
+        async for line in response.aiter_lines():
+            if line.startswith("data:"):
+                data.append(line[5:].lstrip())
+            if line or not data:
+                continue
+            raw = "\n".join(data)
+            data.clear()
+            if raw == "[DONE]":
+                break
+            event = json.loads(raw)
+            kind = event["type"]
+            item = event.get("response") or {}
+            if item.get("id"):
+                fields["request_id"] = redact(str(item["id"]))[:200]
+            if isinstance(item.get("usage"), dict):
+                fields["usage"] = item["usage"]
+            if item.get("model"):
+                fields["actual"] = redact(str(item["model"]))
+                if fields["actual"] != expected:
+                    return Receipt(status="unknown", error="unverified_model", **fields)
+            if kind == "response.output_text.delta":
+                if not isinstance(event["delta"], str):
+                    raise ValueError
+                parts.append(event["delta"])
+            elif kind in ("response.completed", "response.incomplete"):
+                if item.get("model") != expected or kind != "response." + item["status"]:
+                    raise ValueError
+                result = unpack(item, True)
+                if not result.text and parts and result.status == "incomplete":
+                    result.text = redact("".join(parts))
+                return result.model_copy(update=fields)
+            elif kind in ("response.failed", "error"):
+                error = "response_failed"
+                break
+    except (TimeoutError, httpx.HTTPError):
+        pass
+    except (ValueError, KeyError, TypeError, AttributeError):
+        error = "invalid_stream"
+    return Receipt(status="unknown", error=error, text=redact("".join(parts)), **fields)
 
 
 class Client:
@@ -171,27 +230,47 @@ class Client:
                 raise ProblemError("Catalog unreachable or unexpected schema") from None
         raise ProblemError("Catalog page limit reached")
 
-    async def generate(self, payload, *, professor=False, postdoc=False):
-        url = OA + "/responses" if professor else OM + "/chat/completions"
+    async def discover_sol(self):
+        response = await self.http.get(OA + "/models", headers=self.headers(True), timeout=25)
+        if response.status_code != 200 or SOL not in {m["id"] for m in response.json()["data"]}:
+            raise ProblemError("Sol unavailable")
+
+    async def generate(self, payload, *, professor=False, postdoc=False, sol=False):
+        openai = professor or sol
+        url = OA + "/responses" if openai else OM + "/chat/completions"
         allowed = (
-            (PROFESSOR,)
+            (SOL,)
+            if sol
+            else (PROFESSOR,)
             if professor
             else (ROSTER["kimi"],)
             if postdoc
             else tuple(ROSTER[k] for k in (*ACTIVE, REFEREE))
         )
-        if (postdoc and professor) or payload["model"] not in allowed:
+        if sum((postdoc, professor, sol)) > 1 or payload["model"] not in allowed:
             raise ProblemError("Incompatible provider binding")
         try:
-            headers = self.headers(professor)
+            headers = self.headers(openai)
         except ProblemError:
             return Receipt(status="failed", error="credential")
         try:
             # A large reasoning allowance can take longer than a worker turn.
-            options = {"timeout": None} if professor else {}
-            r = await self.http.post(url, headers=headers, json=payload, **options)
+            options = {"timeout": None} if openai else {}
+            async with self.http.stream("POST", url, headers=headers, json=payload, **options) as r:
+                if r.status_code == 200 and "text/event-stream" in r.headers.get(
+                    "content-type", ""
+                ):
+                    if openai and payload.get("stream"):
+                        return await streamed_receipt(r, payload["model"])
+                    return Receipt(status="unknown", error="unexpected_stream")
+                await r.aread()
             if r.status_code != 200:
+                try:
+                    usage = r.json().get("usage")
+                except (ValueError, AttributeError):
+                    usage = None
                 return Receipt(
+                    usage=usage if isinstance(usage, dict) else None,
                     status="failed" if r.status_code < 500 else "unknown",
                     error=error_class(r),
                     request_id=redact(
@@ -200,10 +279,8 @@ class Client:
                     retry_after=redact(r.headers.get("retry-after", ""))[:60],
                     http_status=r.status_code,
                 )
-            if "text/event-stream" in r.headers.get("content-type", ""):
-                return Receipt(status="unknown", error="unexpected_stream")
-            receipt = unpack(r.json(), professor)
-            if receipt.text and receipt.actual != payload["model"]:
+            receipt = unpack(r.json(), openai)
+            if (receipt.text or openai) and receipt.actual != payload["model"]:
                 return receipt.model_copy(
                     update={"status": "unknown", "error": "unverified_model", "text": ""}
                 )

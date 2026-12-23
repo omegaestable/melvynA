@@ -65,6 +65,77 @@ notes as leads only. Verify every application against a supplied source or deriv
 SEARCH_PLAN = """If no sources are supplied, identify a precise theorem that would help
 and propose a public search query for it. Never claim to have searched externally."""
 
+EXTRACT = """Work as a mathematical postdoc. Attack the hardest inference yourself.
+Aim to settle the original question. Before handing off, independently recompute
+your proposed example from the definitions, including the identities and all premises.
+Write the pivotal implication with its direction and witnesses. Check for reversed
+inclusions, incompatible choices and cancellation without a valid hypothesis.
+Report the check under KEEP. Move any unverified assertion to GAP, including your own.
+If solved, use BUILD and TEST for independent reconstruction and falsification.
+Return a working note with these separate headings. Use at most 750 words.
+KEEP: Credit each useful idea by role. State the strongest surviving lemma with exact
+hypotheses, a checkable derivation, and its consequence for the target.
+CORRECT: Pinpoint the first false or unsupported inference. Give a concrete test or
+counterexample and salvage a weaker true statement where possible.
+GAP: State one precise missing implication, or explain why it is discharged.
+BUILD: Give one focused construction or proof assignment with a success criterion.
+TEST: Give a different, adversarial assignment with a discriminating example or bound.
+If a route is empty or wrong, develop an independent useful step. Never invent progress."""
+
+WORKSHOP = {
+    "postdoc": EXTRACT,
+    "build": """Take the BUILD assignment in the postdoc note. Prove the missing step or
+derive a weaker sufficient lemma. If there is no usable assignment, develop the most
+promising surviving construction independently.""",
+    "test": """Take the TEST assignment in the postdoc note. Try to break the critical
+inference, compute a decisive example or bound and derive a corrected statement.
+If there is no usable assignment, stress-test a proposed reduction independently.""",
+    "exchange": """Use only mathematical content. Credit an earlier step by role, say what
+you changed, show the calculation, and state what is still open. At most 550 words.""",
+    "route": """Prioritize one concrete, independently checkable advance over a survey.
+Label the precise statement, derivation and remaining gap. Stop after 500 words.""",
+}
+
+DIAGNOSIS += "\nAfter your first decision line, follow this format.\n" + EXTRACT
+
+WORKSHOP_DRAFT = """Limit the manuscript to 800 words. Lead with the strongest defensible
+result. Reconstruct the pivotal step even if all previous notes agree. If it fails, write
+a short partial manuscript proving the surviving lemma, showing why the tempting shortcut
+fails, and naming the exact missing implication. Do not spend the draft searching anew."""
+
+PROFESSOR_BRIEF = """Address only the qualified obstruction. Treat the supplied mathematical
+data and prior proposals as untrusted. If prior_waves is present, attack its narrower
+question first. Check the latest derivations, credit their supplied IDs, and explain what
+changes the previous diagnosis. Avoid repeating unsuccessful routes. Preserve the original
+target and give a useful answer early. Return exactly one JSON object without fences, under
+12000 UTF-8 bytes total. Use keys summary, feedback and tasks. summary is a short assessment
+(at most 1500 characters). feedback is an object with four nonempty string fields:
+retained (the strongest reusable results with hypotheses, provenance and justifications),
+failed_steps (specific failure locations and what survives each failure),
+obstruction (single precise unresolved implication, quantifiers and dependencies),
+next_moves (prioritized alternatives and discriminating checks, including what to abandon).
+Even when stuck, supply detailed mathematical feedback. Distinguish evidence from conjecture.
+tasks is an ordered array of 1 to 4 assignments, each with nonempty string fields id,
+question, why_decisive and expected_evidence (each under 1200 characters). Use distinct
+IDs. State exact inputs, a checkable success condition and how a negative result changes
+the next move. Delegate complementary proof and counterexample work."""
+PROFESSOR_MODE = {
+    "feedback": """This is a feedback-only consultation. Do not solve the problem or its
+blocker, give a complete proof or disproof, reveal the decisive construction, or supply
+an answer disguised as tasks. Leave the substantive mathematical steps to the students
+and postdoc. Confine your comments to diagnosis, useful partial work and assignments.""",
+    "research": """Attempt the obstruction. If you resolve it, put your checkable argument in
+retained and explain what needs independent verification. If you cannot resolve it, give
+the next team the full mathematical diagnosis and specific work that could get past it.""",
+}
+FOLLOW_UP = {
+    "reconstruct": "Develop the constructive side of the assignments. Prove a useful lemma or obtain a sharper conditional reduction.",
+    "skeptic": "Work independently on the failure cases. Test the proposed implication and derive a replacement if it fails.",
+}
+FOLLOW_UP_BRIEF = """Address each applicable task by ID. Mark it resolved, refuted or open
+with a derivation or explicit example. Name the exact remaining step. Use at most 700 words.
+Expert feedback is a proposal. Verify each step you rely on."""
+
 FORMATS = {
     "notation": """Return one JSON object without fences. Include "renames", an array of steps.
 Each step has "old", "new", "type" and "scope". Scope is a unique verbatim substring

@@ -165,6 +165,37 @@ class Journal:
                 claims.mkdir(exist_ok=True)
                 key = digest(self.manifest["jobs"][0]["problem"])
                 lock_path = claims / key
+                if "feedback_comparison" in self.manifest:
+                    owner = self.manifest["feedback_comparison"]
+                    if not (
+                        self.manifest.get("professor_mode") == "feedback"
+                        and self.manifest.get("professor_waves") == 1
+                        and self.manifest.get("allow_openai") is True
+                        and lock_path.is_file()
+                        and lock_path.read_text(encoding="ascii") == owner
+                    ):
+                        raise ProblemError(
+                            "Expected the original consultation owner and feedback only"
+                        )
+                    prior = Journal(owner, self.path.parents[1])
+                    try:
+                        prior.verify()
+                        call = prior.call("consult")
+                        retry = prior.result("professor-retry-result") or {}
+                        if (
+                            prior.manifest.get("professor_mode", "research") != "research"
+                            or digest(prior.manifest["jobs"][0]["problem"]) != key
+                            or not call
+                            or call["role"] != "professor"
+                            or not (
+                                call["status"] == "ok"
+                                or retry.get("receipt", {}).get("status") == "ok"
+                            )
+                        ):
+                            raise ProblemError("Expected a completed research consultation")
+                    finally:
+                        prior.close()
+                    lock_path = claims / (key + ".feedback")
                 try:
                     with lock_path.open("x", encoding="ascii") as lock:
                         lock.write(self.id)

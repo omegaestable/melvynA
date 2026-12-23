@@ -5,10 +5,23 @@ import json
 import re
 import time
 
+from .collaboration import INTEGRATE, MEMORY, RECOVERY, Board, HandoffFull, field, task_coverage
 from .credentials import ProblemError
 from .domain import Blocker, Claim, Ledger, gate, parse_review
 from .evaluation import prompt_digest
-from .roles import DIAGNOSIS, POLICY, QUICK, SEARCH_PLAN, SYNTHESIS, card
+from .providers import SOL
+from .roles import (
+    DIAGNOSIS,
+    FOLLOW_UP,
+    FOLLOW_UP_BRIEF,
+    POLICY,
+    QUICK,
+    SEARCH_PLAN,
+    SYNTHESIS,
+    WORKSHOP,
+    WORKSHOP_DRAFT,
+    card,
+)
 from .scheduler import worker_messages
 from .storage import digest, encode
 from .tooling import check_candidate, literature_search
@@ -39,13 +52,14 @@ def handoff(s, system, packet, key, notes):
     raise ProblemError("No input space for handoff. Reduce supporting material.")
 
 
-def lead(r, limit):
+def lead(r, limit=None):
     if not r.text.strip():
         return ""
+    text = r.text if limit is None else excerpt(r.text, limit)
     if r.status == "ok":
-        return excerpt(r.text, limit)
+        return text
     if r.status == "incomplete" and r.error == "truncated":
-        return "[unfinished, verify before use] " + excerpt(r.text, limit)
+        return "[unfinished, verify before use] " + text
     return ""
 
 
@@ -55,7 +69,7 @@ def manuscript(text):
     return (match[1].lower(), body.strip()) if match else ("unclassified", text.strip())
 
 
-def professor_task_list(text):
+def professor_task_list(text, *, require_feedback=False):
     try:
         value = json.loads(text)
     except (ValueError, TypeError):
@@ -81,7 +95,49 @@ def professor_task_list(text):
             raise ProblemError("Professor task IDs must be unique")
         seen.add(item["id"])
         cleaned.append(item)
-    return {"summary": summary.strip(), "tasks": cleaned}
+    brief = {"summary": summary.strip(), "tasks": cleaned}
+    if require_feedback or "feedback" in value:
+        feedback = value.get("feedback")
+        keys = ("retained", "failed_steps", "obstruction", "next_moves")
+        if not isinstance(feedback, dict) or not all(
+            isinstance(feedback.get(k), str) and feedback[k].strip() for k in keys
+        ):
+            raise ProblemError("Missing mathematical feedback or residual obstruction")
+        brief["feedback"] = {k: feedback[k].strip() for k in keys}
+    if require_feedback and (
+        set(value) != set(brief)
+        or set(value["feedback"]) != set(brief["feedback"])
+        or any(set(task) != set(clean) for task, clean in zip(tasks, cleaned))
+    ):
+        raise ProblemError("Unexpected fields in feedback-only consultation")
+    if "feedback" in brief and len(encode(brief).encode()) > 12000:
+        raise ProblemError("Professor feedback exceeds the 12000-byte handoff limit")
+    return brief
+
+
+def diagnosis(receipt, ready, blocker, postdoc):
+    opinion = receipt.text if receipt.status == "ok" else ""
+    decision, _, reason = opinion.strip().partition("\n")
+    decision = decision.strip()
+    if decision in ("**BLOCKED**", "**CONTINUE**"):
+        decision = decision[2:-2]
+    if not ready:
+        state = "incomplete_routes"
+    elif not opinion:
+        state = receipt.error or receipt.status
+    elif decision == "CONTINUE":
+        state = "continue"
+    elif decision == "BLOCKED" and len(reason.strip()) >= 40:
+        state = "blocked"
+    else:
+        state = "unclear"
+    return {
+        "confirmed": state == "blocked",
+        "state": state,
+        "packet": digest(blocker.model_dump()),
+        "opinion": opinion,
+        "postdoc": postdoc,
+    }
 
 
 async def pair(*tasks):
@@ -105,7 +161,8 @@ async def reviews(s, job, candidate, version, contributors):
 
     async def inspect(role):
         slot = f"{job['id']}/{version}/{role}"
-        system = card(role) + ("\n" + QUICK if s.manifest.get("quick") else "")
+        concise = s.manifest.get("quick") or s.manifest.get("version") == 8
+        system = card(role) + ("\n" + QUICK if concise else "")
         r = await s.ask(slot, role, seats[role], system, packet)
         if r.status != "ok":
             s.log.checkpoint("missing/" + slot, {"error": r.error or r.status})
@@ -258,9 +315,342 @@ async def explain_result(s, job, result):
         return {**result, "explanation_unavailable": str(exc)}
 
 
+async def workshop(s, job, packet, routes, *, have_postdoc=False):
+    """Keep each panel separate. Two students independently act on the same crux."""
+    name = job["id"]
+    notes = (
+        list(routes)
+        if have_postdoc
+        else [f"{role}\n{note}" for role, note in zip(("strategy", "skeptic"), routes) if note]
+    )
+
+    async def ask(role, model, instructions):
+        system = POLICY + "\n" + instructions
+        reply = await s.ask(
+            f"{name}/{role}",
+            role,
+            model,
+            system,
+            handoff(s, system, packet, "attempts", notes),
+        )
+        contribution = lead(reply, 6000)
+        s.log.checkpoint(
+            f"workshop/{name}/{role}",
+            {
+                "model": model,
+                "status": reply.status,
+                "error": reply.error,
+                "lead": contribution,
+            },
+        )
+        print(name, role, reply.status, reply.error, flush=True)
+        return f"{role}\n{contribution}" if contribution else ""
+
+    if not have_postdoc:
+        postdoc = await ask("postdoc", s.manifest["postdoc"], WORKSHOP["postdoc"])
+        if postdoc:
+            notes.append(postdoc)
+    replies = await pair(
+        *(
+            ask(role, job["seats"]["author"], WORKSHOP[role] + "\n" + WORKSHOP["exchange"])
+            for role in ("build", "test")
+        )
+    )
+    return [*notes, *(reply for reply in replies if reply)]
+
+
+class Exchange:
+    """Coordinate one hard obstruction. Every round ends with a fresh Kimi decision."""
+
+    def __init__(self, s, job):
+        self.s = s
+        self.m = s.manifest
+        self.log = s.log
+        self.author = job["seats"]["author"]
+        self.kimi = self.m["postdoc"]
+        self.blocker = Blocker.model_validate(self.m["blocker"])
+        self.base = {"original": job["problem"], "obstruction": self.m["blocker"]}
+        self.board = Board(s.log, job["problem"], self.author)
+        self.ready = False
+        self.recent = []
+        self.history = []
+        parent = self.m.get("council_parent", {})
+        self.latest = parent.get("task_list")
+        if self.latest:
+            self.base["task_list"] = self.latest
+        for slot, note in parent.get("notes", {}).items():
+            self.board.add(
+                slot,
+                self.kimi,
+                note["text"],
+                source={"run": parent["run"], "receipt": note["receipt"]},
+            )
+
+    def register_routes(self, routes, ready, supplied):
+        self.ready = ready
+        roles = ("build", "test") if self.m.get("workshop_parent") else ("strategy", "skeptic")
+        for role, text in zip(roles, routes):
+            slot = "research/" + role
+            self.board.add(slot, self.author, text, supplied.get(role, []))
+            if slot in self.board.notes:
+                self.recent.append(slot)
+
+    def worker_packet(self, system, base, *, key="attempts", required=()):
+        def packet(notes):
+            ordered = [k for k in self.board.notes if k in notes]
+            return {**base, "note_ids": ordered, key: [notes[k] for k in ordered]}
+
+        def fits(notes):
+            return (
+                len(encode(worker_messages(system, packet(notes))).encode()) + 128
+                <= self.s.cap["input"]
+            )
+
+        selected = self.board.select(
+            fits, required=required, priority=list(reversed(self.board.notes))
+        )
+        return packet(selected)
+
+    async def assess(self, base, phase="", required=()):
+        slot = "research/postdoc" + phase
+        system = f"{POLICY}\n{DIAGNOSIS}\n{MEMORY}"
+        if phase or base.get("task_list"):
+            system += "\n" + INTEGRATE
+        packet = self.worker_packet(system, base, required=required)
+        reply = await self.s.ask(slot, "postdoc", self.kimi, system, packet)
+        finding = self.log.checkpoint(
+            "diagnosis" + phase, diagnosis(reply, self.ready, self.blocker, self.kimi)
+        )
+        if note := lead(reply):
+            self.board.add(slot, self.kimi, note, packet["note_ids"])
+            self.recent.append(slot)
+        else:
+            self.log.checkpoint("postdoc_error" + phase, {"error": reply.error or reply.status})
+        return finding
+
+    async def sol(self, phase, base, assignment, required):
+        def packet(notes):
+            return {**base, "assignment": assignment, "findings": notes}
+
+        def fits(notes):
+            return len(encode(self.s.sol_request(packet(notes))).encode()) <= self.s.cap["input"]
+
+        notes = self.board.select(fits, required=required)
+        if not fits(notes):
+            raise HandoffFull("Sol assignment exceeds input allowance")
+        reply = await self.s.sol(phase, packet(notes))
+        slot = "research/sol/" + phase
+        if reply.status != "ok":
+            self.log.checkpoint("sol_error/" + phase, {"error": reply.error or reply.status})
+            return False
+        self.board.add(slot, SOL, reply.text, notes)
+        self.recent.append(slot)
+        return True
+
+    def briefing(self, wave, cap):
+        # Preserve the curated single-consultation and hints-only disclosure boundary.
+        if self.m["professor_mode"] == "feedback" or (
+            self.m["professor_waves"] == 1
+            and not self.m.get("sol")
+            and not self.m.get("council_parent")
+        ):
+            return None
+        rounds = list(self.history)
+
+        def packet(notes):
+            return {
+                "rounds": rounds,
+                "findings": notes,
+                "question": self.history[-1]["next_question"]
+                if self.history
+                else self.blocker.question,
+            }
+
+        def fits(notes):
+            req = self.s.professor_request(self.blocker, cap, packet(notes))
+            return len(encode(req).encode()) <= self.s.cap["input"]
+
+        while True:
+            try:
+                notes = self.board.select(fits, required=self.recent)
+                break
+            except HandoffFull:
+                if len(rounds) < 2:
+                    raise
+                rounds.pop(0)
+        return self.log.checkpoint(f"briefing/{wave}", packet(notes))
+
+    async def students(self, wave, base):
+        async def attempt(role):
+            system = "\n".join((POLICY, FOLLOW_UP[role], FOLLOW_UP_BRIEF, MEMORY))
+            if "recovery_assignment" in base:
+                system += "\nCarry out the recovery assignment using the latest findings. No new expert advice was received."
+            packet = self.worker_packet(system, base)
+            slot = f"research/professor-wave-{wave}/{role}"
+            reply = await self.s.ask(slot, role, self.author, system, packet)
+            return slot, packet, reply
+
+        findings = []
+        for slot, packet, reply in await pair(attempt("reconstruct"), attempt("skeptic")):
+            note = lead(reply)
+            if note:
+                self.board.add(slot, self.author, note, packet["note_ids"])
+                self.recent.append(slot)
+            findings.append(
+                {
+                    "role": slot.split("/")[-1],
+                    "status": reply.status,
+                    "error": reply.error,
+                    "text": note,
+                }
+            )
+        self.log.checkpoint(f"professor-wave-{wave}/cheap-findings", {"findings": findings})
+        return all(f["status"] == "ok" and f["text"] for f in findings)
+
+    async def run(self, packet):
+        try:
+            return await self.coordinate(packet)
+        except HandoffFull as exc:
+            self.log.checkpoint("handoff_error", {"error": str(exc)})
+            return self.latest
+
+    async def coordinate(self, packet):
+        assessment = await self.assess(
+            {**packet, "obstruction": self.m["blocker"]}, required=self.recent
+        )
+        if not self.m.get("allow_openai") or not assessment["confirmed"]:
+            return self.latest
+        if self.latest:
+            tasks = self.latest["tasks"]
+            coverage = task_coverage(tasks, assessment["opinion"])
+            self.log.checkpoint("inherited_task_coverage", coverage)
+            if len(coverage) != len(tasks):
+                return self.latest
+        if self.m.get("sol"):
+            self.recent = self.recent[-1:]
+            for phase, assignment in (
+                ("develop", "Prove or repair the missing implication identified by Kimi."),
+                (
+                    "strengthen",
+                    "Strengthen the first Sol construction or refute it with an explicit example.",
+                ),
+            ):
+                if not await self.sol(phase, self.base, assignment, self.recent):
+                    break
+            if len(self.recent) == 1:
+                return self.latest
+            assessment = await self.assess(
+                {
+                    **self.base,
+                    "assignment": "Develop the Sol argument further and test its weakest step.",
+                },
+                "/sol",
+                self.recent,
+            )
+            if not assessment["confirmed"] or self.log.result("sol_error/strengthen"):
+                return self.latest
+
+        for wave, cap in enumerate(self.m.get("professor_output_caps", []), 1):
+            prior = self.briefing(wave, cap)
+            answer = await self.s.consult(self.blocker, wave=wave, output_cap=cap, prior=prior)
+            prefix = f"consultation/wave-{wave}"
+            base = dict(self.base)
+            recovery = answer.status != "ok"
+            if recovery:
+                self.log.checkpoint(
+                    prefix + "/error",
+                    {"status": answer.status, "error": answer.error, "output_cap": cap},
+                )
+                if answer.error not in (
+                    "truncated",
+                    "no_visible_answer",
+                    "timeout",
+                    "http_524",
+                    "http_504",
+                    "transport",
+                    "interrupted_stream",
+                ):
+                    break
+                base["recovery_assignment"] = RECOVERY[wave - 1]
+                if self.latest:
+                    base["task_list"] = self.latest
+            else:
+                try:
+                    tasks = professor_task_list(
+                        answer.text, require_feedback=self.m["professor_mode"] == "feedback"
+                    )
+                except ProblemError as exc:
+                    self.log.checkpoint(
+                        prefix + "/error",
+                        {"status": "invalid_task_list", "error": str(exc), "output_cap": cap},
+                    )
+                    break
+                self.log.checkpoint(prefix + "/tasks", {"output_cap": cap, **tasks})
+                self.latest = base["task_list"] = tasks
+
+            previous_kimi = self.recent[-1]
+            self.recent = []
+            complete = await self.students(wave, base)
+            # An uncertain paid outcome stops further spending. Worker recovery still runs.
+            uncertain = recovery and (
+                answer.status != "incomplete"
+                or answer.finish_reason == "completed"
+                or answer.error not in ("truncated", "no_visible_answer")
+            )
+            if self.m.get("sol") and not uncertain and complete:
+                complete &= await self.sol(
+                    f"wave-{wave}",
+                    base,
+                    "Improve the latest Kimi argument using the two new student tests. Resolve the assignments.",
+                    [previous_kimi, *self.recent],
+                )
+            finding = await self.assess(base, f"/wave-{wave}", self.recent)
+            assigned = base.get("task_list", {}).get("tasks", [])
+            coverage = task_coverage(assigned, finding["opinion"])
+            gap = field(finding["opinion"], "GAP")
+            advance = bool(
+                complete
+                and not uncertain
+                and finding["confirmed"]
+                and gap
+                and len(coverage) == len(assigned)
+                and gap != self.blocker.question
+                and all(gap != item["next_question"] for item in self.history)
+            )
+            record = {
+                "wave": wave,
+                "origin": "worker recovery" if recovery else "Professor",
+                "coverage": coverage,
+                "next_question": gap,
+                "advance": advance,
+            }
+            if recovery:
+                record["assignment"] = base["recovery_assignment"]
+                record["error"] = answer.error
+                self.log.checkpoint(
+                    f"recovery/{wave}",
+                    {
+                        "obstruction": self.m["blocker"],
+                        "assignment": record["assignment"],
+                        "next_question": gap,
+                        "findings": {
+                            k: self.board.notes[k]["text"] for k in [previous_kimi, *self.recent]
+                        },
+                        "requires_reconciliation": uncertain,
+                    },
+                )
+            else:
+                record["brief"] = tasks
+            self.history.append(self.log.checkpoint(f"integration/{wave}", record))
+            if not advance:
+                break
+        return self.latest
+
+
 async def solve(s, job):
     name = job["id"]
     m = s.manifest
+    is_workshop = m.get("suite") == "firstproof-workshop"
     seats = job["seats"]
     problem = job["problem"]
     if digest(problem) != job["sha256"]:
@@ -279,7 +669,7 @@ async def solve(s, job):
         return await routine(s, job, m["kind"])
     if m["kind"] == "audit":
         candidate = job["proof"]
-        disposition = "submitted"
+        disposition = job.get("intent", "submitted")
         contributors = set(job.get("author_families", []))
     elif m.get("quick"):
         contributors = {family(seats["author"]), *job.get("author_families", [])}
@@ -296,7 +686,11 @@ async def solve(s, job):
         packet = {"original": problem}
         if job.get("sources"):
             packet["sources"] = job["sources"]
-        if m["kind"] == "research":
+        exchange = Exchange(s, job) if m.get("blocker") else None
+        if exchange and exchange.latest:
+            packet["task_list"] = exchange.latest
+        supplied = {}
+        if m["kind"] == "research" or is_workshop:
             if "literature" in seats:
                 contributors.add(family(seats["literature"]))
                 study = await research_literature(s, job)
@@ -305,34 +699,30 @@ async def solve(s, job):
                         "transcription_check": study["status"],
                         "unverified_proposal": excerpt(study["text"], 3200),
                     }
-            attempts = await pair(
-                *(
-                    s.ask(
-                        name + "/" + role,
-                        role,
-                        seats[role],
-                        card(role)
-                        + (
-                            "\n" + SEARCH_PLAN
-                            if role == "strategy"
-                            and not job.get("sources")
-                            and not job.get("arxiv_query")
-                            else ""
-                        ),
-                        packet,
-                    )
-                    for role in ("strategy", "skeptic")
-                )
-            )
-            routes = [
-                r.text
-                if r.status == "ok"
-                else "[Unfinished, verify] " + r.text
-                if r.error == "truncated" and r.text.strip()
-                else ""
-                for r in attempts
-            ]
-            ready = all(r.status == "ok" and r.text.strip() for r in attempts)
+            if parent := m.get("workshop_parent"):
+                routes = [role + "\n" + parent["notes"][role]["text"] for role in ("build", "test")]
+                ready = True
+            else:
+
+                async def attempt(role):
+                    system = card(role)
+                    if m.get("blocker"):
+                        system += "\n" + MEMORY
+                    if is_workshop:
+                        system += "\n" + WORKSHOP["route"]
+                    elif (
+                        role == "strategy" and not job.get("sources") and not job.get("arxiv_query")
+                    ):
+                        system += "\n" + SEARCH_PLAN
+                    context = packet
+                    if m.get("council_parent"):
+                        context = exchange.worker_packet(system, packet)
+                        supplied[role] = context["note_ids"]
+                    return await s.ask(name + "/" + role, role, seats[role], system, context)
+
+                attempts = await pair(attempt("strategy"), attempt("skeptic"))
+                routes = [lead(r) for r in attempts]
+                ready = all(r.status == "ok" and r.text.strip() for r in attempts)
         else:
             routes = await pair(
                 *(
@@ -344,200 +734,34 @@ async def solve(s, job):
         s.log.checkpoint(
             "routes/" + name, {"routes": routes, "distinct_text": routes[0] != routes[1]}
         )
-        base_attempts = list(routes)
-        if m.get("blocker"):
-            b = Blocker.model_validate(m["blocker"])
-            report = await s.ask(
-                name + "/postdoc",
-                "postdoc",
-                m["postdoc"],
-                POLICY + "\n" + DIAGNOSIS,
-                handoff(
-                    s,
-                    POLICY + "\n" + DIAGNOSIS,
-                    {**packet, "obstruction": b.model_dump()},
-                    "attempts",
-                    routes,
-                ),
-            )
-            opinion = report.text if report.status == "ok" else ""
-            decision, _, reason = opinion.strip().partition("\n")
-            confirmed = ready and decision.strip() == "BLOCKED" and len(reason.strip()) >= 40
-            s.log.checkpoint(
-                "diagnosis",
-                {
-                    "confirmed": confirmed,
-                    "packet": digest(b.model_dump()),
-                    "opinion": opinion,
-                    "postdoc": m["postdoc"],
-                },
-            )
+        latest_brief = None
+        if is_workshop:
             contributors.add(family(m["postdoc"]))
-            if opinion:
-                routes.append(excerpt(reason.strip() or opinion, 5200))
-            elif report.error == "truncated" and report.text:
-                routes.append("[Unfinished postdoc note, verify] " + excerpt(report.text, 5200))
-            else:
-                s.log.checkpoint("postdoc_error", {"error": report.error or report.status})
-        if m.get("allow_openai") and m.get("blocker") and confirmed:
-            rounds = []
-            professor_caps = m.get(
-                "professor_output_caps",
-                [m["limits"].get("professor_output", m["limits"]["output"])],
-            )
-            for wave in range(1, m.get("professor_waves", 1) + 1):
-                output_cap = professor_caps[wave - 1]
-                prior = [
-                    {
-                        "wave": item["wave"],
-                        "summary": item["tasks"]["summary"][:500],
-                        "tasks": [
-                            {
-                                "id": task["id"][:60],
-                                "question": task["question"][:200],
-                                "why_decisive": task["why_decisive"][:150],
-                                "expected_evidence": task["expected_evidence"][:150],
-                            }
-                            for task in item["tasks"]["tasks"]
-                        ],
-                        "cheap_findings": [
-                            {"role": finding["role"], "finding": finding["text"][:600]}
-                            for finding in item["cheap_findings"]
-                        ],
-                        "postdoc": item.get("postdoc", "")[:700],
-                    }
-                    for item in rounds
-                ]
-                answer = await s.consult(b, wave=wave, output_cap=output_cap, prior=prior or None)
-                if answer.status != "ok":
-                    s.log.checkpoint(
-                        f"consultation/wave-{wave}/error",
-                        {"status": answer.status, "error": answer.error, "output_cap": output_cap},
-                    )
-                    if answer.error not in ("truncated", "no_visible_answer"):
-                        break
-                    rounds.append(
-                        {
-                            "wave": wave,
-                            "tasks": {"summary": "No visible Professor task list.", "tasks": []},
-                            "cheap_findings": [],
-                            "postdoc": "",
-                        }
-                    )
-                    continue
-                try:
-                    tasks = professor_task_list(answer.text)
-                except ProblemError as exc:
-                    s.log.checkpoint(
-                        f"consultation/wave-{wave}/error",
-                        {
-                            "status": "invalid_task_list",
-                            "error": str(exc),
-                            "output_cap": output_cap,
-                        },
-                    )
-                    break
-                s.log.checkpoint(
-                    f"consultation/wave-{wave}/tasks",
-                    {"output_cap": output_cap, **tasks},
-                )
-                wave_packet = {
-                    "original": problem,
-                    "obstruction": b.model_dump(),
-                    "task_list": tasks,
-                }
-
-                async def cheap(role, wave=wave, wave_packet=wave_packet):
-                    return await s.ask(
-                        f"{name}/professor-wave-{wave}/{role}",
-                        role,
-                        seats["author"],
-                        card(role)
-                        + "\nExecute every applicable assignment in the Professor's task list. "
-                        "Do not treat the Professor's authority as evidence. Show derivations, "
-                        "check counterexamples and edge cases, and mark each task done or unresolved. "
-                        "Keep this report under 700 words.",
-                        wave_packet,
-                    )
-
-                cheap_receipts = await pair(cheap("reconstruct"), cheap("skeptic"))
-                findings = [
-                    {
-                        "role": role,
-                        "status": receipt.status,
-                        "error": receipt.error,
-                        "text": receipt.text[:1800],
-                    }
-                    for role, receipt in zip(("reconstruct", "skeptic"), cheap_receipts)
-                ]
-                s.log.checkpoint(f"professor-wave-{wave}/cheap-findings", {"findings": findings})
-                postdoc_packet = {
-                    "original": problem,
-                    "attempts": [attempt[:2500] for attempt in base_attempts],
-                    "obstruction": b.model_dump(),
-                    "professor_tasks": {
-                        "summary": tasks["summary"][:800],
-                        "tasks": [
-                            {
-                                "id": task["id"][:80],
-                                "question": task["question"][:400],
-                                "why_decisive": task["why_decisive"][:400],
-                                "expected_evidence": task["expected_evidence"][:400],
-                            }
-                            for task in tasks["tasks"]
-                        ],
-                    },
-                    "cheap_findings": findings,
-                }
-                followup = await s.ask(
-                    f"{name}/postdoc/wave-{wave}",
-                    "postdoc",
-                    m["postdoc"],
-                    POLICY + "\n" + DIAGNOSIS,
-                    postdoc_packet,
-                )
-                opinion = followup.text if followup.status == "ok" else ""
-                decision, _, reason = opinion.strip().partition("\n")
-                remains_blocked = (
-                    ready and decision.strip() == "BLOCKED" and len(reason.strip()) >= 40
-                )
-                s.log.checkpoint(
-                    f"diagnosis/wave-{wave}",
-                    {
-                        "confirmed": remains_blocked,
-                        "packet": digest(b.model_dump()),
-                        "opinion": opinion,
-                        "postdoc": m["postdoc"],
-                        "wave": wave,
-                    },
-                )
-                rounds.append(
-                    {
-                        "wave": wave,
-                        "tasks": tasks,
-                        "cheap_findings": findings,
-                        "postdoc": reason.strip() if remains_blocked else opinion[:1200],
-                    }
-                )
-                routes.extend(
-                    [
-                        f"Professor wave {wave} task list: {tasks['summary'][:1000]}",
-                        *[
-                            f"{finding['role']} ({finding['status']}/{finding['error']}): {finding['text'][:1200]}"
-                            for finding in findings
-                        ],
-                        f"Kimi postdoc after wave {wave}: "
-                        + (reason.strip()[:1500] if remains_blocked else opinion[:1500]),
-                    ]
-                )
-                if not remains_blocked:
-                    break
+            routes = await workshop(s, job, packet, routes)
+        if m.get("blocker"):
+            contributors.add(family(m["postdoc"]))
+            exchange.register_routes(routes, ready, supplied)
+            latest_brief = await exchange.run(packet)
+            routes = [entry["text"] for entry in exchange.board.notes.values()]
+        workshop_fallback = (
+            m.get("workshop_parent") and latest_brief is None and not exchange.history
+        )
+        if workshop_fallback:
+            routes = await workshop(s, job, packet, routes, have_postdoc=True)
         system = card("author")
-        if m["kind"] == "research":
+        if m["kind"] == "research" or is_workshop:
             system += "\n" + SYNTHESIS
-            draft_packet = handoff(s, system, packet, "proposed_routes", routes)
+            if is_workshop and m["version"] == 8:
+                system += "\n" + WORKSHOP_DRAFT
+            context = {**packet, "task_list": latest_brief} if latest_brief else packet
+            if m.get("blocker") and not workshop_fallback:
+                draft_packet = exchange.worker_packet(system, context, key="proposed_routes")
+            else:
+                draft_packet = handoff(s, system, context, "proposed_routes", routes)
         else:
             draft_packet = {**packet, "proposed_routes": routes}
+        if latest_brief:
+            packet = {**packet, "task_list": latest_brief}
         draft = await s.ask(
             name + "/author",
             "author",
@@ -545,9 +769,13 @@ async def solve(s, job):
             system,
             draft_packet,
         )
+        if draft.status == "ok" and m.get("blocker"):
+            exchange.board.add(
+                name + "/author", seats["author"], draft.text, draft_packet.get("note_ids", [])
+            )
         if draft.status == "ok":
             disposition, candidate = manuscript(draft.text)
-        elif m["kind"] == "research" and (any(routes) or lead(draft, 3200)):
+        elif (m["kind"] == "research" or is_workshop) and (any(routes) or lead(draft, 3200)):
             # Keep productive routes open to criticism without inventing a manuscript.
             notes = [excerpt(note, 2800) for note in routes if note]
             if fragment := lead(draft, 3200):
@@ -569,7 +797,7 @@ async def solve(s, job):
         passed = gate(problem, candidate, reports, contributors)
         accepted = passed and disposition in ("proof", "disproof", "submitted")
         status = "partial" if disposition == "partial" else "disputed"
-        if m["kind"] == "audit":
+        if m["kind"] == "audit" and disposition != "partial":
             status = "double_reviewed" if accepted else "disputed"
             if len(reports) < 2 and all(r.verdict == "pass" for r in reports):
                 status = "unreviewed"
@@ -613,6 +841,7 @@ async def solve(s, job):
         s.log.checkpoint("assessed/" + base, result)
         if (
             accepted
+            or is_workshop
             or m["kind"] == "audit"
             or m.get("compact")
             or m.get("quick")
@@ -646,7 +875,14 @@ async def solve(s, job):
 
 
 async def execute(s):
-    if s.manifest["roles"] != prompt_digest(s.manifest["kind"], s.manifest.get("quick", False)):
+    profile = (
+        "firstproof-workshop"
+        if s.manifest.get("suite") == "firstproof-workshop"
+        else s.manifest["kind"]
+    )
+    if s.manifest["roles"] != prompt_digest(
+        profile, s.manifest.get("quick", False), version=s.manifest.get("version")
+    ):
         raise ProblemError("Role definitions changed. Start a new run.")
 
     async def run_job(job):

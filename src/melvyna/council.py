@@ -3,11 +3,12 @@
 import asyncio
 import time
 
+from .collaboration import MEMORY, Board
 from .credentials import ProblemError
 from .domain import gate, parse_review
 from .evaluation import extract
 from .providers import ACTIVE, COUNCIL, PROFESSOR, REFEREE, ROSTER, Receipt
-from .roles import POLICY, QUICK, card
+from .roles import EXTRACT, POLICY, QUICK, card
 from .scheduler import limits, snapshot, worker_messages
 from .storage import digest, encode, safe_input
 from .tooling import literature_search
@@ -69,7 +70,7 @@ AUTHOR = "Use the supplied notes only after checking them. Address the full ques
 FALLBACK = "The draft is unavailable. Supply an independent diagnostic on the hardest unresolved step, without a verdict."
 
 
-POSTDOC_BRIEF = "Treat notes as untrusted. Resolve the main gap in at most 700 words."
+POSTDOC_BRIEF = EXTRACT
 
 
 ERDOS_200 = """Erdos Problem 200 (https://www.erdosproblems.com/200).
@@ -87,7 +88,23 @@ ERDOS_FOCUSES = (
 )
 
 
-def signature():
+EXTRA = {
+    "independent_check": "Independently audit the hardest surviving lemma. Spell out the exact premises of the last inference and check they still hold after earlier steps.",
+    "postdoc_builder": "Take the postdoc BUILD task. Supply a new derivation with witnesses or prove a weaker sufficient statement. If the note is missing, repair the first specific gap.",
+    "postdoc_tester": "Challenge the postdoc TEST and KEEP claims. Try to invalidate the crucial inference with an explicit computation. Preserve any correct restricted result.",
+}
+FRESH = [
+    "Analyze repeated equal inputs and their perturbations. Establish an exact sufficient condition on binary sums for extension to distinct inputs.",
+    "Try a direct proof by designing an explicit order of binary additions. Record all intermediate values that must coexist and justify every choice.",
+    "Design a small multiplication group and addition table that could violate the implication. Derive associativity constraints and check actual triples before claiming success.",
+    "Study maps between hyperfields. Identify a precise lifting condition under which the implication descends, then test how that condition can fail.",
+    "Translate the desired membership into intersections using reversibility. Seek a cardinality or symmetry obstruction and determine its exact scope.",
+]
+
+
+def signature(expanded=False):
+    if expanded:
+        return digest([signature(), EXTRA, FRESH])
     return digest(
         [
             POLICY,
@@ -101,6 +118,7 @@ def signature():
             ERDOS_FOCUSES,
             ERDOS_QUERY,
             BRIEF,
+            MEMORY,
             AUTHOR,
             FALLBACK,
             QUICK,
@@ -155,6 +173,11 @@ def professor_brief(parent):
     ):
         raise ProblemError("Expected a qualified Erdos 200 consultation")
     row = parent.call("consult")
+    for wave in range(m.get("professor_waves", 1), 1, -1):
+        later = parent.call(f"consult/wave-{wave}")
+        if later and later["status"] == "ok" and parent.result(f"consultation/wave-{wave}/tasks"):
+            row = later
+            break
     if not row or row["role"] != "professor" or row["model"] != PROFESSOR:
         raise ProblemError("No completed Professor consultation")
     if row["status"] == "ok":
@@ -180,7 +203,9 @@ def professor_brief(parent):
     return safe_input({"parent": parent.id, "receipt": key, **tasks})
 
 
-def plan(models, data=None, *, hyperfield=False, erdos=False, brief=None):
+def plan(models, data=None, *, hyperfield=False, erdos=False, brief=None, expanded=False):
+    if expanded and not (hyperfield or erdos):
+        raise ProblemError("Use --hyperfield or --erdos-200 with --students-200")
     if brief and not erdos:
         raise ProblemError("Professor tasks require --erdos-200")
     if erdos and hyperfield:
@@ -198,6 +223,8 @@ def plan(models, data=None, *, hyperfield=False, erdos=False, brief=None):
                     "The proposed bound is N²(C_ε log k / log N)^k. "
                     f"Unverified context: {brief['summary']} "
                 )
+                if "feedback" in brief:
+                    context += "Unverified feedback " + encode(brief["feedback"]) + " "
                 if i == 4:
                     assignment = (
                         "Compare the following proposals. Identify which hypotheses prevent a conclusion about L(N). "
@@ -217,6 +244,8 @@ def plan(models, data=None, *, hyperfield=False, erdos=False, brief=None):
     else:
         cases, _ = extract(data)
         tracks = HYPERFIELD_TRACKS if hyperfield else TRACKS
+        if expanded:
+            tracks = [("B3-prob-005", focus) for focus in FRESH]
     pool = [ROSTER[k] for k in (*ACTIVE, REFEREE)]
     missing = [mid for mid in ROSTER.values() if mid not in models]
     if missing:
@@ -246,19 +275,31 @@ def plan(models, data=None, *, hyperfield=False, erdos=False, brief=None):
             "jobs": jobs,
             "catalog": snapshot(models),
             "pool": pool,
-            "roles": signature(),
+            "roles": signature(expanded),
+            **(
+                {"students": 200, "model_parallel": {pool[0]: 4, pool[1]: 4, ROSTER["kimi"]: 3}}
+                if expanded
+                else {}
+            ),
             "effort": "low",
             "allow_openai": False,
             "postdoc": ROSTER["kimi"],
             "referees_per_panel": 2,
             "limits": {
-                **limits((len(SPECIALISTS) + 3) * len(jobs), 14400, 24576, 900),
-                "parallel": 7,
+                **limits(
+                    (len(SPECIALISTS) + 3 + (len(EXTRA) if expanded else 0)) * len(jobs),
+                    14400,
+                    24576,
+                    900,
+                ),
+                "parallel": 12 if expanded else 7,
             },
             "cooldown": 60,
             "specialist_wait_seconds": 60,
             "collaboration": "Name the earlier step you are addressing. Give a new derivation, an explicit correction, a different example, or a sharper bound. Never repeat a checked case unless identifying a mistake. State what your contribution changes and the next unsolved step.",
-            "policy": "Ten panels with 20 assignments each. Matched initial prompts, then seven stages of shared work within each author family. Alternate reviewer duties. Carry earlier work on the same question. No retries. Allow one wait of up to 60 seconds per panel before skipping unavailable specialists. Missing independent reviews prevent promotion.",
+            "policy": "Ten panels share complete findings within each author family after matched openings. Each has 19 specialists and one author. Five matched focuses. Each panel also has one Kimi postdoc and two blind reviews. No retries or live Professor calls. Any prior assignments are frozen in the manifest."
+            if expanded
+            else "Ten panels with 20 assignments each. Matched initial prompts, then seven stages of shared work within each author family. Alternate reviewer duties. Carry earlier work on the same question. No retries. Allow one wait of up to 60 seconds per panel before skipping unavailable specialists. Missing independent reviews prevent promotion.",
         }
     )
 
@@ -269,6 +310,8 @@ def assignments(m):
         i = job["rotation"] % 2
         author = m["pool"][i]
         seats = {k: author for k in (*SPECIALISTS, "author")}
+        if m.get("students"):
+            seats.update(dict.fromkeys(EXTRA, author))
         reviewers = [m["pool"][1 - i], m["pool"][2]]
         if len(result) % 2:
             reviewers.reverse()
@@ -277,30 +320,69 @@ def assignments(m):
     return result
 
 
-def note_packet(s, system, job, key, notes):
-    # Limit excerpts, never the original statement, for large multi-stage packets.
-    for size in (1000, 750, 500, 300, 150):
-        data = {}
-        for role, text in notes.items():
-            if role == "prior_panel":
-                data[role] = {k: excerpt(v, min(size, 500)) for k, v in text.items()}
-            else:
-                data[role] = excerpt(text, 4 * size if role == "postdoc" else size)
-        packet = {"original": job["problem"], "focus": job["focus"], key: data}
-        if len(encode(worker_messages(system, packet)).encode()) + 128 <= s.cap["input"]:
-            return packet
-    raise ProblemError("Council notes exceed the available input")
+def note_packet(s, system, job, key, notes, board, role, extra=None):
+    name = job["id"]
+    packet = {"original": job["problem"], "focus": job["focus"], key: {}, **(extra or {})}
+
+    def fits(trial):
+        return len(encode(worker_messages(system, trial)).encode()) + 128 <= s.cap["input"]
+
+    if role in WAVES[0]:
+        return packet
+    prior = [k for k in board.notes if not k.startswith(name + "/")]
+    recent = [name + "/" + k for k in list(notes)[-2:]]
+    if role not in ("author", "postdoc") and (redirect := board.redirect(recent, role)):
+        packet["reassignment"] = redirect
+    # Reserve the local crux, recent tests and the latest peer derivation first.
+    shared = "shared_findings" if s.manifest.get("students") else "prior_panel"
+
+    def combine(values):
+        if shared == "prior_panel":
+            return {**packet, key: {**packet[key], shared: values}}
+        return {**packet, shared: values}
+
+    def include_local(keys):
+        for k in keys:
+            if k in notes and fits({**packet, key: {**packet[key], k: notes[k]}}):
+                packet[key][k] = notes[k]
+
+    include_local(["postdoc", *list(notes)[-2:]])
+    peers = [k for k in reversed(prior) if k.endswith("/postdoc")]
+    if peers:
+        latest = board.select(lambda data: fits(combine(data)), priority=peers[:1], candidates=[])
+        if latest:
+            packet = combine(latest)
+    include_local(reversed(notes))
+    if prior:
+        findings = board.select(lambda data: fits(combine(data)), priority=peers, candidates=prior)
+        if findings:
+            packet = combine(findings)
+    return packet
 
 
 async def run(s):
     m = s.manifest
     if s.log.result("continuation"):
         raise ProblemError("This council has a separate continuation. Resume the child run only.")
-    if m["roles"] != signature() or any(digest(j["problem"]) != j["sha256"] for j in m["jobs"]):
+    expanded = m.get("students") == 200
+    if m["roles"] != signature(expanded) or any(
+        digest(j["problem"]) != j["sha256"] for j in m["jobs"]
+    ):
         raise ProblemError("Council inputs changed")
+
+    boards = {}
+    supplied = {}
 
     async def ask(j, role, mid, system, packet):
         slot = j["id"] + "/" + role
+        local = packet.get("notes", packet.get("attempts", {}))
+        supplied[slot] = [
+            *(j["id"] + "/" + k for k in local if k != "prior_panel"),
+            *local.get("prior_panel", {}),
+            *packet.get("shared_findings", {}),
+        ]
+        if "reassignment" in packet:
+            s.log.checkpoint("reassignment/" + slot, packet["reassignment"])
         saved = s.log.result("seat/" + slot)
         if saved:
             return Receipt.model_validate({k: saved[k] for k in ("status", "text", "error")})
@@ -317,15 +399,22 @@ async def run(s):
         print(slot, mid, r.status, r.error, flush=True)
         return r
 
-    async def specialist(j, role, mid, notes):
-        system = POLICY + "\n" + SPECIALISTS[role] + "\n" + BRIEF
+    async def specialist(j, role, mid, notes, board):
+        system = (
+            POLICY + "\n" + (EXTRA[role] if role in EXTRA else SPECIALISTS[role]) + "\n" + BRIEF
+        )
         if m.get("professor_brief") and notes:
             system += "\n" + FOLLOWUP[mid]
         if notes:
             system += "\n" + m["collaboration"]
-        packet = note_packet(s, system, j, "notes", notes)
+        system += (
+            "\n"
+            + MEMORY
+            + "\nUse local role names as IDs. Follow any reassignment before repeating a known result."
+        )
+        extra = {}
         if role == "literature" and search:
-            packet["unverified_leads"] = [
+            extra["unverified_leads"] = [
                 {
                     "url": (item.get("url") or "")[:120],
                     "title": (item.get("title") or "")[:160],
@@ -333,6 +422,7 @@ async def run(s):
                 }
                 for item in search["leads"]
             ]
+        packet = note_packet(s, system, j, "notes", notes, board, role, extra)
         return await ask(j, role, mid, system, packet)
 
     roster = assignments(m)
@@ -351,48 +441,61 @@ async def run(s):
 
     async def panel(j):
         name = j["id"]
-        if s.log.result("result/" + name):
-            return
         seats = roster[name]
-
+        key = (j["sha256"], seats["author"])
+        board = boards.setdefault(key, Board(s.log, j["problem"], seats["author"]))
         notes = {}
-        previous = m.get("carry", {}).get(name, {})
-        for prior in m["jobs"]:
-            if prior["id"] == name:
-                break
-            if prior["sha256"] != j["sha256"] or roster[prior["id"]]["author"] != seats["author"]:
-                continue
-            found = s.log.result("handoff/" + prior["id"])
-            if found:
-                previous = found
+
+        def publish(role, reply):
+            if contribution := lead(reply):
+                notes[role] = contribution
+                slot = name + "/" + role
+                board.add(slot, seats[role], contribution, supplied[slot])
+
         for index, wave in enumerate(WAVES):
-            if index == 1 and previous:
-                notes["prior_panel"] = previous
             if not all(s.log.result(f"seat/{name}/{role}") for role in wave):
                 await s.wait_for_specialists(name, index, seats["author"])
-            replies = await asyncio.gather(*(specialist(j, k, seats[k], notes) for k in wave))
+            replies = await asyncio.gather(
+                *(specialist(j, k, seats[k], notes, board) for k in wave)
+            )
             for role, r in zip(wave, replies):
-                if contribution := lead(r, 2300):
-                    notes[role] = contribution
+                publish(role, r)
             s.log.checkpoint(f"work/{name}/{index}", dict(notes))
-        system = POLICY + "\n" + SPECIALISTS["postdoc"] + "\n" + POSTDOC_BRIEF
-        crux = await ask(
-            j, "postdoc", seats["postdoc"], system, note_packet(s, system, j, "attempts", notes)
+        system = POLICY + "\n" + SPECIALISTS["postdoc"] + "\n" + POSTDOC_BRIEF + "\n" + MEMORY
+        consult = ask(
+            j,
+            "postdoc",
+            seats["postdoc"],
+            system,
+            note_packet(s, system, j, "attempts", notes, board, "postdoc"),
         )
-        if contribution := lead(crux, 5200):
-            notes["postdoc"] = contribution
+        if expanded:
+            crux, check = await asyncio.gather(
+                consult, specialist(j, "independent_check", seats["author"], notes, board)
+            )
+            publish("independent_check", check)
+        else:
+            crux = await consult
+        publish("postdoc", crux)
+        if expanded:
+            roles = ("postdoc_builder", "postdoc_tester")
+            replies = await asyncio.gather(
+                *(specialist(j, role, seats["author"], notes, board) for role in roles)
+            )
+            for role, reply in zip(roles, replies):
+                publish(role, reply)
         system = card("author") + "\n" + AUTHOR
-        packet = note_packet(s, system, j, "notes", notes)
+        packet = note_packet(s, system, j, "notes", notes, board, "author")
         draft = await ask(j, "author", seats["author"], system, packet)
+        if draft.status == "ok":
+            board.add(name + "/author", seats["author"], draft.text, supplied[name + "/author"])
         intent, body = manuscript(draft.text) if draft.status == "ok" else ("missing", "")
         handoff = {}
-        for key, value in (("draft", lead(draft, 1900)), ("postdoc", lead(crux, 1500))):
+        for key, value in (("draft", lead(draft)), ("postdoc", lead(crux))):
             if value:
                 handoff[name + "/" + key] = value
         if not handoff:
-            handoff = {
-                name + "/" + k: excerpt(v, 550) for k, v in notes.items() if k != "prior_panel"
-            }
+            handoff = {name + "/" + k: v for k, v in notes.items()}
         s.log.checkpoint("handoff/" + name, handoff)
         if not body and (handoff or notes):
             details = {k: excerpt(v, 850) for k, v in notes.items() if k != "prior_panel"}
@@ -425,7 +528,7 @@ async def run(s):
         referees = ("referee_a", "referee_b")
         reports = [r for r in await asyncio.gather(*(inspect(role) for role in referees)) if r]
         contributors = {family(seats[k]) for k in ("author", *notes) if k in seats}
-        if "prior_panel" in notes:
+        if any(k.endswith("/postdoc") for k in supplied[name + "/author"]):
             contributors.add(family(m["postdoc"]))
         independent = len(reports) == 2 and len({r.family for r in reports} - contributors) == 2
         passed = gate(j["problem"], body, reports, contributors) and intent in ("proof", "disproof")
@@ -454,8 +557,9 @@ async def run(s):
             result["interruption"] = "Two independent reviewer families unavailable. No promotion."
         s.log.checkpoint("result/" + name, result)
 
-    for i in range(0, len(m["jobs"]), 2):
-        await asyncio.gather(*(panel(j) for j in m["jobs"][i : i + 2]))
+    width = 2  # Publish both matched panels before admitting the next pair.
+    for i in range(0, len(m["jobs"]), width):
+        await asyncio.gather(*(panel(j) for j in m["jobs"][i : i + width]))
     paired = []
     for left, right in zip(m["jobs"][::2], m["jobs"][1::2]):
         for role in WAVES[0]:

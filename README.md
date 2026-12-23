@@ -31,6 +31,19 @@ Open the printed `.melvyn/runs/<id>/report/index.md`. The [worked example](examp
 
 In the [three-workflow comparison](docs/comparison.md), the collaborative council returned 47 complete answers from 60 calls. The Professor proposed a countable counterexample. Independent verification remains open.
 
+### Try two solved First Proof questions
+
+The [workshop](docs/runner.md#first-proof-workshop) pairs DeepSeek and Inkling on the hyperfield and entropy problems. Kimi extracts usable mathematics from each pair of attempts and sets two different follow-up tasks. The students can challenge the postdoc before drafting. Each panel has two blind reviewers.
+
+```sh
+uv run --locked melvyna bench fetch
+uv run --locked melvyna bench plan --suite firstproof-workshop --out .melvyn/workshop.json
+uv run --locked melvyna bench run --manifest .melvyn/workshop.json --live
+uv run --locked melvyna status RUN_ID
+```
+
+The live command allows 32 project requests. Use `report RUN_ID` to rebuild the record locally. A [separate research continuation](docs/runner.md#first-proof-workshop) can request feedback and assignments from the Professor after an independently diagnosed blocker and a fresh Kimi attempt. The original benchmark stays frozen. See [what the students caught](docs/workshop.md) in the first run.
+
 ### 200-assignment council
 
 ```sh
@@ -43,7 +56,9 @@ The second command checks the roster and prints the plan. The third launches up 
 
 For the prime progression question, use `melvyna council --erdos-200` to inspect the plan and add `--live` for the full run. This profile uses a single public arXiv search shared by ten literature specialists. Each model has a separate cooldown. The report distinguishes planned assignments, actual dispatches and completed responses.
 
-The **Professor** is fixed at OpenAI `gpt-6.3-astra`, maximum effort. It can receive one separately authorized, independently diagnosed mathematical blocker. Routine tasks and benchmarks have no Professor access.
+For [connected research](docs/runner.md#connected-research), use `run research --from-council RUN --blocker gap.json --live` to continue from complete Kimi reports. The private report links each contribution to the findings it received and the ones it credits. A separately budgeted Sol exchange develops Kimi's argument and returns the result to Kimi.
+
+The **Professor** is fixed at OpenAI `gpt-6.3-astra`, maximum effort, with a default ceiling of 128,000 output tokens. Each authorized follow-up requires a fresh diagnosis and a narrower question. Routine tasks and benchmarks have no Professor access.
 
 Set `OPENMATHOS_API_KEY` or use the [ignored local credential file](docs/open-math-os.md#credentials). The following commands contact Open Math OS. Commands with `--live` consume project quota.
 

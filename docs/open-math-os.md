@@ -1,6 +1,6 @@
 # Open Math OS field guide
 
-**Reference snapshot, 21 December 2026.** The [official reference](https://os.openmathmodel.org/v1/doc) and [OpenAPI document](https://os.openmathmodel.org/v1/openapi.json) reported API v0.72.3, OpenAPI 3.1.0 and 191 paths. The CLI uses the direct Model API and supports [read-only Platform discovery](runner.md#platform-access). See [validation](validation.md) for the observed behavior.
+**Reference snapshot, 23 December 2026.** The [official reference](https://os.openmathmodel.org/v1/doc) and [OpenAPI document](https://os.openmathmodel.org/v1/openapi.json) reported API v0.72.4, OpenAPI 3.1.0 and 191 paths. Project discovery returned ten entries. All four approved IDs, effort choices and input modalities below were unchanged. The CLI uses the direct Model API and supports [read-only Platform discovery](runner.md#platform-access). See [validation](validation.md) for the observed behavior.
 
 ## Credentials
 
@@ -74,7 +74,9 @@ The [Nucleus runtime](https://github.com/openmathmodel/open-math-harness/tree/68
 
 Send only a [qualified obstruction](research.md#when-the-professor-enters), with `store: false` and no tools by default. This setting alone does not establish zero retention. Keep unpublished materials inside their approved provider boundary. Track reasoning usage without double counting it as additional output. This role is excluded from availability probes that generate text.
 
-An explicitly authorized iterative calibration may use up to four Professor calls. Each call remains `gpt-6.3-astra` at `max` effort. The runner doubles `max_output_tokens` at each wave and caps it at 128,000; this single API field includes both reasoning and visible output, with no separate reasoning budget. Each response must give a structured list of concrete tasks to two author-family workers at the frozen effort. Kimi K3.1 Pro then tests the findings before a later Professor wave. The runner reserves the aggregate conservative spend before the first call and stores every wave under one exact-problem lock.
+An explicitly authorized investigation may use up to four Professor calls. Each remains `gpt-6.3-astra` at `max` effort. The default `max_output_tokens` is 128,000 including reasoning. Explicit lower initial ceilings double up to this limit. Two author-family workers test the assignments before Kimi rechecks the blocker. The runner checks the aggregate conservative spend before launch and stores every Professor wave under one exact-problem lock.
+
+The optional [Sol exchange](runner.md#connected-research) uses the separate OpenAI client and catalog, pinned to `gpt-6.2-sol` with xhigh effort and text input. It leaves the Open Math OS roster unchanged. Both OpenAI roles request streamed Responses. The journal retains any visible fragments, request identifier and returned usage on interruption. Unknown usage remains unreconciled and the reserved amount stays committed.
 
 ## Setup references
 

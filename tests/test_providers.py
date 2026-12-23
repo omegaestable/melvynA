@@ -156,6 +156,18 @@ def test_transport_refusal_and_absent_usage():
     assert unpack(msg("length")).status == "incomplete"
     assert unpack(msg("content_filter")).status == "refused"
     assert unpack({"output": [], "status": "incomplete"}, True).status == "incomplete"
+    assert unpack({"output": [], "status": "failed"}, True).status == "unknown"
+    assert (
+        unpack(
+            {
+                "output": [],
+                "status": "incomplete",
+                "incomplete_details": {"reason": "content_filter"},
+            },
+            True,
+        ).status
+        == "refused"
+    )
 
     async def run():
         def handler(request):

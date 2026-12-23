@@ -8,7 +8,12 @@ from .providers import OM, ROSTER
 
 
 async def status(
-    *, team_name="Costa Rica", project_name="melvynA", transport=None, key_loader=load_key
+    *,
+    team_name="Costa Rica",
+    project_name="melvynA",
+    transport=None,
+    key_loader=load_key,
+    usage=False,
 ):
     if not team_name.strip() or not project_name.strip():
         raise ProblemError("A team and project name are required")
@@ -43,6 +48,16 @@ async def status(
         try:
             team = await find("orgs", "orgs", team_name)
             await find("org_projects", "projects", project_name, team=team)
+            if usage:
+                data = await read("org_model_usage", {"team": team})
+                return {
+                    "team": team_name,
+                    "scope": "team-wide",
+                    "windows": [
+                        {k: row.get(k) for k in ("window", "spent_usd", "limit_usd", "resets_at")}
+                        for row in data["windows"]
+                    ],
+                }
             catalog = await read("model_catalog", {})
             busy = set(catalog["busy_swarm_models"])
             offered = set(catalog["swarm_models"])

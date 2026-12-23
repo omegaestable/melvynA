@@ -1,7 +1,7 @@
 """Post-run mathematical checks. Never included in solver packets."""
 
 from collections import deque
-from itertools import product
+from itertools import permutations, product
 
 
 def test_fixed_leaves_do_not_have_exponential_multiplicity():
@@ -53,6 +53,9 @@ def test_sign_and_krasner_zero_cases():
             return 0 in acc
 
         assert zero(0, 0, 0)
+        if sign:
+            # One opposite pair can supply the sole witness for zero.
+            assert zero(1, 1, -1) and not zero(1)
         matches = 0
         for x, y, z in product(elements, repeat=3):
             if zero(x, y, z):
@@ -60,3 +63,27 @@ def test_sign_and_krasner_zero_cases():
                 t = (-1 if sign else 1) * x * y * z
                 assert zero(x**3, y**3, z**3, t, t, t)
         assert matches == (13 if sign else 5)
+
+
+def test_six_relation_fusion_never_permits_the_last_deletion():
+    # Vertices are the six scalar multipliers of the original zero triple.
+    # Each mixed monomial occurs in two rows with opposite signs.
+    multipliers = ("xx", "yy", "zz", "xy", "yz", "xz")
+    edges = []
+    for positive in multipliers[:3]:
+        for negative in multipliers[3:]:
+            common = {"".join(sorted(positive + x)) for x in "xyz"} & {
+                "".join(sorted(negative + x)) for x in "xyz"
+            }
+            if common:
+                assert len(common) == 1
+                edges.append((positive, negative))
+    assert len(edges) == 6
+    for order in permutations(edges):
+        component = {v: {v} for v in multipliers}
+        for i, (u, v) in enumerate(order):
+            # The two-premise fusion rule requires two separate relations.
+            assert (component[u] == component[v]) == (i == 5)
+            merged = component[u] | component[v]
+            for vertex in merged:
+                component[vertex] = merged

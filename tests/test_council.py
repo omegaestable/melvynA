@@ -13,9 +13,41 @@ from melvyna.scheduler import Scheduler
 from melvyna.storage import Journal
 
 
+def test_200_students(roster, dataset, tmp_path):
+    from test_workflows import Script
+
+    for model in roster.values():
+        model.supported_reasoning_efforts = ["low"]
+    m = plan(roster, dataset, hyperfield=True, expanded=True)
+    assert len({j["focus"] for j in m["jobs"]}) == 5
+    log = Journal.create(m, tmp_path)
+    try:
+        asyncio.run(run(Scheduler(log, Script())))
+        rows = log.rows()
+        assert len(rows) == 230 and not log.remaining()
+        assert sum(r["role"] == "postdoc" for r in rows) == 10
+        assert sum(r["role"].startswith("referee") for r in rows) == 20
+        for r in rows:
+            packet = json.loads(log.get(r["request"])["messages"][-1]["content"])
+            assert "prior_panel" not in str(packet)
+            if r["role"] == "postdoc_builder":
+                assert "postdoc" in packet["notes"] and "independent_check" in packet["notes"]
+            if r["role"].startswith("referee"):
+                assert set(packet) == {"original", "manuscript"}
+        root = export(log).parent
+        stages = json.loads((root / "summary.json").read_bytes())["stages"]
+        assert stages["Students"]["complete"] == 200
+    finally:
+        log.close()
+
+
 def test_balanced_expanded_council(roster):
     for model in roster.values():
         model.supported_reasoning_efforts = ["low"]
+    expanded = plan(roster, erdos=True, expanded=True)
+    assert expanded["students"] == 200 and expanded["limits"]["calls"] == 230
+    assert {job["case"] for job in expanded["jobs"]} == {"erdos-200"}
+    assert all(len(panel) == 23 for panel in assignments(expanded).values())
     manifest = plan(roster, erdos=True)
     seats = assignments(manifest)
     assert manifest["kind"] == COUNCIL and manifest["limits"]["calls"] == 200
@@ -355,3 +387,20 @@ def test_followup_preserves_problem_and_varies_assignments(roster, tmp_path, mon
         council.professor_brief(parent)
     with pytest.raises(ProblemError, match="erdos"):
         plan(roster, brief=brief)
+
+
+def test_referee_rate_limit_does_not_pause_students(roster, tmp_path):
+    for model in roster.values():
+        model.supported_reasoning_efforts = ["low"]
+    log = Journal.create(plan(roster, erdos=True, expanded=True), tmp_path)
+    try:
+        scheduler = Scheduler(log, object())
+        referee = ROSTER["glm"]
+        scheduler.observe(referee, {"error": "rate_limit", "retry_after": "5"}, 1000)
+        assert scheduler.halt is None
+        assert scheduler.retry_at[referee] == 1005
+        assert scheduler.retry_at[ROSTER["deepseek"]] == 0
+        scheduler.observe(referee, {"error": "quota"}, 1006)
+        assert scheduler.halt == "quota"
+    finally:
+        log.close()
