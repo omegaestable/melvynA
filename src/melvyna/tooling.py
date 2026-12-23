@@ -41,6 +41,8 @@ def arxiv_search(query, count=5):
         rows = ET.fromstring(result.content).findall(ns + "entry")
     except ET.ParseError:
         raise ProblemError("Invalid bibliographic response") from None
+    if any("/api/errors" in (r.findtext(ns + "id") or "") for r in rows):
+        raise ProblemError("arXiv rejected the query")
     return [
         {
             "url": r.findtext(ns + "id"),
@@ -50,8 +52,19 @@ def arxiv_search(query, count=5):
             "updated": r.findtext(ns + "updated"),
             "status": "unverified_lead",
         }
-        for r in rows
+        for r in rows[:count]
     ]
+
+
+def literature_search(query):
+    """Only public operator-provided query text may cross the search boundary."""
+    try:
+        leads = safe_input(arxiv_search(query, count=3))
+    except httpx.HTTPStatusError as exc:
+        return {"status": "unavailable", "error": f"http_{exc.response.status_code}", "leads": []}
+    except (ProblemError, httpx.HTTPError, ValueError):
+        return {"status": "unavailable", "error": "search_failed", "leads": []}
+    return {"status": "unverified_leads" if leads else "empty", "leads": leads}
 
 
 def check_source(source, claim, available):

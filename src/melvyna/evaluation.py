@@ -9,8 +9,8 @@ import httpx
 
 from .calibration import bindings
 from .credentials import ProblemError
-from .providers import ACTIVE, ROSTER
-from .roles import CARDS, DIAGNOSIS, FORMATS, POLICY, QUICK
+from .providers import ACTIVE, LEGACY_MUSE, REFEREE, ROSTER
+from .roles import CARDS, DIAGNOSIS, FORMATS, POLICY, QUICK, SEARCH_PLAN, SYNTHESIS
 from .scheduler import limits, snapshot
 from .storage import HOME, digest, safe_input, save
 
@@ -102,7 +102,7 @@ def prompt_digest(kind=None, quick=False):
     if quick:
         return digest([POLICY, CARDS, QUICK])
     if kind == "research":
-        return digest([POLICY, CARDS, DIAGNOSIS])
+        return digest([POLICY, CARDS, DIAGNOSIS, FORMATS["literature"], SEARCH_PLAN, SYNTHESIS])
     return digest([POLICY, CARDS, FORMATS[kind]] if kind in FORMATS else [POLICY, CARDS])
 
 
@@ -134,16 +134,26 @@ cases and all characteristics. No claim about other hyperfields is requested.
     return restriction + statement.removeprefix(intro)
 
 
-def current_panel(author, *, include_muse=False):
-    other = "glm" if author == "inkling" else "inkling"
+def historical_panel(team, author):
+    seats = dict.fromkeys(("author", "strategy", "skeptic"), team[author])
+    seats["referee_a"] = team["glm" if author == "inkling" else "inkling"]
+    if reviewer := team.get("deepseek", team.get("muse")):
+        seats["referee_b"] = reviewer
+    return seats
+
+
+def current_panel(author, *, reviewer=ROSTER[REFEREE]):
+    if author not in ACTIVE:
+        raise ProblemError("Author outside the project rotation")
+    other = "deepseek" if author == "inkling" else "inkling"
     seats = {
         "author": ROSTER[author],
         "strategy": ROSTER[author],
         "skeptic": ROSTER[author],
         "referee_a": ROSTER[other],
     }
-    if include_muse:
-        seats["referee_b"] = ROSTER["muse"]
+    if reviewer:
+        seats["referee_b"] = reviewer
     return seats
 
 
@@ -159,7 +169,7 @@ def make_plan(
     councils=None,
     quick=False,
     parallel=2,
-    version=3,
+    version=6,
 ):
     if type(parallel) is not int or not 1 <= parallel <= 8:
         raise ProblemError("Parallelism must be between 1 and 8")
@@ -188,14 +198,19 @@ def make_plan(
         raise ProblemError("The full-question evaluation requires all arms")
     if version == 1:
         team = bindings(models, use_muse)
-    elif version in (2, 3):
-        names = ("glm", "inkling", "muse") if version == 2 else ACTIVE
-        team = {k: ROSTER[k] for k in names}
+    elif version in (2, 3, 4, 5, 6):
+        team = {k: ROSTER[k] for k in (ACTIVE if version == 6 else ("glm", "inkling"))}
+        if version in (2, 4):
+            team["muse"] = LEGACY_MUSE
+        elif version == 5:
+            team["deepseek"] = ROSTER["deepseek"]
+        elif version == 6:
+            team[REFEREE] = ROSTER[REFEREE]
         if not set(team.values()) <= models.keys():
             raise ProblemError("Missing worker in active roster")
     else:
         raise ProblemError("Unknown plan version")
-    primary = "kimi" if version == 1 else "glm"
+    primary = "kimi" if version == 1 else "deepseek" if version == 6 else "glm"
     for mid in team.values():
         models[mid].options(effort)
     rng = random.Random(seed)
@@ -217,7 +232,9 @@ def make_plan(
                     "sha256": digest(cases[case]),
                     "seats": panel(team, author, use_muse)
                     if version == 1
-                    else current_panel(author, include_muse=version == 2),
+                    else current_panel(author)
+                    if version == 6
+                    else historical_panel(team, author),
                 }
             )
     reviews = 1 if version == 3 else 2
@@ -250,7 +267,11 @@ def make_plan(
             comparison="team (GLM and Inkling alternate authors and single blind referees)"
             if version == 3
             else "team (GLM and Inkling alternate authors, Muse reviews)"
-            if version == 2
+            if version in (2, 4)
+            else "team (GLM and Inkling alternate authors, DeepSeek reviews)"
+            if version == 5
+            else "team (DeepSeek and Inkling alternate authors, GLM reviews)"
+            if version == 6
             else "author"
             if use_muse
             else "team (Muse unavailable, routes and second referee vary)",

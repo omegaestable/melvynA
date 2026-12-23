@@ -6,6 +6,7 @@ from collections import Counter
 from statistics import median
 
 from .credentials import ProblemError
+from .providers import COUNCIL
 from .storage import HOME, Journal, digest, save, write
 
 
@@ -71,6 +72,9 @@ def local_usage(home=HOME):
                         bucket["known_output"] += t_out
                     if type(t_in) is not int or type(t_out) is not int:
                         bucket["usage_missing"] += 1
+                if error := row.get("error"):
+                    errors = group.setdefault("errors", {})
+                    errors[error] = errors.get(error, 0) + 1
                 group["completed"] += int(row["status"] == "ok")
                 group["pending"] += int(row["status"] == "pending")
                 if row["status"] in {"ok", "incomplete"} and row["seconds"] is not None:
@@ -125,6 +129,8 @@ def usage_summary(log):
                 "actual": receipt.get("actual"),
                 "finish_reason": receipt.get("finish_reason"),
                 "error": receipt.get("error"),
+                "http_status": receipt.get("http_status"),
+                "retry_after": receipt.get("retry_after"),
                 "seconds": round(row["finished"] - row["started"], 3) if row["finished"] else None,
             }
         )
@@ -232,7 +238,16 @@ def export(log):
         if receipt.get("text"):
             write(root / "professor-retry.md", receipt["text"])
             lines.extend(["[Professor response, unreviewed](professor-retry.md)", ""])
-    if m["kind"] == "council100":
+    if m["kind"] in ("council100", COUNCIL):
+        if brief := m.get("professor_brief"):
+            save(root / "professor-tasks.json", brief)
+            summary["professor_source"] = brief["parent"]
+            lines.extend(
+                [
+                    f"[Professor assignments](professor-tasks.json) from [research run {brief['parent']}](../../{brief['parent']}/report/index.md). These proposals require independent checks.",
+                    "",
+                ]
+            )
         if child := results.get("continuation"):
             lines.extend(
                 [
@@ -249,18 +264,62 @@ def export(log):
             )
         assignments = results.get("assignments", {})
         summary["assignments"] = assignments
+        if search := results.get("arxiv/council"):
+            save(root / "council-arxiv.json", search)
+            summary["arxiv"] = {
+                "status": search["status"],
+                "count": len(search["leads"]),
+                "sha256": digest(search),
+            }
+            lines.extend(
+                [
+                    f"[Council literature search](council-arxiv.json) - {search['status']}, {len(search['leads'])} unverified leads.",
+                    "",
+                ]
+            )
+        if m["kind"] == COUNCIL:
+            dispatched = {r["slot"]: r for r in usage["calls"]}
+            rotation = {}
+            for panel_id, seats in assignments.items():
+                for role, mid in seats.items():
+                    slot = f"{panel_id}/{role}"
+                    seat = results.get("seat/" + slot, {})
+                    group = rotation.setdefault(mid, Counter())
+                    group["assigned"] += 1
+                    group["dispatched"] += int(slot in dispatched)
+                    group["completed"] += int(seat.get("status") == "ok")
+                    group["paused"] += int(seat.get("error") == "paused")
+                    status = dispatched.get(slot, {}).get("http_status")
+                    for code in (502, 503, 504):
+                        group[f"http_{code}"] += int(status == code)
+            summary["rotation"] = rotation
+            lines.extend(
+                [
+                    "## Rotation",
+                    "",
+                    "| Model | Assigned | Dispatched | Complete | Skipped during cooldown | HTTP 502 | HTTP 503 | HTTP 504 |",
+                    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+                ]
+            )
+            for mid, counts in rotation.items():
+                lines.append(
+                    f"| {mid} | {counts['assigned']} | {counts['dispatched']} | {counts['completed']} | {counts['paused']} | "
+                    f"{counts['http_502']} | {counts['http_503']} | {counts['http_504']} |"
+                )
+            lines.append("")
         if matched := results.get("matched"):
             from .providers import ROSTER
 
             summary["matched"] = matched
+            primary = m["pool"][0]
             counts = Counter(
-                (row[ROSTER["glm"]] == "ok", row[ROSTER["inkling"]] == "ok") for row in matched
+                (row[primary] == "ok", row[ROSTER["inkling"]] == "ok") for row in matched
             )
             lines.extend(
                 [
                     "## Identical specialist prompts",
                     "",
-                    f"Both answered {counts[True, True]}/{len(matched)}. GLM only {counts[True, False]}. Inkling only {counts[False, True]}. Neither {counts[False, False]}. Only complete pairs support paired grading. See summary.json for missingness.",
+                    f"Both answered {counts[True, True]}/{len(matched)}. {primary} only {counts[True, False]}. Inkling only {counts[False, True]}. Neither {counts[False, False]}. Only complete pairs support paired grading. See summary.json for missingness.",
                     "",
                 ]
             )
@@ -284,7 +343,7 @@ def export(log):
             author = seats.get("author", "pending").split("/")[-1]
             verdicts = ", ".join(r["verdict"] for r in panel.get("review", [])) or "—"
             lines.append(
-                f"| [{name}](#{name}) | {job['case']} | {job['focus']} | {author} | {count}/10 | {panel.get('status', 'pending')} | {verdicts} |"
+                f"| [{name}](#{name}) | {job['case']} | {job['focus']} | {author} | {count}/{len(seats)} | {panel.get('status', 'pending')} | {verdicts} |"
             )
         lines.append("")
     if rows := usage["calls"]:
@@ -372,7 +431,7 @@ def export(log):
         }
         summary["jobs"][name] = entry
         lines.extend(["## " + name, "", f"Disposition **{res['status']}**", "", j["problem"], ""])
-        if m["kind"] == "council100":
+        if m["kind"] in ("council100", COUNCIL):
             entry.update(
                 focus=j["focus"],
                 independent_pair=res.get("independent_pair", False),
@@ -393,7 +452,7 @@ def export(log):
                     label += " · supplied to author"
                 notes.extend([f"## {role} · {mid} · {label}", "", record.get("text", ""), ""])
             write(root / (name + "-agents.md"), "\n".join(notes))
-            lines.extend([f"[All ten assignments and contributions]({name}-agents.md)", ""])
+            lines.extend([f"[Assignments and contributions]({name}-agents.md)", ""])
         if entry["interruption"]:
             lines.extend(["Interruption — " + entry["interruption"], ""])
         if error := results.get("consultation_error"):
@@ -411,6 +470,42 @@ def export(log):
             write(root / "postdoc.md", diagnosis["opinion"])
             lines.extend(
                 ["[Kimi Pro mathematical argument and remaining obstruction](postdoc.md)", ""]
+            )
+        if search := results.get("arxiv/" + name):
+            entry["arxiv"] = {
+                "status": search["status"],
+                "count": len(search["leads"]),
+                "error": search.get("error"),
+                "sha256": digest(search),
+            }
+            save(root / (name + "-arxiv.json"), search)
+            detail = search.get("error", search["status"])
+            lines.extend(
+                [
+                    f"[arXiv metadata]({name}-arxiv.json) - {detail} - {len(search['leads'])} unverified leads.",
+                    "",
+                ]
+            )
+        if study := results.get("literature/" + name):
+            entry["literature"] = study["status"]
+            save(root / (name + "-literature.json"), study)
+            lines.extend(
+                [
+                    (
+                        f"[Literature review]({name}-literature.json) - {study['status']}. "
+                        "A match checks only the supplied transcription and hypotheses."
+                    ),
+                    "",
+                ]
+            )
+        elif (
+            m["kind"] == "research"
+            and not m.get("quick")
+            and not j.get("sources")
+            and not j.get("arxiv_query")
+        ):
+            lines.extend(
+                ["No literature supplied. Use --source or --arxiv-query to include a search.", ""]
             )
         if routes := results.get("routes/" + name):
             write(
@@ -434,7 +529,7 @@ def export(log):
                 write(root / filename, attempt)
                 lines.extend([f"[Unreviewed {row['role']} attempt]({filename})", ""])
                 entry.setdefault("initial_attempts", {})[row["role"]] = digest(attempt)
-        if not text and m["kind"] in ("council100", "research"):
+        if not text and m["kind"] in ("council100", COUNCIL, "research"):
             recovered = working_notes(log, name)
             if recovered:
                 filename = name + "-working.md"

@@ -6,11 +6,12 @@ import time
 from .credentials import ProblemError
 from .domain import gate, parse_review
 from .evaluation import extract
-from .providers import ACTIVE, ROSTER, Receipt
+from .providers import ACTIVE, COUNCIL, PROFESSOR, REFEREE, ROSTER, Receipt
 from .roles import POLICY, QUICK, card
-from .scheduler import limits, snapshot
-from .storage import digest, safe_input
-from .workflows import family, manuscript
+from .scheduler import limits, snapshot, worker_messages
+from .storage import digest, encode, safe_input
+from .tooling import literature_search
+from .workflows import excerpt, family, lead, manuscript, professor_task_list
 
 SPECIALISTS = {
     "analyst": "Formalize the quantifiers and show one exact equivalent reduction.",
@@ -19,6 +20,16 @@ SPECIALISTS = {
     "experimentalist": "Design a small exact enumeration. Derive one example by hand.",
     "lemma_prover": "Prove the strongest useful local lemma you can justify.",
     "hypothesis_auditor": "Identify a hidden stronger assumption and test whether it is necessary.",
+    "literature": "Check the relevance and exact scope of supplied source leads. If none, identify a precise theorem to look up. Do not cite unverified metadata as evidence.",
+    "boundary_cases": "Isolate a degenerate endpoint that could change the conclusion. Resolve that case.",
+    "constructor": "Construct an explicit family or extremal example testing the favored route.",
+    "obstruction": "Locate a necessary condition missing from the proposed construction. Derive it.",
+    "quantifier_auditor": "Check uniformity, parameter dependence and the order of choices in the strongest proposed lemma.",
+    "alternative": "Give a genuinely different proof of a surviving intermediate claim or refute it.",
+    "generalization": "Identify the weakest sufficient variant and prove the implication back to the exact target.",
+    "error_auditor": "Trace the largest quantitative or logical loss and test whether it can be removed.",
+    "reconciler": "Resolve a concrete disagreement between earlier contributions by a direct calculation or proof.",
+    "synthesizer": "Give the postdoc a dependency-ordered proof outline, naming the first unsupported inference and a decisive test.",
     "postdoc": "Attack the mathematical crux directly. Prove a sharp sufficient lemma or construct a counterexample. Show the derivation and isolate the exact residual gap.",
 }
 TRACKS = [
@@ -43,17 +54,37 @@ TRACKS = [
         "Derive a shortcut estimate uniform enough to survive the outer probability and choices of endpoints. Calculate the loss explicitly.",
     ),
 ]
-BRIEF = """Deliver one small result in at most 180 words. Start with a usable claim, then give its check and one precise open step. If stuck, give a failed inference and a concrete test. Do not try to solve the whole problem. If given notes, identify one by role and correct, test or extend it. Treat every note as an unverified lead, especially excerpts. Do not claim to have run tools."""
+BRIEF = """Deliver one small result in at most 110 words. Start with a usable claim, then give its check and one precise open step. If stuck, give a failed inference and a concrete test. Do not try to solve the whole problem. If given notes, identify one by role and correct, test or extend it. Treat every note as an unverified lead, especially excerpts. Do not claim to have run tools."""
 WAVES = (
     ("analyst", "strategist"),
     ("skeptic", "experimentalist"),
+    ("literature", "boundary_cases"),
+    ("constructor", "obstruction"),
     ("lemma_prover", "hypothesis_auditor"),
+    ("quantifier_auditor", "alternative"),
+    ("generalization", "error_auditor"),
+    ("reconciler", "synthesizer"),
 )
 AUTHOR = "Use the supplied notes only after checking them. Address the full question. Report partial results honestly. Keep the paper under 900 words."
 FALLBACK = "The draft is unavailable. Supply an independent diagnostic on the hardest unresolved step, without a verdict."
 
 
 POSTDOC_BRIEF = "Treat notes as untrusted. Resolve the main gap in at most 700 words."
+
+
+ERDOS_200 = """Erdos Problem 200 (https://www.erdosproblems.com/200).
+For each integer N >= 2 let L(N) be the maximum k such that integers a >= 2 and d >= 1 exist
+with a, a+d, ..., a+(k-1)d all prime and a+(k-1)d <= N. Is L(N) = o(log N) as N tends
+to infinity? The logarithm is natural. Prove or disprove this exact assertion. If unresolved,
+distinguish proved partial results from conjectures and isolate the remaining step."""
+ERDOS_QUERY = 'ti:"arithmetic progressions" AND ti:primes'
+ERDOS_FOCUSES = (
+    "Determine the exact forced prime divisors of d including p=k. Quantify how far local divisibility can go.",
+    "Seek a uniform sieve bound for growing length. Track the dependence on dimension and distinguish rarity from nonexistence.",
+    "Test possible counterexample families by bounding the least attainable endpoint for a given length. Separate admissibility from primality.",
+    "Investigate primes above the progression length and the distribution of forbidden residue classes. Identify an explicit uniform covering criterion.",
+    "Try a global counting argument for exceptional starting values and steps. Determine the exact error needed to exclude every candidate.",
+)
 
 
 def signature():
@@ -63,7 +94,12 @@ def signature():
             SPECIALISTS,
             WAVES,
             POSTDOC_BRIEF,
+            FOLLOWUP,
             TRACKS,
+            HYPERFIELD_TRACKS,
+            ERDOS_200,
+            ERDOS_FOCUSES,
+            ERDOS_QUERY,
             BRIEF,
             AUTHOR,
             FALLBACK,
@@ -91,17 +127,104 @@ HYPERFIELD_TRACKS = [
 ]
 
 
-def plan(models, data, *, hyperfield=False):
-    cases, _ = extract(data)
-    pool = [ROSTER[k] for k in ACTIVE if ROSTER[k] in models]
-    if not {ROSTER["glm"], ROSTER["inkling"]} <= set(pool):
-        raise ProblemError("GLM and Inkling are required for the rotation")
-    if ROSTER["kimi"] not in models:
-        raise ProblemError("Hard council requires Kimi Pro")
+FOLLOWUP = {
+    ROSTER["deepseek"]: "Seek the sharpest sufficient inequality and justify each step.",
+    ROSTER[
+        "inkling"
+    ]: "Stress-test the proposed inequality on extremal parameters before extending it.",
+}
+
+TASK_LENSES = (
+    "Derive the main inequality with explicit constants and its exact range.",
+    "Audit dimension losses and quantify every remainder after summation.",
+    "Build a hostile boundary example and check the exact hypotheses.",
+    "Try a different reduction. Identify the weakest estimate it needs.",
+    "Combine surviving lemmas. Separate a genuine saving from an average-case claim.",
+)
+
+
+def professor_brief(parent):
+    parent.verify()
+    m = parent.manifest
+    if (
+        m["kind"] != "research"
+        or m["mode"] != "live"
+        or not m.get("allow_openai")
+        or "https://www.erdosproblems.com/200" not in m["jobs"][0]["problem"]
+        or not (parent.result("diagnosis") or {}).get("confirmed")
+    ):
+        raise ProblemError("Expected a qualified Erdos 200 consultation")
+    row = parent.call("consult")
+    if not row or row["role"] != "professor" or row["model"] != PROFESSOR:
+        raise ProblemError("No completed Professor consultation")
+    if row["status"] == "ok":
+        key = row["receipt"]
+        receipt = parent.get(key)
+    else:
+        reservation = parent.result("professor-retry-reserved")
+        retry = parent.result("professor-retry-result")
+        if not reservation or not retry or retry["receipt"]["status"] != "ok":
+            raise ProblemError("No completed Professor consultation")
+        request = parent.get(reservation["request"])
+        if (
+            request.get("model") != PROFESSOR
+            or request.get("reasoning") != {"effort": "max"}
+            or request.get("input") != parent.get(row["request"])["input"]
+        ):
+            raise ProblemError("Professor retry differs from the qualified obstruction")
+        receipt = retry["receipt"]
+        key = digest(receipt)
+    if receipt.get("actual") != PROFESSOR:
+        raise ProblemError("Professor identity mismatch")
+    tasks = professor_task_list(receipt["text"])
+    return safe_input({"parent": parent.id, "receipt": key, **tasks})
+
+
+def plan(models, data=None, *, hyperfield=False, erdos=False, brief=None):
+    if brief and not erdos:
+        raise ProblemError("Professor tasks require --erdos-200")
+    if erdos and hyperfield:
+        raise ProblemError("Choose one council problem profile")
+    if erdos:
+        cases = {"erdos-200": ERDOS_200}
+        tracks = [("erdos-200", focus) for focus in ERDOS_FOCUSES]
+        if brief:
+            tasks = brief["tasks"]
+            tracks = []
+            for i, lens in enumerate(TASK_LENSES):
+                task = tasks[i % len(tasks)]
+                context = (
+                    "Fix 0 < ε < 1. A_k(N) counts all prime progression pairs (a,d) up to N. "
+                    "The proposed bound is N²(C_ε log k / log N)^k. "
+                    f"Unverified context: {brief['summary']} "
+                )
+                if i == 4:
+                    assignment = (
+                        "Compare the following proposals. Identify which hypotheses prevent a conclusion about L(N). "
+                        + " ".join(item["question"] for item in tasks)
+                    )
+                else:
+                    assignment = (
+                        f"Task {task['id']}: {task['question']} Significance: {task['why_decisive']} "
+                        f"Evidence sought: {task['expected_evidence']}"
+                    )
+                    if i and len(tasks) > 1:
+                        assignment += (
+                            " Background definitions from the first task: " + tasks[0]["question"]
+                        )
+                focus = f"{context}{lens} {assignment}"
+                tracks.append(("erdos-200", focus))
+    else:
+        cases, _ = extract(data)
+        tracks = HYPERFIELD_TRACKS if hyperfield else TRACKS
+    pool = [ROSTER[k] for k in (*ACTIVE, REFEREE)]
+    missing = [mid for mid in ROSTER.values() if mid not in models]
+    if missing:
+        raise ProblemError("Missing council model " + ", ".join(missing))
     for mid in [*pool, ROSTER["kimi"]]:
         models[mid].options("low")
     jobs = []
-    for i, (case, focus) in enumerate(HYPERFIELD_TRACKS if hyperfield else TRACKS):
+    for i, (case, focus) in enumerate(tracks):
         for c in range(2):
             jobs.append(
                 {
@@ -116,7 +239,9 @@ def plan(models, data, *, hyperfield=False):
             )
     return safe_input(
         {
-            "kind": "council100",
+            "kind": COUNCIL,
+            **({"professor_brief": brief} if brief else {}),
+            **({"arxiv_query": ERDOS_QUERY} if erdos else {}),
             "mode": "live",
             "jobs": jobs,
             "catalog": snapshot(models),
@@ -125,11 +250,15 @@ def plan(models, data, *, hyperfield=False):
             "effort": "low",
             "allow_openai": False,
             "postdoc": ROSTER["kimi"],
-            "referees_per_panel": 1,
-            "limits": {**limits(9 * len(jobs), 14400, 24576, 900), "parallel": 7},
+            "referees_per_panel": 2,
+            "limits": {
+                **limits((len(SPECIALISTS) + 3) * len(jobs), 14400, 24576, 900),
+                "parallel": 7,
+            },
             "cooldown": 60,
+            "specialist_wait_seconds": 60,
             "collaboration": "Name the earlier step you are addressing. Give a new derivation, an explicit correction, a different example, or a sharper bound. Never repeat a checked case unless identifying a mistake. State what your contribution changes and the next unsolved step.",
-            "policy": "Matched initial prompts, then three stages of shared work within each author family. Carry earlier work on the same question. No retries. Two consecutive outages pause a family for 60 seconds. Missing independent reviews prevent promotion.",
+            "policy": "Ten panels with 20 assignments each. Matched initial prompts, then seven stages of shared work within each author family. Alternate reviewer duties. Carry earlier work on the same question. No retries. Allow one wait of up to 60 seconds per panel before skipping unavailable specialists. Missing independent reviews prevent promotion.",
         }
     )
 
@@ -140,33 +269,27 @@ def assignments(m):
         i = job["rotation"] % 2
         author = m["pool"][i]
         seats = {k: author for k in (*SPECIALISTS, "author")}
-        seats.update(postdoc=m["postdoc"], referee_a=m["pool"][1 - i])
-        if m.get("referees_per_panel", 2) == 2:
-            seats["referee_b"] = ROSTER["muse"]
+        reviewers = [m["pool"][1 - i], m["pool"][2]]
+        if len(result) % 2:
+            reviewers.reverse()
+        seats.update(postdoc=m["postdoc"], referee_a=reviewers[0], referee_b=reviewers[1])
         result[job["id"]] = seats
     return result
 
 
-def excerpt(text, limit):
-    raw = text.strip().encode()
-    if len(raw) <= limit:
-        return text.strip()
-    half = (limit - 55) // 2
-    return (
-        raw[:half].decode("utf8", "ignore")
-        + "\n[excerpt, middle omitted]\n"
-        + raw[-half:].decode("utf8", "ignore")
-    )
-
-
-def lead(r, limit):
-    if not r.text.strip():
-        return ""
-    if r.status == "ok":
-        return excerpt(r.text, limit)
-    if r.status == "incomplete" and r.error == "truncated":
-        return "[unfinished, verify before use] " + excerpt(r.text, limit)
-    return ""
+def note_packet(s, system, job, key, notes):
+    # Limit excerpts, never the original statement, for large multi-stage packets.
+    for size in (1000, 750, 500, 300, 150):
+        data = {}
+        for role, text in notes.items():
+            if role == "prior_panel":
+                data[role] = {k: excerpt(v, min(size, 500)) for k, v in text.items()}
+            else:
+                data[role] = excerpt(text, 4 * size if role == "postdoc" else size)
+        packet = {"original": job["problem"], "focus": job["focus"], key: data}
+        if len(encode(worker_messages(system, packet)).encode()) + 128 <= s.cap["input"]:
+            return packet
+    raise ProblemError("Council notes exceed the available input")
 
 
 async def run(s):
@@ -176,50 +299,18 @@ async def run(s):
     if m["roles"] != signature() or any(digest(j["problem"]) != j["sha256"] for j in m["jobs"]):
         raise ProblemError("Council inputs changed")
 
-    lanes = {mid: asyncio.Semaphore(1 if mid == ROSTER["muse"] else 2) for mid in ROSTER.values()}
-    failures = dict.fromkeys(lanes, 0)
-
-    retry_at = dict.fromkeys(lanes, 0.0)
-    probes = {mid: asyncio.Lock() for mid in lanes}
-
-    def observe(mid, error, finished):
-        outage = error in (
-            "http_502",
-            "http_503",
-            "http_504",
-            "service_busy",
-            "timeout",
-            "transport",
-        ) or error.startswith("unavailable_")
-        failures[mid] = failures[mid] + 1 if outage else 0
-        retry_at[mid] = finished + m["cooldown"] if failures[mid] >= 2 else 0.0
-
-    previous = sorted((r for r in s.log.rows() if r["receipt"]), key=lambda r: r["finished"])
-    for row in previous:
-        observe(row["model"], s.log.get(row["receipt"])["error"], row["finished"])
-    reserved = {r["slot"] for r in s.log.rows()}
-
     async def ask(j, role, mid, system, packet):
-        async with lanes[mid]:
-            if failures[mid] >= 2:
-                async with probes[mid]:
-                    return await dispatch(j, role, mid, system, packet)
-            return await dispatch(j, role, mid, system, packet)
-
-    async def dispatch(j, role, mid, system, packet):
         slot = j["id"] + "/" + role
         saved = s.log.result("seat/" + slot)
         if saved:
             return Receipt.model_validate({k: saved[k] for k in ("status", "text", "error")})
-        elif slot not in reserved and (mid not in s.models or time.time() < retry_at[mid]):
-            r = Receipt(status="failed", error="absent" if mid not in s.models else "paused")
+        if mid not in s.models:
+            r = Receipt(status="failed", error="absent")
         else:
             try:
                 r = await s.ask(slot, role, mid, system, packet)
             except ProblemError as e:
                 r = Receipt(status="failed", error=str(e))
-            if slot not in reserved:
-                observe(mid, r.error, time.time())
         s.log.checkpoint(
             "seat/" + slot, {"model": mid, "status": r.status, "text": r.text, "error": r.error}
         )
@@ -227,22 +318,36 @@ async def run(s):
         return r
 
     async def specialist(j, role, mid, notes):
-        return await ask(
-            j,
-            role,
-            mid,
-            POLICY
-            + "\n"
-            + SPECIALISTS[role]
-            + "\n"
-            + BRIEF
-            + ("\n" + m["collaboration"] if notes and "collaboration" in m else ""),
-            {"original": j["problem"], "focus": j["focus"], "notes": dict(notes)},
-        )
+        system = POLICY + "\n" + SPECIALISTS[role] + "\n" + BRIEF
+        if m.get("professor_brief") and notes:
+            system += "\n" + FOLLOWUP[mid]
+        if notes:
+            system += "\n" + m["collaboration"]
+        packet = note_packet(s, system, j, "notes", notes)
+        if role == "literature" and search:
+            packet["unverified_leads"] = [
+                {
+                    "url": (item.get("url") or "")[:120],
+                    "title": (item.get("title") or "")[:160],
+                    "abstract": excerpt(item.get("abstract") or "", 650),
+                }
+                for item in search["leads"]
+            ]
+        return await ask(j, role, mid, system, packet)
 
     roster = assignments(m)
     if s.log.checkpoint("assignments", roster) != roster:
         raise ProblemError("Rotation changed")
+
+    search = s.log.result("arxiv/council")
+    if m.get("arxiv_query") and not search:
+        query = m["arxiv_query"]
+        if query != ERDOS_QUERY or any(j["problem"] != ERDOS_200 for j in m["jobs"]):
+            raise ProblemError("Unrecognized public council query")
+        if s.log.deadline - s.cap["review_seconds"] <= time.time():
+            raise ProblemError("Time reserve reached before council search")
+        record = await asyncio.to_thread(literature_search, query)
+        search = s.log.checkpoint("arxiv/council", {"query": query, **record})
 
     async def panel(j):
         name = j["id"]
@@ -263,22 +368,22 @@ async def run(s):
         for index, wave in enumerate(WAVES):
             if index == 1 and previous:
                 notes["prior_panel"] = previous
+            if not all(s.log.result(f"seat/{name}/{role}") for role in wave):
+                await s.wait_for_specialists(name, index, seats["author"])
             replies = await asyncio.gather(*(specialist(j, k, seats[k], notes) for k in wave))
             for role, r in zip(wave, replies):
                 if contribution := lead(r, 2300):
                     notes[role] = contribution
             s.log.checkpoint(f"work/{name}/{index}", dict(notes))
+        system = POLICY + "\n" + SPECIALISTS["postdoc"] + "\n" + POSTDOC_BRIEF
         crux = await ask(
-            j,
-            "postdoc",
-            seats["postdoc"],
-            POLICY + "\n" + SPECIALISTS["postdoc"] + "\n" + POSTDOC_BRIEF,
-            {"original": j["problem"], "focus": j["focus"], "attempts": notes},
+            j, "postdoc", seats["postdoc"], system, note_packet(s, system, j, "attempts", notes)
         )
         if contribution := lead(crux, 5200):
             notes["postdoc"] = contribution
-        packet = {"original": j["problem"], "focus": j["focus"], "notes": notes}
-        draft = await ask(j, "author", seats["author"], card("author") + "\n" + AUTHOR, packet)
+        system = card("author") + "\n" + AUTHOR
+        packet = note_packet(s, system, j, "notes", notes)
+        draft = await ask(j, "author", seats["author"], system, packet)
         intent, body = manuscript(draft.text) if draft.status == "ok" else ("missing", "")
         handoff = {}
         for key, value in (("draft", lead(draft, 1900)), ("postdoc", lead(crux, 1500))):
@@ -290,7 +395,7 @@ async def run(s):
             }
         s.log.checkpoint("handoff/" + name, handoff)
         if not body and (handoff or notes):
-            details = {k: v for k, v in notes.items() if k != "prior_panel"}
+            details = {k: excerpt(v, 850) for k, v in notes.items() if k != "prior_panel"}
             if fragment := lead(draft, 3500):
                 details["unfinished draft"] = fragment
             if details:
@@ -317,7 +422,7 @@ async def run(s):
             if body and r.status == "ok":
                 return parse_review(r.text, j["problem"], body, role, family(seats[role]))
 
-        referees = [role for role in ("referee_a", "referee_b") if role in seats]
+        referees = ("referee_a", "referee_b")
         reports = [r for r in await asyncio.gather(*(inspect(role) for role in referees)) if r]
         contributors = {family(seats[k]) for k in ("author", *notes) if k in seats}
         if "prior_panel" in notes:

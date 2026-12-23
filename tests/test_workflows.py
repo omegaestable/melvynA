@@ -9,7 +9,7 @@ from melvyna.credentials import ProblemError
 from melvyna.demo import Scripted
 from melvyna.domain import gate, parse_review
 from melvyna.evaluation import extract, freeze, grade, make_plan, rotations, validate_plan
-from melvyna.providers import Receipt
+from melvyna.providers import LEGACY_MUSE, ROSTER, Receipt
 from melvyna.report import export, usage_summary
 from melvyna.scheduler import Scheduler
 from melvyna.storage import Journal
@@ -75,7 +75,7 @@ def test_review_invariants():
         assert not gate("statement", "draft", reports, set())
 
 
-@pytest.mark.parametrize("version", [2, 3])
+@pytest.mark.parametrize("version", [6])
 def test_full_pilot_no_leaks(roster, dataset, tmp_path, version):
     plan = make_plan(roster, dataset, version=version)
     assert len(plan["jobs"]) == 8
@@ -89,7 +89,7 @@ def test_full_pilot_no_leaks(roster, dataset, tmp_path, version):
         client = Script()
         asyncio.run(execute(Scheduler(log, client)))
         first_count = len(client.sent)
-        assert first_count == (36 if version == 2 else 28)
+        assert first_count == (36 if version != 3 else 28)
         assert log.remaining() == 0
         assert "secret-grader-sentinel" not in json.dumps(client.sent)
         for j in plan["jobs"]:
@@ -101,20 +101,20 @@ def test_full_pilot_no_leaks(roster, dataset, tmp_path, version):
             assert log.result("assessed/" + key + "/1")["status"] == "disputed"
             assert log.result("candidate/" + key + "/1")["text"] == "invalid"
             assert result["version"] == 2
-            assert result["status"] == ("candidate_proof" if version == 2 else "unreviewed")
-            assert result["closed"] == (version == 2)
+            assert result["status"] == ("candidate_proof" if version != 3 else "unreviewed")
+            assert result["closed"] == (version != 3)
             for v in (1, 2):
                 requests = [
                     log.get(r["request"])
                     for r in log.rows()
                     if r["slot"].startswith(f"{key}/{v}/referee")
                 ]
-                assert len(requests) == (2 if version == 2 else 1)
+                assert len(requests) == (2 if version != 3 else 1)
                 assert set(json.loads(requests[0]["messages"][-1]["content"])) == {
                     "original",
                     "manuscript",
                 }
-                if version == 2:
+                if version != 3:
                     assert requests[0]["messages"][-1] == requests[1]["messages"][-1]
                     assert requests[0]["model"].split("/")[0] != requests[1]["model"].split("/")[0]
         asyncio.run(execute(Scheduler(log, client)))
@@ -132,6 +132,16 @@ def test_full_pilot_no_leaks(roster, dataset, tmp_path, version):
             validate_plan(path, roster, dataset)
     finally:
         log.close()
+
+
+@pytest.mark.parametrize("version", [1, 2, 4])
+def test_historical_pilot_keeps_muse_binding(roster, dataset, tmp_path, version):
+    roster[LEGACY_MUSE] = roster.pop(ROSTER["deepseek"]).model_copy(update={"id": LEGACY_MUSE})
+    plan = make_plan(roster, dataset, version=version)
+    path = tmp_path / "history.json"
+    freeze(plan, path)
+    assert validate_plan(path, roster, dataset) == plan
+    assert all(j["seats"]["referee_b"] == LEGACY_MUSE for j in plan["jobs"])
 
 
 def test_rotations(roster):
@@ -184,3 +194,16 @@ def test_short_path_keeps_sources_in_data(task, roster, tmp_path):
             assert "tools" not in req
     finally:
         log.close()
+
+
+@pytest.mark.parametrize("version", [3, 5])
+def test_historical_glm_author(roster, dataset, tmp_path, version):
+    plan = make_plan(roster, dataset, version=version)
+    path = tmp_path / "old.json"
+    freeze(plan, path)
+    assert validate_plan(path, roster, dataset) == plan
+    assert all(j["seats"]["author"] == ROSTER["glm"] for j in plan["jobs"] if j["arm"] == "F")
+    assert all(
+        j["seats"].get("referee_b") == (ROSTER["deepseek"] if version == 5 else None)
+        for j in plan["jobs"]
+    )

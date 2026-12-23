@@ -17,10 +17,10 @@ from melvyna.workflows import execute
 
 
 def test_profile_and_compact_pilot(roster, dataset, tmp_path):
-    muse = roster.pop(ROSTER["muse"])
+    referee = roster.pop(ROSTER["deepseek"])
     with pytest.raises(ProblemError, match="roster"):
-        make_plan(roster, dataset, version=2)
-    roster[muse.id] = muse
+        make_plan(roster, dataset, version=5)
+    roster[referee.id] = referee
     roster.pop(ROSTER["kimi"])
     with pytest.raises(ProblemError, match="reasoning"):
         make_plan(roster, dataset, use_muse=False, effort="low")
@@ -34,11 +34,11 @@ def test_profile_and_compact_pilot(roster, dataset, tmp_path):
     try:
         script = Script()
         asyncio.run(execute(Scheduler(log, script)))
-        assert len(script.sent) == 20
-        assert all(p["model"] != ROSTER["muse"] for p in script.sent)
+        assert len(script.sent) == 24
+        assert sum(p["model"] == ROSTER["glm"] for p in script.sent) == 4
         assert all(p["reasoning_effort"] == "low" for p in script.sent)
         assert all("repair" not in r["slot"] for r in log.rows())
-        assert sum("referee" in r["role"] for r in log.rows()) == 4
+        assert sum("referee" in r["role"] for r in log.rows()) == 8
         assert len(log.results()) >= 8
         root = export(log).parent
         template = root / "blind" / "grading-template.json"
@@ -65,8 +65,8 @@ def test_wrong_response_identity(actual):
         async with Client(transport=httpx.MockTransport(handler), key_loader=lambda p: "test") as c:
             with pytest.raises(ProblemError):
                 await c.generate({"model": "unselected/model"})
-            with pytest.raises(ProblemError):
-                await c.generate({"model": ROSTER["muse"]})
+            referee = await c.generate({"model": ROSTER["deepseek"]})
+            assert referee.error == "unverified_model"
             r = await c.generate({"model": ROSTER["glm"]})
             assert r.status == "unknown" and r.error == "unverified_model" and not r.text
 
@@ -87,6 +87,11 @@ def test_roles_and_missing_credential(roster):
             "z-ai",
         ]
     )
+    assert set(research_manifest(args, roster)["jobs"][0]["seats"].values()) == {
+        ROSTER["inkling"],
+        ROSTER["deepseek"],
+    }
+    args.author_family.append("deepseek")
     with pytest.raises(ProblemError, match="contributed"):
         research_manifest(args, roster)
     args.author_family = []
@@ -113,11 +118,11 @@ def test_explanation_is_non_authoritative(roster, tmp_path):
         script = Script()
         asyncio.run(execute(Scheduler(log, script)))
         result = log.result("result/research")
-        assert len(script.sent) == 7 and result["version"] == 2
+        assert len(script.sent) == 9 and result["version"] == 2
         assert "explanation" in result and result["text"] == "repaired"
         assert result["sha256"] == log.result("candidate/research/2")["sha256"]
-        assert result["status"] == "unreviewed" and not result["closed"]
-        assert len(result["review"]) == 1 and result["review"][0]["verdict"] == "pass"
+        assert result["status"] == "candidate_proof" and result["closed"]
+        assert len(result["review"]) == 2 and all(r["verdict"] == "pass" for r in result["review"])
         assert "explanation" not in json.dumps(result["ledger"])
     finally:
         log.close()

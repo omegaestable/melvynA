@@ -4,7 +4,7 @@ import asyncio
 import json
 
 from .credentials import ProblemError
-from .providers import ACTIVE, ROSTER
+from .providers import ACTIVE, LEGACY_MUSE, ROSTER
 from .scheduler import Scheduler, limits, snapshot
 from .storage import HOME, Journal, digest, save
 
@@ -17,7 +17,8 @@ in "witness" if invalid, and one precise sentence in "reason"."""
 
 def bindings(models, use_muse=True):
     required = [name for name in LEGACY_TEAM if use_muse or name != "muse"]
-    selected = {name: ROSTER[name] for name in required if ROSTER[name] in models}
+    legacy = {**ROSTER, "muse": LEGACY_MUSE}
+    selected = {name: legacy[name] for name in required if legacy[name] in models}
     if len(selected) != len(required):
         raise ProblemError("Project roster changed. Replan before running.")
     return selected

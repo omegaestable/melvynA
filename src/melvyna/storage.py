@@ -118,6 +118,10 @@ class Journal:
     def rows(self):
         return [dict(row) for row in self.db.execute("SELECT * FROM calls ORDER BY started")]
 
+    def call(self, slot):
+        row = self.db.execute("SELECT * FROM calls WHERE slot=?", (slot,)).fetchone()
+        return dict(row) if row else None
+
     def remaining(self):
         return self.limits["calls"] - self.db.execute("SELECT count(*) FROM calls").fetchone()[0]
 

@@ -18,16 +18,18 @@ The Open Math OS key type is important. A Platform key can discover models, yet 
 
 ## Project assignments
 
-The [OpenClaw guide](https://os.openmathmodel.org/v1/doc/openclaw) lists a broader catalog. The project's deliberate selection is the four original IDs below. The live discovery snapshot on 21 December 2026 reported the following capabilities. These bindings describe jobs, without assuming a ranking.
+The [OpenClaw guide](https://os.openmathmodel.org/v1/doc/openclaw) lists a broader catalog. The project's deliberate selection is the four active IDs below. The live discovery snapshot on 21 December 2026 reported the following capabilities. These bindings describe jobs, without assuming a ranking.
 
 | Worker | Modalities and context | Reasoning choices (default bold) | Current assignments |
 | --- | --- | --- | --- |
 | Kimi K3.1 Pro · `moonshotai/kimi-k3.1-pro` | text + image, 1,048,000 | low, **high**, max | Hard mathematical postdoc only. Use low for the council. |
 | Inkling 2 Small · `thinkingmachines/inkling-2-small` | text + image, 262,144 | low, medium, **high**, xhigh | Counterexamples, alternate author, notation, literature |
-| GLM 5.3 · `z-ai/glm-5.3` | text, 1,048,000 | low, **high**, max | Reconstruction referee, independent checker, Lean prover |
-| Muse Spark Open · `meta/muse-spark-open` | text + image, 1,048,000 | low, medium, high, **xhigh**, max | Suspended after Open Math OS returned HTTP 503 `no healthy upstream for this model` |
+| GLM 5.3 · `z-ai/glm-5.3` | text, 1,048,000 | low, **high**, max | Blind referee only |
+| DeepSeek V4.1 Flash 1214 | text + image, 1,048,000 | low, **high**, max | Rotating author, specialist and independent reviewer of Inkling drafts |
 
-The CLI sends text. GLM and Inkling are the active families for ordinary work. Discovery may still list Muse during the suspension. In new research and pilot plans, GLM and Inkling rotate as authors and sole blind referees. Only two distinct noncontributing families can approve the same manuscript, so a single review cannot promote a generated draft.
+The new rotating worker uses `deepseek/deepseek-v4.1-flash`. The CLI sends text at low effort in the council. Project discovery on 21 December returned ten IDs. Effort choices and modalities for the three continuing workers were unchanged. DeepSeek and Inkling rotate as authors, the other family and GLM independently review each generated manuscript, and Kimi tackles hard obstructions. The remaining six catalog entries are excluded from new jobs.
+
+Muse Spark Open (`meta/muse-spark-open`) returned HTTP 503 with no healthy upstream on the previous live prime progression review. Historical manifests keep their original bindings. Read them with `report`. Earlier experimental author attempts were rejected by the local allowlist and labeled `credential`. The replacement was selected only after it passed two live blind controls through the project Model API. An upstream failure triggers a model-specific cooldown. Discovery alone never changes the roster.
 
 ## Direct Model API
 
@@ -45,7 +47,7 @@ The CLI sends text. GLM and Inkling are the active families for ordinary work. D
 | Anthropic discovery | `anthropic-version` or `x-api-key` selects aliases and normally 20 entries per page. The header alternative is for discovery. Use bearer for inference and original IDs for OpenAI-style calls. |
 | Streaming | The three inference routes document SSE when `stream` is true. Parse the selected protocol's events and terminal condition. Preserve incomplete work separately. |
 
-**Transport faults.** Stop on authentication, permission, quota exhaustion or invalid configuration. Respect provider backoff for transient rate limits, distinguish them from exhausted quotas, and bound retries by remaining time and reserved spend. By default the runner makes no extra request. An explicit `--http-retry-budget` permits bounded, separately journaled retries only after definite worker HTTP 502, 503 or 504 responses. It respects `Retry-After`, defaults to 60 seconds and caps the wait at five minutes. It excludes the Professor, timeouts, connection loss, malformed envelopes and any uncertain billed outcome. An uncertain outcome after dispatch is pending reconciliation. Cache completed calls for resume only. An experimental replicate must create fresh requests.
+**Transport faults.** Stop on authentication, permission, quota exhaustion or invalid configuration. Respect provider backoff for transient rate limits, distinguish them from exhausted quotas, and bound retries by remaining time and reserved spend. By default the runner makes no extra request. An explicit `--http-retry-budget` permits bounded, separately journaled retries only after definite worker HTTP 502, 503 or 504 responses. It respects `Retry-After` and skips waits over five minutes. Without a hint the delay doubles from 60 seconds to a five-minute maximum. A cooldown reconstructed from receipts also protects fresh requests on resume. It excludes the Professor, timeouts, connection loss, malformed envelopes and any uncertain billed outcome. An uncertain outcome after dispatch is pending reconciliation. Cache completed calls for resume only. An experimental replicate must create fresh requests.
 
 Do not assume these endpoints grant the app's web search, Lean, shell, project files, memory or Ultramath. Use explicitly brokered tools for the direct council. This makes the information boundary reproducible across worker families.
 
@@ -72,7 +74,7 @@ The [Nucleus runtime](https://github.com/openmathmodel/open-math-harness/tree/68
 
 Send only a [qualified obstruction](research.md#when-the-professor-enters), with `store: false` and no tools by default. This setting alone does not establish zero retention. Keep unpublished materials inside their approved provider boundary. Track reasoning usage without double counting it as additional output. This role is excluded from availability probes that generate text.
 
-An explicitly authorized iterative calibration may use up to four Professor calls. Each call remains `gpt-6.3-astra` at `max` effort. The runner doubles `max_output_tokens` at each wave and caps it at 128,000; this single API field includes both reasoning and visible output, with no separate reasoning budget. Each response must give a structured list of concrete tasks to two high-effort GLM workers. Kimi K3.1 Pro then tests the findings before a later Professor wave. The runner reserves the aggregate conservative spend before the first call and stores every wave under one exact-problem lock.
+An explicitly authorized iterative calibration may use up to four Professor calls. Each call remains `gpt-6.3-astra` at `max` effort. The runner doubles `max_output_tokens` at each wave and caps it at 128,000; this single API field includes both reasoning and visible output, with no separate reasoning budget. Each response must give a structured list of concrete tasks to two author-family workers at the frozen effort. Kimi K3.1 Pro then tests the findings before a later Professor wave. The runner reserves the aggregate conservative spend before the first call and stores every wave under one exact-problem lock.
 
 ## Setup references
 

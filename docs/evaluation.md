@@ -38,22 +38,22 @@ For C4 retain the distinction between a statement about most graphs and one aver
 
 ## Pilot and rotations
 
-**Current version 3.** While Muse is suspended, F and R each use only the other author family as a blind referee. The standard cap is 28 calls and the compact cap is 20. The quotient diagnostic uses four calls per full council or two per quick council, plus two one-shot baselines when no council filter is set. A single review can surface objections but cannot approve a candidate. Keep these runs separate from the original two-review designs below.
+**Current version 6.** Both councils use two blind reviewers. GLM 5.3 takes the independent seat held by DeepSeek in version 5. Keep the manifests separate. The standard cap is 36 calls and the compact cap is 24. Each quick quotient council uses three calls. The historical version 3 used one referee and caps of 28 and 20. Keep those results separate. Create a fresh plan before live dispatch.
 
 Freeze a manifest before any calls. Include case and prompt digests, model catalog and effective reasoning settings, family map, tool and corpus versions, routing seed, arm order, context and output budgets, timeouts, concurrency, maximum attempts, human input policy and missing-data rules. Log availability failures separately. The Professor is disabled in the main comparison.
 
 | Arm | Design | Interpretation |
 | --- | --- | --- |
 | S | One direct generation per case per designated author. Use the [standard prompt](https://1stproof.org/assets/docs/openai-system-c-prompt.txt), injecting only the statement. Record any changes, including differences from the [Batch 3 web-enabled setting](https://1stproof.org/assets/docs/batch3-system-a-prompt.txt). | One-shot baseline for each author, with no downstream repair |
-| F | GLM supplies independent constructive and skeptical samples and writes the draft. Inkling and Muse review. | Value of a fixed workflow over S, with its extra cost visible |
-| R | Inkling supplies the routes and draft, GLM and Muse review. | Team comparison with two independently held review seats |
+| F | DeepSeek supplies independent constructive and skeptical samples and writes the draft. Inkling and GLM review. | Value of a fixed workflow over S, with its extra cost visible |
+| R | Inkling supplies the routes and draft, DeepSeek and GLM review. | Team comparison with two independently held review seats |
 | B | On expansion, let the same author draft, self-critique and revise under the council's total generation and time caps. Use the same tools and final independent external grading. | Controls for spending more inference on the same task |
 | P | Separately fork an eligible, frozen blocker to an ordinary extra attempt and to the fixed Professor under stated incremental caps. Keep the same subsequent review process. | Marginal verified progress among eligible blockers, with actual extra cost |
 | U | Optional native Ultramath with explicit Platform scope and a fresh project. Log actual member models where observable. | System comparison only. Exclude from controlled role estimates. |
 
 **First live pass.** Run S for the two author models and F and R on both cases, eight outputs in all. Alternate the order of F and R across cases and randomize S placement from a recorded seed. A compact council uses two independent route calls, one author call, two blind reviews and at most one repair followed by two new reviews. That gives at most eight calls per council and 36 generation calls for the pilot before any separate calibration. Never cut one of the two reviews to fit a repair. Score a partial or mark the attempt blocked. Use clean, isolated role contexts. Do not reuse a prior arm's answer.
 
-**Historical comparison.** Version 1 used Kimi in the author rotation. Version 2 excluded Kimi from that rotation. The [100-agent council](runner.md#100-agent-council) now uses five matched pairs with Kimi working on the hard lemma after each panel's isolated attempts. Keep these results separate from the earlier ten-focus council and the paired pilot score.
+**Historical comparison.** Version 1 used Kimi in the author rotation. Version 2 excluded Kimi from that rotation. The [200-assignment council](runner.md#200-assignment-council) uses five matched pairs of 20-role panels with Kimi working on the hard lemma after each panel's isolated attempts. Keep these results separate from the earlier ten-focus council and the paired pilot score.
 
 **Compact block.** The separate `--compact` variant omits the repair and its two rechecks. Each completed council gets two initial calls, one draft and two reviews, for a maximum of 24 attempts across the eight arms. An optional common effort must be supported by every participating model. Freeze it before dispatch. Report an exploratory change after a failed block separately from the initial protocol.
 

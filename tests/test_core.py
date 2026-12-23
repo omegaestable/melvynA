@@ -79,7 +79,7 @@ def test_concurrent_cap(book):
     async def run():
         s = Scheduler(book, client)
         await asyncio.gather(
-            *(s.ask(str(i), "strategy", ROSTER["glm"], "", "x") for i in range(4)),
+            *(s.ask(str(i), "strategy", ROSTER["deepseek"], "", "x") for i in range(4)),
             return_exceptions=True,
         )
 

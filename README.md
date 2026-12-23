@@ -27,11 +27,11 @@ Open the printed `.melvyn/runs/<id>/report/index.md`. The [worked example](examp
 
 ## Research with the project team
 
-**Inkling 2 Small and GLM 5.3** start with matched questions. Specialists exchange findings in stages before the author drafts. **Muse Spark Open** is suspended. The other author family provides one blind review, and generated drafts need a second independent report before approval. **Kimi K3.1 Pro** works on hard lemmas and screens Professor consultations. Ordinary work and calibration exclude Kimi. See the [Platform credential and research instructions](docs/runner.md#platform-access).
+**Inkling 2 Small and DeepSeek V4.1 Flash** start with matched questions. Specialists exchange findings in stages before the author drafts. **GLM 5.3** and the other author family independently review the same draft. Missing reviews leave the manuscript open. **Kimi K3.1 Pro** works on hard lemmas and screens Professor consultations. Ordinary work and calibration exclude Kimi. See the [Platform credential and research instructions](docs/runner.md#platform-access).
 
 In the [three-workflow comparison](docs/comparison.md), the collaborative council returned 47 complete answers from 60 calls. The Professor proposed a countable counterexample. Independent verification remains open.
 
-### 100-agent council
+### 200-assignment council
 
 ```sh
 uv run --locked melvyna bench fetch
@@ -39,7 +39,9 @@ uv run --locked melvyna council
 uv run --locked melvyna council --live
 ```
 
-The second command checks the roster and prints the plan. The third launches up to **100 separate requests** across ten panels with at most seven requests in flight. Use it only with a fresh allowance. See the [rotation and review rules](docs/runner.md#100-agent-council) and the separate [hyperfield argument and finite check](examples/singleton/README.md).
+The second command checks the roster and prints the plan. The third launches up to **200 separate requests** across ten panels of 20 roles with at most seven requests in flight. Use it only with a fresh allowance. See the [rotation and review rules](docs/runner.md#200-assignment-council) and the separate [hyperfield argument and finite check](examples/singleton/README.md).
+
+For the prime progression question, use `melvyna council --erdos-200` to inspect the plan and add `--live` for the full run. This profile uses a single public arXiv search shared by ten literature specialists. Each model has a separate cooldown. The report distinguishes planned assignments, actual dispatches and completed responses.
 
 The **Professor** is fixed at OpenAI `gpt-6.3-astra`, maximum effort. It can receive one separately authorized, independently diagnosed mathematical blocker. Routine tasks and benchmarks have no Professor access.
 
@@ -51,6 +53,12 @@ uv run --locked melvyna run audit --problem examples/squares/problem.md --proof 
 ```
 
 For a focused lemma, `uv run --locked melvyna run research --quick --problem lemma.md --profile three-family --live` uses three calls with both reviews preserved. Use `uv run --locked melvyna usage` to inspect local request counts, reported tokens and latency without contacting a provider.
+
+Full research searches supplied sources before drafting. To add up to three unverified arXiv leads, specify a public query. Only that query goes to arXiv. If a worker returns a gateway error, the harness preserves useful notes and records the missing work. Use [bounded retries](docs/runner.md#read-resume-and-assess) only with spare quota.
+
+```sh
+uv run --locked melvyna run research --problem examples/squares/problem.md --source examples/squares/source.json --hypothesis "x and y are real" --arxiv-query "ti:pythagorean" --live
+```
 
 For an existing AI-assisted proof, declare every contributing project family with `--author-family` so that a contributor cannot review its own work. Two favorable reviews qualify a candidate for further mathematical scrutiny. Human acceptance remains separate.
 

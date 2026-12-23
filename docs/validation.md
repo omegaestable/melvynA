@@ -1,5 +1,44 @@
 # Implementation checks · 21 December 2026
 
+## DeepSeek worker rotation and GLM blind review
+
+Version 6 promotes DeepSeek V4.1 Flash to the rotating worker seat alongside Inkling. GLM is reserved for blind review. No IDs, modalities or effort choices changed. Kimi remains the hard-mathematics postdoc. The earlier results below use the previous assignments.
+
+The live Erdős 200 counting study retrieved three arXiv leads. DeepSeek exhausted its literature allowance without visible text, then delivered both routes and a partial draft. Kimi confirmed the obstruction. Inkling and GLM independently returned GAP on identical manuscript packets. The worker receipts reported 28,357 input and 108,514 output tokens.
+
+The first maximum-effort Professor request ended at the 360-second client limit with unknown usage. A separately authorized call without a client timeout delivered four tasks, reporting 731 input and 24,826 output tokens. Each call had a $6.72 ceiling at the configured rates. Actual charges are unknown. The subsequent 200-assignment council launched from the verified task list, with five matched pairs and no further Professor allowance. This launch does not establish a complete run or a mathematical solution.
+
+The offline suite passed 94 tests. The nine council tests passed again after adding task dependencies and a final synthesis pair. Tests cover model identity, the qualified blocker, role-specific handoffs and reviewer isolation.
+
+## DeepSeek referee and expanded council
+
+This profile supersedes the four-model recovery below. The first live run on [Erdős Problem 200](https://www.erdosproblems.com/200) after that recovery delivered seven of eight calls. Muse failed with HTTP 503, leaving the partial manuscript with one review. A fresh Model API check confirmed DeepSeek V4.1 Flash 1214 supports text and low effort. On two separate, anonymous control packets it returned GAP for the missed equality case and PASS for the correct proof. Both returned model IDs matched. The two controls reported 867 input and 1,713 output tokens together. They are separate from the council.
+
+The expanded council pairs ten panels across five mathematical approaches. Each panel includes 16 specialists, one hard-math postdoc, an author and two blind reviews. The [runner](runner.md#200-assignment-council) describes the rotation. This literature-enabled run is separate from the closed-book benchmark and from the earlier run with Muse.
+
+**Live Erdős 200 council.** All 200 assignments had recorded outcomes. In 1,325 seconds the council dispatched 123 requests and received 113 complete responses. GLM's cooldown skipped 77 assignments. All successful responses matched their assigned IDs. The council used no Professor calls and no retries. Known usage was 339,862 input and 220,693 output tokens. Usage for the ten gateway errors and actual monetary cost are unknown.
+
+| Model | Assigned | Dispatched | Complete | HTTP 502 | HTTP 503 | Skipped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Inkling 2 Small | 90 | 90 | 90 | 0 | 0 | 0 |
+| GLM 5.3 | 90 | 13 | 3 | 3 | 7 | 77 |
+| Kimi K3.1 Pro | 10 | 10 | 10 | 0 | 0 | 0 |
+| DeepSeek V4.1 Flash | 10 | 10 | 10 | 0 | 0 | 0 |
+
+No initial matched pair had two responses, so the run cannot support a paired quality comparison. A single arXiv search returned three unverified leads. Only the five dispatched literature seats received them. Kimi completed all ten postdoc assignments. DeepSeek completed five reviews in each referee role. Seven panels had drafts and three had only working notes. Six panels received two independent reports on identical anonymous packets. Four received one report. All 16 reports found a gap and all ten results remained partial.
+
+**Offline verification.** All 91 tests, Ruff lint and formatting checks, and the source and wheel builds passed. A regression test simulates an upstream outage followed by recovery. Future runs allow one wait of up to 60 seconds per panel before skipping specialists during a cooldown. This change came after launch and has only been tested offline.
+
+## Four-model recovery
+
+The local live journals reviewed before this change contained 30 GLM and 22 Muse receipts marked `http_503`. Five experimental IDs accounted for another 15 entries marked `credential`. The CLI had accepted these IDs while the inference client rejected them locally. The scheduler now distinguishes configuration failures from credential failures. Historical receipts remain unchanged.
+
+**Discovery and search.** The official reference and OpenAPI document were accessible at API v0.72.3. Project discovery returned ten IDs including the four [approved models](open-math-os.md#project-assignments). Their advertised input modalities and reasoning choices were unchanged. A planning-only council invocation assigned 100 seats. A public arXiv lookup for `ti:pythagorean` returned three unverified metadata records. These checks used no model generations, Platform requests or Professor calls.
+
+**Offline verification.** On Python 3.12.10, all 87 tests passed with `python -m pytest -q`. Ruff lint and formatting checks passed. The offline demo accepted the correct argument and disputed the flawed one. Both source and wheel builds passed. Mock transports covered gateway failures, recovery after cooldown, retry replay, a failed search, a truncated draft, independent reviews and bounded handoffs. The closed-book pilot remains separate from literature-enabled research.
+
+**Subsequent live check.** The Erdős 200 run described above tested inference. A single review cannot close the claim.
+
 ## Follow-up · 100 rotated assignments
 
 The initial retirement excluded Kimi from all live work. The current postdoc profile restores it for hard mathematics only. The historical 100 assignments below predate paired prompts and availability controls. See the [v1 comparison](comparison.md) for the subsequent live study and its limitations.

@@ -13,6 +13,22 @@ KEY = "nuc_ak_" + "canary" * 5
 OTHER = "sk-" + "private" * 6
 
 
+def test_professor_read_timeout_is_separate():
+    seen = []
+
+    def handler(request):
+        seen.append(request.extensions["timeout"]["read"])
+        return httpx.Response(503)
+
+    async def run():
+        async with Client(transport=httpx.MockTransport(handler), key_loader=lambda _: "test") as c:
+            await c.generate({"model": PROFESSOR}, professor=True)
+            await c.generate({"model": ROSTER["deepseek"]})
+
+    asyncio.run(run())
+    assert seen == [None, 360]
+
+
 @pytest.mark.parametrize("name,key,mark", [("openmathos", KEY, "---"), ("openai", OTHER, "...")])
 def test_credentials(name, key, mark):
     assert parse_key(name, key + "\n") == key
@@ -125,7 +141,7 @@ def test_no_redirects_or_unmetered_retry(code, error):
 
     async def run():
         async with Client(transport=httpx.MockTransport(handler), key_loader=lambda _: KEY) as c:
-            return await c.generate({"model": ROSTER["glm"]})
+            return await c.generate({"model": ROSTER["deepseek"]})
 
     r = asyncio.run(run())
     assert r.error == error and KEY not in r.model_dump_json()
@@ -146,7 +162,7 @@ def test_transport_refusal_and_absent_usage():
             raise httpx.ReadTimeout("SSE stalled")
 
         async with Client(transport=httpx.MockTransport(handler), key_loader=lambda _: KEY) as c:
-            r = await c.generate({"model": ROSTER["glm"]})
+            r = await c.generate({"model": ROSTER["deepseek"]})
             assert r.status == "unknown"
             with pytest.raises(ProblemError):
                 await c.generate({"model": PROFESSOR})
@@ -166,7 +182,7 @@ def test_truncated_wrong_model_is_not_a_lead():
 
     async def run():
         async with Client(transport=httpx.MockTransport(reply), key_loader=lambda _: KEY) as c:
-            return await c.generate({"model": ROSTER["glm"]})
+            return await c.generate({"model": ROSTER["deepseek"]})
 
     result = asyncio.run(run())
     assert result.error == "unverified_model" and not result.text
@@ -188,7 +204,9 @@ def test_redacted_receipts_and_inputs(book):
         async with Client(transport=httpx.MockTransport(handler), key_loader=lambda _: KEY) as c:
             with pytest.raises(ProblemError, match="binding"):
                 await c.generate({"model": ROSTER["kimi"]})
-            return await Scheduler(book, c).ask("a", "author", ROSTER["glm"], "system", "problem")
+            return await Scheduler(book, c).ask(
+                "a", "author", ROSTER["deepseek"], "system", "problem"
+            )
 
     answer = asyncio.run(run())
     assert KEY not in answer.text

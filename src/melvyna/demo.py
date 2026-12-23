@@ -26,10 +26,9 @@ def demo_manifest():
             context_window=100000,
         )
         for name, mid in ROSTER.items()
-        if name in ("kimi", "inkling", "glm", "muse")
     }
     problem = (ROOT / "problem.md").read_text(encoding="utf8")
-    seats = {"referee_a": ROSTER["glm"], "referee_b": ROSTER["inkling"]}
+    seats = {"referee_a": ROSTER["deepseek"], "referee_b": ROSTER["inkling"]}
     jobs = [
         {
             "id": name,
@@ -73,7 +72,7 @@ class Scripted:
         else:
             reason = "Division by the squared difference is valid only away from the diagonal. The equality case remains open."
             alt = "At x=y=0 the ratio is 0/0. A strictly positive gap fails there, although the original inequality holds."
-        first = payload["model"] == ROSTER["glm"]
+        first = payload["model"] == ROSTER["deepseek"]
         text = "VERDICT: " + ("PASS" if good else "GAP") + "\nCRUX: " + (reason if first else alt)
         text += "\nFINDING: " + (
             "NONE" if good else "Line 1, division excludes x=y. Off-diagonal positivity survives."

@@ -8,12 +8,45 @@ import time
 from .credentials import ProblemError
 from .domain import Blocker, Claim, Ledger, gate, parse_review
 from .evaluation import prompt_digest
-from .roles import DIAGNOSIS, POLICY, QUICK, card
-from .storage import digest
+from .roles import DIAGNOSIS, POLICY, QUICK, SEARCH_PLAN, SYNTHESIS, card
+from .scheduler import worker_messages
+from .storage import digest, encode
+from .tooling import check_candidate, literature_search
 
 
 def family(model):
     return model.split("/")[0]
+
+
+def excerpt(text, limit):
+    raw = text.strip().encode()
+    if len(raw) <= limit:
+        return text.strip()
+    half = (limit - 55) // 2
+    return (
+        raw[:half].decode("utf8", "ignore")
+        + "\n[excerpt, middle omitted]\n"
+        + raw[-half:].decode("utf8", "ignore")
+    )
+
+
+def handoff(s, system, packet, key, notes):
+    """Fit proposal excerpts to the remaining input space. Never trim the question or sources."""
+    for size in (6000, 4000, 2000, 1000, 500, 200):
+        trial = {**packet, key: [excerpt(note, size) for note in notes]}
+        if len(encode(worker_messages(system, trial)).encode()) + 128 <= s.cap["input"]:
+            return trial
+    raise ProblemError("No input space for handoff. Reduce supporting material.")
+
+
+def lead(r, limit):
+    if not r.text.strip():
+        return ""
+    if r.status == "ok":
+        return excerpt(r.text, limit)
+    if r.status == "incomplete" and r.error == "truncated":
+        return "[unfinished, verify before use] " + excerpt(r.text, limit)
+    return ""
 
 
 def manuscript(text):
@@ -75,12 +108,16 @@ async def reviews(s, job, candidate, version, contributors):
         system = card(role) + ("\n" + QUICK if s.manifest.get("quick") else "")
         r = await s.ask(slot, role, seats[role], system, packet)
         if r.status != "ok":
-            raise ProblemError(role + " unavailable: " + (r.error or r.status))
+            s.log.checkpoint("missing/" + slot, {"error": r.error or r.status})
+            return None
         report = parse_review(r.text, problem, candidate, role, family(seats[role]))
         s.log.checkpoint("review/" + slot, report.model_dump())
         return report
 
-    return await pair(*(inspect(role) for role in roles))
+    reports = [r for r in await pair(*(inspect(role) for role in roles)) if r]
+    if not reports:
+        raise ProblemError("No completed independent reviews")
+    return reports
 
 
 async def require(s, slot, role, model, system, packet):
@@ -90,13 +127,68 @@ async def require(s, slot, role, model, system, packet):
     return r.text
 
 
-async def routine(s, job, task):
-    from .tooling import check_candidate
+async def literature_packet(s, job):
+    packet = {"original": job["problem"], "sources": job.get("sources", [])}
+    if job.get("hypotheses"):
+        packet["available_hypotheses"] = job["hypotheses"]
+    if query := job.get("arxiv_query"):
+        key = "arxiv/" + job["id"]
+        record = s.log.result(key)
+        if not record:
+            remaining = s.log.deadline - s.cap["review_seconds"] - time.time()
+            if remaining <= 0:
+                raise ProblemError("Time reserve reached before literature search")
+            try:
+                async with asyncio.timeout(remaining):
+                    search = await asyncio.to_thread(literature_search, query)
+            except TimeoutError:
+                search = {"status": "unavailable", "error": "timeout", "leads": []}
+            record = s.log.checkpoint(key, {"query": query, **search})
+        # Keep the full metadata in evidence, hand only bounded leads to the specialist.
+        packet["unverified_arxiv_leads"] = []
+        for lead in record["leads"]:
+            item = {**lead, "abstract": (lead["abstract"] or "")[:1200]}
+            trial = {**packet, "unverified_arxiv_leads": [*packet["unverified_arxiv_leads"], item]}
+            if (
+                len(encode(item).encode()) <= 4000
+                and len(encode(worker_messages(card("literature"), trial)).encode()) + 128
+                <= s.cap["input"]
+            ):
+                packet["unverified_arxiv_leads"].append(item)
+    return packet
 
+
+async def research_literature(s, job):
+    key = "literature/" + job["id"]
+    if prior := s.log.result(key):
+        return prior
+    packet = await literature_packet(s, job)
+    if not packet["sources"] and not packet.get("unverified_arxiv_leads"):
+        return s.log.checkpoint(key, {"status": "no_sources"})
+    reply = await s.ask(
+        job["id"] + "/literature",
+        "literature",
+        job["seats"]["literature"],
+        card("literature"),
+        packet,
+    )
+    if reply.status != "ok":
+        return s.log.checkpoint(
+            key, {"status": "unavailable", "error": reply.error or reply.status}
+        )
+    check = check_candidate("literature", job, reply.text)
+    return s.log.checkpoint(key, {"status": check["status"], "check": check, "text": reply.text})
+
+
+async def routine(s, job, task):
     seats = job["seats"]
     packet = {"original": job["problem"], "sources": job.get("sources", [])}
     if job.get("hypotheses"):
         packet["available_hypotheses"] = job["hypotheses"]
+    if task == "literature" and job.get("arxiv_query"):
+        packet = await literature_packet(s, job)
+        if not packet["sources"] and not packet["unverified_arxiv_leads"]:
+            raise ProblemError("No literature retrieved. Check the search record.")
     if job.get("header"):
         packet["fixed_lean_header"] = job["header"]
     output = await require(s, job["id"] + "/draft", task, seats["author"], card(task), packet)
@@ -200,13 +292,35 @@ async def solve(s, job):
         disposition, candidate = manuscript(text)
     else:
         contributors = {family(seats[k]) for k in ("author", "strategy", "skeptic")}
+        contributors.update(job.get("author_families", []))
         packet = {"original": problem}
         if job.get("sources"):
             packet["sources"] = job["sources"]
         if m["kind"] == "research":
+            if "literature" in seats:
+                contributors.add(family(seats["literature"]))
+                study = await research_literature(s, job)
+                if study.get("text") and study["status"] != "rejected":
+                    packet["literature_notes"] = {
+                        "transcription_check": study["status"],
+                        "unverified_proposal": excerpt(study["text"], 3200),
+                    }
             attempts = await pair(
                 *(
-                    s.ask(name + "/" + role, role, seats[role], card(role), packet)
+                    s.ask(
+                        name + "/" + role,
+                        role,
+                        seats[role],
+                        card(role)
+                        + (
+                            "\n" + SEARCH_PLAN
+                            if role == "strategy"
+                            and not job.get("sources")
+                            and not job.get("arxiv_query")
+                            else ""
+                        ),
+                        packet,
+                    )
                     for role in ("strategy", "skeptic")
                 )
             )
@@ -238,7 +352,13 @@ async def solve(s, job):
                 "postdoc",
                 m["postdoc"],
                 POLICY + "\n" + DIAGNOSIS,
-                {"original": problem, "attempts": routes, "obstruction": b.model_dump()},
+                handoff(
+                    s,
+                    POLICY + "\n" + DIAGNOSIS,
+                    {**packet, "obstruction": b.model_dump()},
+                    "attempts",
+                    routes,
+                ),
             )
             opinion = report.text if report.status == "ok" else ""
             decision, _, reason = opinion.strip().partition("\n")
@@ -254,9 +374,9 @@ async def solve(s, job):
             )
             contributors.add(family(m["postdoc"]))
             if opinion:
-                routes.append(reason.strip() or opinion)
+                routes.append(excerpt(reason.strip() or opinion, 5200))
             elif report.error == "truncated" and report.text:
-                routes.append("[Unfinished postdoc note, verify] " + report.text)
+                routes.append("[Unfinished postdoc note, verify] " + excerpt(report.text, 5200))
             else:
                 s.log.checkpoint("postdoc_error", {"error": report.error or report.status})
         if m.get("allow_openai") and m.get("blocker") and confirmed:
@@ -412,15 +532,30 @@ async def solve(s, job):
                 )
                 if not remains_blocked:
                     break
-        text = await require(
-            s,
+        system = card("author")
+        if m["kind"] == "research":
+            system += "\n" + SYNTHESIS
+            draft_packet = handoff(s, system, packet, "proposed_routes", routes)
+        else:
+            draft_packet = {**packet, "proposed_routes": routes}
+        draft = await s.ask(
             name + "/author",
             "author",
             seats["author"],
-            card("author"),
-            {**packet, "proposed_routes": routes},
+            system,
+            draft_packet,
         )
-        disposition, candidate = manuscript(text)
+        if draft.status == "ok":
+            disposition, candidate = manuscript(draft.text)
+        elif m["kind"] == "research" and (any(routes) or lead(draft, 3200)):
+            # Keep productive routes open to criticism without inventing a manuscript.
+            notes = [excerpt(note, 2800) for note in routes if note]
+            if fragment := lead(draft, 3200):
+                notes.append(fragment)
+            disposition = "partial"
+            candidate = "Unverified working notes. No complete draft.\n\n" + "\n\n".join(notes)
+        else:
+            raise ProblemError("author failed: " + (draft.error or draft.status))
 
     for version in (1, 2):
         if not candidate:
@@ -436,6 +571,8 @@ async def solve(s, job):
         status = "partial" if disposition == "partial" else "disputed"
         if m["kind"] == "audit":
             status = "double_reviewed" if accepted else "disputed"
+            if len(reports) < 2 and all(r.verdict == "pass" for r in reports):
+                status = "unreviewed"
         elif accepted:
             status = "candidate_" + disposition
         elif (
@@ -465,7 +602,14 @@ async def solve(s, job):
             "closed": ledger.closed("target"),
         }
         if len(reports) < 2:
-            result["interruption"] = "Second independent reviewer unavailable."
+            missing = [
+                f"{role} ({error['error']})"
+                for role in ("referee_a", "referee_b")
+                if (error := s.log.result(f"missing/{base}/{role}"))
+            ]
+            result["interruption"] = "Independent review incomplete. " + (
+                ", ".join(missing) or "Only one reviewer assigned."
+            )
         s.log.checkpoint("assessed/" + base, result)
         if (
             accepted
@@ -477,7 +621,7 @@ async def solve(s, job):
             or not any(r.verdict in ("gap", "invalid") for r in reports)
         ):
             return result
-        if not any(row["slot"] == name + "/repair" for row in s.log.rows()) and (
+        if not s.log.call(name + "/repair") and (
             s.log.remaining() < 3 or s.log.deadline - time.time() <= s.cap["review_seconds"]
         ):
             return result

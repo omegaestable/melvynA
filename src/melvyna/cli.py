@@ -28,7 +28,7 @@ from .evaluation import (
     validate_plan,
 )
 from .providers import ACTIVE as TEAM
-from .providers import ROSTER, Client
+from .providers import COUNCIL, LEGACY_MUSE, REFEREE, ROSTER, Client
 from .report import export, local_usage
 from .scheduler import Scheduler, limits, snapshot
 from .storage import HOME, Journal, digest, safe_input, save
@@ -54,9 +54,18 @@ def parser():
     p = argparse.ArgumentParser(prog="melvyna", description=__doc__)
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
-    council = sub.add_parser("council", help="Rotated assignments on the two First Proof questions")
+    council = sub.add_parser("council", help="Plan 200 rotating assignments in ten panels")
     council.add_argument("--live", action="store_true")
     council.add_argument(
+        "--from-professor", metavar="RUN", help="Use a verified Erdos 200 task list"
+    )
+    profile = council.add_mutually_exclusive_group()
+    profile.add_argument(
+        "--erdos-200",
+        action="store_true",
+        help="Investigate prime progressions in five matched pairs",
+    )
+    profile.add_argument(
         "--hyperfield", action="store_true", help="Use all five pairs on Batch 3 Problem 5"
     )
     platform = sub.add_parser(
@@ -99,9 +108,20 @@ def parser():
         help="Available hypothesis for exact literature checks",
     )
     q.add_argument("--header", type=Path)
-    q.add_argument("--author", choices=["glm", "inkling"])
+    q.add_argument("--author", choices=TEAM)
     q.add_argument(
-        "--quick", action="store_true", help="One focused research draft and a blind review"
+        "--referee",
+        action="append",
+        choices=(*TEAM, REFEREE),
+        default=[],
+        help="Request an eligible blind reviewer for research or audit (two required overall)",
+    )
+    q.add_argument(
+        "--arxiv-query",
+        help="Public search terms only. Freeze arXiv leads for research or literature.",
+    )
+    q.add_argument(
+        "--quick", action="store_true", help="One focused research draft and two blind reviews"
     )
     q.add_argument("--worker", choices=TEAM, help="Select a specialist for a routine task")
     q.add_argument(
@@ -174,10 +194,10 @@ def parser():
         help="Concurrent requests across independent arms",
     )
     plan.add_argument(
-        "--quick", action="store_true", help="Two requests per selected quotient council"
+        "--quick", action="store_true", help="Three requests per selected quotient council"
     )
     plan.add_argument(
-        "--compact", action="store_true", help="One draft per council, no repair, 20 calls maximum"
+        "--compact", action="store_true", help="One draft per council, no repair, 24 calls maximum"
     )
     plan.add_argument(
         "--three-family", action="store_true", help="Compatibility alias for the current roster"
@@ -201,8 +221,37 @@ def research_manifest(args, models):
     if args.quick and (args.task != "research" or args.allow_openai or args.blocker):
         raise ProblemError("Quick mode is for worker-only research")
     seats = current_panel(args.author or "inkling")
-    if args.task == "audit":
-        seats = {"referee_a": ROSTER["glm"], "referee_b": ROSTER["inkling"]}
+    if args.task in ("research", "audit"):
+        excluded = set(args.author_family)
+        if args.task == "research":
+            excluded.add(seats["author"].split("/")[0])
+        else:
+            seats = {}
+        eligible = [
+            name
+            for name in (*TEAM, REFEREE)
+            if ROSTER[name].split("/")[0] not in excluded and ROSTER[name] in models
+        ]
+        if len(set(args.referee)) != len(args.referee) or len(args.referee) > 2:
+            raise ProblemError("Choose at most two distinct referees")
+        if not set(args.referee) <= set(eligible) or len(eligible) < 2:
+            raise ProblemError(
+                "Reviewer contributed or is unavailable. Need two independent families."
+            )
+        chosen = list(dict.fromkeys([*args.referee, *eligible]))[:2]
+        # Keep the dedicated referee in the adversarial seat even when requested first.
+        chosen.sort(key=lambda name: name == REFEREE)
+        seats.update(referee_a=ROSTER[chosen[0]], referee_b=ROSTER[chosen[1]])
+    elif args.referee:
+        raise ProblemError("Referee selection applies only to research and audit")
+    if args.arxiv_query is not None and (
+        args.task not in ("research", "literature")
+        or args.quick
+        or not 1 <= len(args.arxiv_query.strip()) <= 300
+    ):
+        raise ProblemError(
+            "Use a nonempty public query (up to 300 characters) with full research or literature"
+        )
     if args.task in ("compute", "notation", "literature", "formalize", "explain"):
         specialist = (
             args.worker
@@ -210,11 +259,11 @@ def research_manifest(args, models):
                 "compute": "inkling",
                 "notation": "inkling",
                 "literature": "inkling",
-                "formalize": "glm",
+                "formalize": "deepseek",
                 "explain": "inkling",
             }[args.task]
         )
-        checker = args.checker or ("inkling" if specialist == "glm" else "glm")
+        checker = args.checker or ("inkling" if specialist == "deepseek" else "deepseek")
         if specialist == checker or specialist not in team or checker not in team:
             raise ProblemError("Choose two distinct eligible specialist and checker families")
         seats = {"author": team[specialist], "referee_a": team[checker]}
@@ -238,8 +287,8 @@ def research_manifest(args, models):
         "author_families": args.author_family,
     }
     if args.hypothesis:
-        if args.task != "literature":
-            raise ProblemError("--hypothesis applies to literature checks only")
+        if args.task not in ("research", "literature") or args.quick:
+            raise ProblemError("--hypothesis applies to full research or literature checks only")
         job["hypotheses"] = args.hypothesis
     if args.task == "audit":
         if not args.proof:
@@ -247,12 +296,6 @@ def research_manifest(args, models):
         job["proof"] = file_text(args.proof)
         if not job["proof"].strip():
             raise ProblemError("Empty proof")
-        if any(
-            seats[role].split("/")[0] in args.author_family for role in ("referee_a", "referee_b")
-        ):
-            raise ProblemError(
-                "Reviewer contributed to this manuscript. Choose an independent panel."
-            )
     elif args.proof:
         raise ProblemError("Use --source for supporting material")
     if args.header:
@@ -273,6 +316,7 @@ def research_manifest(args, models):
         effort = None
     for mid in assigned:
         models[mid].options(effort)
+    effort_choice = "provider-default" if args.effort == "provider" or effort is None else effort
     m = {
         "kind": args.task,
         "mode": "live",
@@ -280,13 +324,19 @@ def research_manifest(args, models):
         "jobs": [job],
         "catalog": snapshot(models),
         "effort": effort,
-        "limits": limits(7, output=24576) if args.task == "research" else limits(2),
+        "effort_choice": effort_choice,
+        "limits": limits(9, output=24576) if args.task == "research" else limits(2),
         "allow_openai": False,
     }
     if args.task == "formalize" and args.header:
         m["limits"]["calls"] = 3
     if args.quick:
-        m.update(quick=True, limits=limits(2, 1200, 8192, 300))
+        m.update(quick=True, limits=limits(3, 1200, 8192, 300))
+    if args.arxiv_query is not None:
+        job["arxiv_query"] = safe_input(args.arxiv_query.strip())
+    if args.task == "research" and not args.quick and (sources or args.arxiv_query):
+        seats["literature"] = seats["author"]
+        m["limits"]["calls"] += 1
     if args.blocker:
         from .domain import hard_obstruction
 
@@ -325,7 +375,7 @@ def research_manifest(args, models):
             professor_waves=args.professor_waves,
         )
         m["limits"].update(
-            calls=8 + 4 * args.professor_waves + args.http_retry_budget,
+            calls=m["limits"]["calls"] + 4 * args.professor_waves,
             usd=args.usd,
         )
         # An explicit ceiling must fit the authorized cap. Never silently shrink it.
@@ -387,7 +437,7 @@ async def run_log(log, client):
     try:
         if log.manifest["mode"] == "scripted":
             log.checkpoint("computation/grid", squares_examples())
-        if log.manifest["kind"] == "council100":
+        if log.manifest["kind"] == COUNCIL:
             from .council import run
 
             await run(Scheduler(log, client))
@@ -477,17 +527,17 @@ async def dispatch(a):
         log = Journal(a.id)
         if log.manifest["mode"] == "scripted":
             return await run_log(log, Scripted())
+        if log.manifest["kind"] in ("council100", "referee_screen") or any(
+            LEGACY_MUSE in j.get("seats", {}).values() for j in log.manifest.get("jobs", [])
+        ):
+            log.close()
+            raise ProblemError("Read-only run. Use report or create a new plan.")
         if not a.live or log.manifest["kind"] == "calibration":
             log.close()
             raise ProblemError("Live runs require --live. Calibration is single pass.")
         if any(ROSTER["kimi"] in j.get("seats", {}).values() for j in log.manifest.get("jobs", [])):
             log.close()
             raise ProblemError("Historical Kimi runs are read-only")
-        if any(ROSTER["muse"] in j.get("seats", {}).values() for j in log.manifest["jobs"]) or (
-            log.manifest["kind"] == "council100" and log.manifest.get("referees_per_panel", 2) == 2
-        ):
-            log.close()
-            raise ProblemError("Muse is suspended. Use report to read the historical run.")
         if log.manifest.get("allow_openai") and not a.allow_openai:
             log.close()
             raise ProblemError("Resuming mixed research requires --allow-openai")
@@ -505,8 +555,11 @@ async def dispatch(a):
                     {
                         "enabled": snapshot(models),
                         "inactive": [mid for name, mid in ROSTER.items() if mid not in models],
-                        "project_roster": TEAM,
-                        "suspended": [ROSTER["muse"]],
+                        "project_roster": list(ROSTER),
+                        "rotation": TEAM,
+                        "independent_referee": ROSTER[REFEREE]
+                        if ROSTER[REFEREE] in models
+                        else None,
                         "hard_math_postdoc": ROSTER["kimi"] if ROSTER["kimi"] in models else None,
                     },
                     indent=2,
@@ -514,8 +567,25 @@ async def dispatch(a):
             )
         elif a.command == "council":
             from .council import plan as council_plan
+            from .council import professor_brief
 
-            m = council_plan(models, source_files(), hyperfield=a.hyperfield)
+            brief = None
+            if a.from_professor:
+                if not a.erdos_200:
+                    raise ProblemError("--from-professor requires --erdos-200")
+                parent = Journal(a.from_professor)
+                try:
+                    brief = professor_brief(parent)
+                finally:
+                    parent.close()
+
+            m = council_plan(
+                models,
+                None if a.erdos_200 else source_files(),
+                hyperfield=a.hyperfield,
+                erdos=a.erdos_200,
+                brief=brief,
+            )
             print("Council", digest(m), m["pool"], "postdoc", m["postdoc"], m["limits"], flush=True)
             if a.live:
                 await run_log(Journal.create(m), c)
@@ -540,7 +610,7 @@ async def dispatch(a):
             print(a.out, digest(plan), plan["comparison"], plan["limits"])
         elif a.action == "run":
             plan = validate_plan(a.manifest, models, source_files())
-            if plan["version"] != 3:
+            if plan["version"] != 6:
                 raise ProblemError("Historical benchmark roster. Create a new plan.")
             await run_log(Journal.create(plan), c)
 

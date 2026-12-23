@@ -57,6 +57,14 @@ attempt removes or bypasses it. Check necessity, failed arguments, the independe
 and any unresolved routine prerequisites. If unsure, decline. Start with exactly BLOCKED
 or CONTINUE on a line by itself. Then justify the decision at the exact mathematical step."""
 
+SYNTHESIS = """Compare the proposed routes in order (construction, adversarial test, then
+any postdoc or follow-up notes). Resolve conflicting claims by checking the disputed step.
+Reuse the strongest surviving lemma and explicitly address its failure cases. If blocked,
+state the exact missing implication and a test that could settle it. Treat any literature
+notes as leads only. Verify every application against a supplied source or derive it."""
+SEARCH_PLAN = """If no sources are supplied, identify a precise theorem that would help
+and propose a public search query for it. Never claim to have searched externally."""
+
 FORMATS = {
     "notation": """Return one JSON object without fences. Include "renames", an array of steps.
 Each step has "old", "new", "type" and "scope". Scope is a unique verbatim substring

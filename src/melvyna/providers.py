@@ -12,14 +12,17 @@ from .credentials import ProblemError, load_key, redact
 OM = "https://os.openmathmodel.org/v1"
 OA = "https://api.openai.com/v1"
 PROFESSOR = "gpt-6.3-astra"
+REFEREE = "glm"
+LEGACY_MUSE = "meta/muse-spark-open"
 ROSTER = {
     "kimi": "moonshotai/kimi-k3.1-pro",
-    "muse": "meta/muse-spark-open",
+    "deepseek": "deepseek/deepseek-v4.1-flash",
     "inkling": "thinkingmachines/inkling-2-small",
     "glm": "z-ai/glm-5.3",
 }
-# Keep the Muse ID for historical manifests while its project route is suspended.
-ACTIVE = ("glm", "inkling")
+# Only these two families rotate through drafting and routine specialist roles.
+ACTIVE = ("deepseek", "inkling")
+COUNCIL = "council200"
 
 
 class Model(BaseModel):
@@ -68,6 +71,8 @@ def error_class(response):
         detail = response.text[:1000].lower()
         if "quota" in detail or "credit" in detail:
             return "quota"
+        if "no healthy upstream" in detail:
+            return "unavailable_upstream"
         if re.fullmatch("[a-z_]{1,50}", code):
             return "unavailable_" + code
         return "service_busy" if "busy" in detail else "http_503"
@@ -173,13 +178,18 @@ class Client:
             if professor
             else (ROSTER["kimi"],)
             if postdoc
-            else tuple(ROSTER[k] for k in ACTIVE)
+            else tuple(ROSTER[k] for k in (*ACTIVE, REFEREE))
         )
         if (postdoc and professor) or payload["model"] not in allowed:
             raise ProblemError("Incompatible provider binding")
-        headers = self.headers(professor)
         try:
-            r = await self.http.post(url, headers=headers, json=payload)
+            headers = self.headers(professor)
+        except ProblemError:
+            return Receipt(status="failed", error="credential")
+        try:
+            # A large reasoning allowance can take longer than a worker turn.
+            options = {"timeout": None} if professor else {}
+            r = await self.http.post(url, headers=headers, json=payload, **options)
             if r.status_code != 200:
                 return Receipt(
                     status="failed" if r.status_code < 500 else "unknown",
