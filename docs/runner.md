@@ -204,3 +204,25 @@ An explicitly approved calibration can set `--professor-waves 4 --professor-outp
 In Open Math OS use Settings → API keys → Platform API. Save the single `nuc_oc_` key in the ignored `.secrets/platform.txt` or set `OPENMATHOS_PLATFORM_KEY`. This credential acts across teams. Keep it out of chat and separate from project inference.
 
 `melvyna doctor` checks location offline. `melvyna platform --team "TEAM" --project "PROJECT"` checks the named project and reads Ultramath availability using orgs, org_projects and model_catalog. The defaults are Costa Rica and melvynA. That catalog does not predict direct inference uptime. No project file reads, VM wake, chat or model generation occur.
+
+## Unattended Erdős 200 campaigns
+
+Run from the repository root in a separate PowerShell window. Keep the computer awake and leave the process running. Codex can close.
+
+```powershell
+.\.venv\Scripts\melvyna.exe autonomous --erdos-200 --hours 12 --rounds 3 --live
+```
+
+Omit `--live` for an offline overview. Defaults allow three councils with up to 200 calls each. Add `--students-200` for 230 calls each. Only the first council searches arXiv. Follow-up panels receive the last three distinct excerpts for their author family. The director compares whitespace-normalized text, so paraphrases may repeat. A candidate, no usable replies, no distinct council findings, or the dispatch deadline can end work early. In-flight requests can overrun. The runner does not certify a proof.
+
+For one connected research exchange after the first council, supply a curated `--blocker FILE` as described under Exceptional consultation. The exchange uses Inkling's council branch. Add `--allow-openai --usd CAP` with verified `--sol-price-ceiling INPUT OUTPUT` and/or `--price-ceiling INPUT OUTPUT` for Professor access. Set `--professor-waves 2` for up to two qualified waves. The cap applies to the single exchange across the campaign. Open Math OS activity uses its own quota. Existing consultation locks still apply. Check outstanding charges before enabling paid calls. The offline overview does not validate provider availability or reservation totals. Live preflight checks the plan before the first council.
+
+Read `.melvyn/campaigns/ID/report.md` for findings, reservations and links. After interruption run `melvyna autonomous --resume ID --live`, adding `--allow-openai` for a mixed campaign. This preserves the original deadline, flags and cap. Resume the campaign only, never launch a simultaneous child resume. A completed campaign stays closed.
+
+### Six-hour continuous preset
+
+From the repository root, use `.\erdos-six-hours.cmd` to preview or `.\erdos-six-hours.cmd --live` to start. The launcher uses the local curated `.melvyn/e200-absolute-endpoint-blocker.json` and the existing virtual environment. These private inputs are local to this checkout. Resume with `.\.venv\Scripts\melvyna.exe autonomous --resume ID --allow-openai --live`. Run in a terminal that will stay open. Starting the launcher again creates a separate campaign and budget.
+
+Continuous mode ignores the ordinary council count. Each rotation has 10 pairs, each with 50 student assignments, two Kimi postdocs and four independent reviews. The ceiling is 24 simultaneous council calls. A pair can trigger a separate research exchange with Kimi and Sol before the next pair. The exact-question consultation lock permits one Professor consultation with up to three qualified waves, including reassessment between waves. If no Professor call was dispatched, a later pair can still qualify while funds remain. Unresolved paid responses require reconciliation. Later Sol exchanges use the unused reservation balance. Council work can continue after the paid allowance is spent.
+
+The preset assumes input/output ceilings of 4/15 for Sol and 16/60 for the Professor in USD per million tokens. Confirm rates with your account before launch. The $30 limit is a local OpenAI reservation budget using these rates. Open Math OS usage is separate. At these rates the maximum initial exchange reserves $28.216. The deadline stops new dispatches, subject to the review reserve. In-flight requests may finish later. Candidates, provider failures and five successive pairs without distinct results can end the campaign early. Assignment counts describe capacity, not guaranteed throughput.

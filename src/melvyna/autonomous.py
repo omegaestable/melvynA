@@ -1,0 +1,406 @@
+"""Local, bounded research campaigns. The director never calls a model itself."""
+
+import json
+import math
+import re
+import sqlite3
+import time
+import uuid
+from collections import Counter
+from contextlib import closing
+from pathlib import Path
+
+from . import council
+from .credentials import ProblemError
+from .providers import Client
+from .storage import HOME, Journal, digest, save, write
+
+ROOT = HOME / "campaigns"
+
+
+def register(sub):
+    p = sub.add_parser("autonomous", help="Run linked Erdős 200 councils without Codex")
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--erdos-200", action="store_true")
+    mode.add_argument("--resume", metavar="CAMPAIGN")
+    p.add_argument("--hours", type=float, default=12)
+    p.add_argument("--rounds", type=int, default=3, help="Maximum councils (default 3)")
+    p.add_argument("--students-200", action="store_true")
+    p.add_argument(
+        "--continuous",
+        action="store_true",
+        help="Interleave panel pairs and exchanges until deadline",
+    )
+    p.add_argument("--students", type=int, help="Student assignments per full rotation")
+    p.add_argument("--postdocs", type=int, help="Even number of panels per rotation")
+    p.add_argument("--parallel", type=int, help="Maximum simultaneous council requests")
+    p.add_argument("--blocker", type=Path)
+    p.add_argument("--allow-openai", action="store_true")
+    p.add_argument("--usd", type=float, default=0)
+    p.add_argument("--sol-price-ceiling", nargs=2, type=float)
+    p.add_argument("--price-ceiling", nargs=2, type=float)
+    p.add_argument("--professor-waves", type=int, default=1)
+    p.add_argument("--live", action="store_true")
+
+
+def options(a):
+    from .cli import file_text
+    from .domain import Blocker, hard_obstruction
+
+    if not math.isfinite(a.hours) or not 0 < a.hours <= 720 or not 1 <= a.rounds <= 100:
+        raise ProblemError("Choose up to 720 hours and 1–100 councils")
+    if not a.continuous and any(x is not None for x in (a.students, a.postdocs, a.parallel)):
+        raise ProblemError("Custom rotations require --continuous")
+    if a.continuous and a.students_200:
+        raise ProblemError("Use --students with --continuous")
+    students = 500 if a.students is None else a.students
+    panels = 20 if a.postdocs is None else a.postdocs
+    parallel = 24 if a.parallel is None else a.parallel
+    if not (
+        2 <= panels <= 100
+        and panels % 2 == 0
+        and students % panels == 0
+        and 20 <= students // panels <= 50
+        and 1 <= parallel <= 48
+    ):
+        raise ProblemError("Use 2–100 even panels, 20–50 students per panel evenly, parallel 1–48")
+    flags = []
+    if a.allow_openai or a.usd or a.price_ceiling or a.sol_price_ceiling or a.professor_waves != 1:
+        if not (
+            a.allow_openai
+            and a.blocker
+            and math.isfinite(a.usd)
+            and a.usd > 0
+            and (a.price_ceiling or a.sol_price_ceiling)
+        ):
+            raise ProblemError("Paid exchange requires --blocker, --allow-openai, --usd and rates")
+        flags = ["--allow-openai", "--usd", str(a.usd), "--professor-waves", str(a.professor_waves)]
+        for key, rates in (
+            ("--price-ceiling", a.price_ceiling),
+            ("--sol-price-ceiling", a.sol_price_ceiling),
+        ):
+            if rates:
+                if not all(math.isfinite(x) and x > 0 for x in rates):
+                    raise ProblemError("Expected positive finite rates")
+                flags.extend([key, *map(str, rates)])
+    gap = file_text(a.blocker) if a.blocker else None
+    if gap and not hard_obstruction(Blocker.model_validate_json(gap)):
+        raise ProblemError("Expected a qualifying mathematical blocker")
+    if a.blocker and not gap:
+        raise ProblemError("Empty blocker")
+    return {
+        "rounds": a.rounds,
+        "usd": a.usd,
+        "hours": a.hours,
+        "expanded": a.students_200,
+        "flags": flags,
+        "gap": gap,
+        "continuous": a.continuous,
+        "students": students,
+        "panels": panels,
+        "parallel": parallel,
+    }
+
+
+def persist(path, state):
+    save(path / "state.json", state)
+    lines = [
+        "# Erdős 200",
+        council.ERDOS_200,
+        "Status — " + state["status"],
+        "Model findings remain unverified. Dollar figures are reservations.",
+    ]
+    for item in state["runs"]:
+        rid = item["id"]
+        lines.append(f"## [{rid}](../../runs/{rid}/report/index.md)")
+        lines.append(item["stage"] + " — " + item.get("summary", "in progress"))
+        lines.extend(item.get("findings", []))
+    write(path / "report.md", "\n\n".join(lines) + "\n")
+
+
+def remember(log, state, item):
+    rows = log.rows()
+    results = [log.result("result/" + j["id"]) or {} for j in log.manifest["jobs"]]
+    counts = Counter(r.get("status", "missing") for r in results)
+    reserved = sum(row["reserve"] or 0 for row in rows)
+    item["reserved"] = reserved
+    item["professor_calls"] = sum(row["role"] == "professor" for row in rows)
+    item["summary"] = f"{dict(counts)}, {len(rows)} requests, ${reserved:.4f} reserved"
+    item["done"] = True
+    item["findings"] = []
+    if any(
+        r.get("closed") or r.get("status") in ("candidate_proof", "candidate_disproof")
+        for r in results
+    ):
+        return "Candidate ready for human verification"
+    if any(r["reserve"] and r["status"] in ("pending", "unknown", "failed") for r in rows):
+        return "Check provider receipts before further paid work"
+    if not any(r["status"] == "ok" for r in rows):
+        return "No usable responses"
+    seats = council.assignments(log.manifest) if item["stage"] == "council" else {}
+    fresh = False
+    for job, result in zip(log.manifest["jobs"], results):
+        name = job["id"]
+        author = seats.get(name, job.get("seats", {}))["author"]
+        # The exchange draft incorporates later Sol and Professor work.
+        row = log.call(name + "/postdoc") if seats or not result.get("text") else None
+        text = (
+            log.get(row["receipt"])["text"]
+            if row and row["status"] == "ok"
+            else result.get("text", "")
+        ).strip()
+        if not text:
+            continue
+        key = digest([author, " ".join(text.split())])
+        if key in state["seen"]:
+            continue
+        fresh = True
+        state["seen"].append(key)
+        excerpt = text if len(text) <= 700 else text[:300] + " […] " + text[-390:]
+        note = f"{log.id}/{name} — {excerpt}"
+        item["findings"].append(note)
+        state["memory"].setdefault(author, []).append(note)
+    if not fresh and seats and not state["config"].get("continuous"):
+        return "No distinct findings"
+    if seats and state["config"].get("continuous"):
+        state["stale"] = 0 if fresh else state.get("stale", 0) + 1
+        if state["stale"] >= 5:
+            return "No distinct findings across five focuses"
+
+
+def rotation(m, cfg, index):
+    """One pair per journal gives Kimi and Sol a chance to redirect the next pair."""
+    offset = 2 * (index % (len(m["jobs"]) // 2))
+    m["jobs"] = m["jobs"][offset : offset + 2]
+    count = cfg["students"] // cfg["panels"]
+    lenses = [
+        "Derive a sharp quantitative inequality with explicit losses.",
+        "Construct a hostile example that saturates the proposed bound.",
+        "Seek a reduction using the common endpoint of all progressions.",
+        "Separate average estimates from the worst exceptional case.",
+        "Find a new intermediate lemma and a falsifiable test for it.",
+    ]
+    extra = {
+        f"specialist_{i + 1}": lenses[i % 5] + " " + council.SPECIALISTS[council.WAVES[i // 5][0]]
+        for i in range(count - 20)
+    }
+    roles = [role for wave in council.WAVES for role in wave] + list(extra)
+    width = min(12, max(2, cfg["parallel"] // 2))
+    m.update(
+        students=2 * count,
+        additional_roles=extra,
+        campaign_waves=[roles[i : i + width] for i in range(0, len(roles), width)],
+        policy="One matched pair per cycle. Family-specific findings inform subsequent work.",
+    )
+    m["limits"].update(calls=2 * (count + 3), parallel=cfg["parallel"])
+    for model in m["pool"][:2]:
+        m["model_parallel"][model] = width
+    for job in m["jobs"]:
+        job["focus"] += " " + lenses[(index // 5) % len(lenses)]
+
+
+def next_council(models, state):
+    cfg = state["config"]
+    continuous = cfg.get("continuous")
+    m = council.plan(models, erdos=True, expanded=cfg["expanded"] or continuous)
+    if continuous:
+        rotation(m, cfg, sum(r["stage"] == "council" for r in state["runs"]))
+    if state["runs"]:
+        m.pop("arxiv_query", None)
+        seats = council.assignments(m)
+        for job in m["jobs"]:
+            author = seats[job["id"]]["author"]
+            notes = state["memory"].get(author, [])
+            if notes:
+                job["focus"] += (
+                    " Prior unverified work follows. Identify a missing implication, propose "
+                    "a different route, and test it against a counterexample. Do not repeat "
+                    "earlier claims. End with the exact remaining obstacle.\n"
+                    + "\n".join(notes[-3:])
+                )
+        m["policy"] += " Follow-up openings use family-specific prior work and are not matched."
+    return m
+
+
+def exchange(models, path, config, parent=None):
+    from .cli import parser, research_manifest
+
+    source = ["--from-council", parent] if parent else ["--problem", str(path / "problem.md")]
+    args = parser().parse_args(
+        [
+            "run",
+            "research",
+            *source,
+            "--live",
+            "--blocker",
+            str(path / "gap.json"),
+            *config["flags"],
+        ]
+    )
+    return research_manifest(args, models)
+
+
+def remaining_plan(cfg, runs):
+    """The original consultation owns all Professor waves. Later cycles can use Sol."""
+    flags = cfg["flags"]
+    if not flags or not cfg.get("continuous"):
+        return cfg
+    remaining = round(cfg["usd"] - math.fsum(r["reserved"] for r in runs), 9)
+    if not any(r["stage"] == "exchange" for r in runs):
+        return cfg
+    if "--price-ceiling" in flags and not any(r.get("professor_calls", 0) for r in runs):
+        # Kimi may have resolved the previous obstruction without escalation.
+        # Keep the original exact-question gate and reduce waves to fit unused funds.
+        from .providers import PROFESSOR_MAX, SOL_OUTPUT
+        from .scheduler import limits
+
+        def charge(key, output):
+            if key not in flags:
+                return 0
+            i = flags.index(key)
+            return (limits(1)["input"] * float(flags[i + 1]) + output * float(flags[i + 2])) / 1e6
+
+        professor = charge("--price-ceiling", PROFESSOR_MAX)
+        sol = charge("--sol-price-ceiling", SOL_OUTPUT)
+        wave_index = flags.index("--professor-waves") + 1
+        for waves in range(int(flags[wave_index]), 0, -1):
+            if waves * professor + (2 + waves) * sol <= remaining:
+                revised = flags.copy()
+                revised[wave_index] = str(waves)
+                revised[flags.index("--usd") + 1] = str(remaining)
+                return {**cfg, "flags": revised}
+    if "--sol-price-ceiling" not in flags:
+        return None
+    i = flags.index("--sol-price-ceiling")
+    from .providers import SOL_OUTPUT
+    from .scheduler import limits
+
+    cost = (limits(1)["input"] * float(flags[i + 1]) + SOL_OUTPUT * float(flags[i + 2])) / 1e6
+    if remaining < 2 * cost:
+        return None
+    return {**cfg, "flags": ["--allow-openai", "--usd", str(remaining), *flags[i : i + 3]]}
+
+
+async def drive(path, state, client, models):
+    from .cli import run_log, snapshot
+
+    cfg = state["config"]
+    runs = state["runs"]
+    if cfg["gap"]:
+        write(path / "problem.md", council.ERDOS_200)
+        write(path / "gap.json", cfg["gap"])
+        check = exchange(models, path, cfg)
+        if check.get("sol"):
+            await client.discover_sol()
+    while state["status"] == "running":
+        left = int(state["deadline"] - time.time())
+        pending = runs and not runs[-1].get("done")
+        if left <= 0:
+            state["status"] = "Deadline reached"
+            break
+        if pending:
+            item = runs[-1]
+            log = Journal(item["id"])
+            if (
+                log.manifest["catalog"] != snapshot(models)
+                or digest(log.manifest) != item["digest"]
+            ):
+                log.close()
+                raise ProblemError("Catalog or frozen plan changed")
+        else:
+            continuous = cfg.get("continuous")
+            mixed = bool(
+                cfg["gap"]
+                and runs
+                and runs[-1]["stage"] == "council"
+                and (continuous or len(runs) == 1)
+            )
+            budget = remaining_plan(cfg, runs) if mixed else None
+            mixed = budget is not None
+            if (
+                not mixed
+                and not continuous
+                and sum(r["stage"] == "council" for r in runs) >= cfg["rounds"]
+            ):
+                state["status"] = "Council limit reached"
+                break
+            m = (
+                exchange(models, path, budget, runs[-1]["id"])
+                if mixed
+                else next_council(models, state)
+            )
+            limits = m["limits"]
+            if left <= limits["review_seconds"]:
+                state["status"] = "Insufficient time before review reserve"
+                break
+            limits["seconds"] = min(left, limits["seconds"])
+            log = Journal.create(m)
+            item = {"id": log.id, "stage": "exchange" if mixed else "council", "digest": digest(m)}
+            runs.append(item)
+            persist(path, state)
+        log.deadline = min(log.deadline, state["deadline"])
+        await run_log(log, client)
+        with closing(Journal(item["id"])) as finished:
+            finished.verify()
+            state["status"] = remember(finished, state, item) or "running"
+        persist(path, state)
+    persist(path, state)
+    print(state["status"], path / "report.md")
+
+
+async def launch(a):
+    if a.resume:
+        if not re.fullmatch("[a-f0-9]{16}", a.resume):
+            raise ProblemError("Invalid campaign ID")
+        path = ROOT / a.resume
+        if not (path / "state.json").is_file():
+            raise ProblemError("Unknown campaign")
+    else:
+        cfg = options(a)
+        if not a.live:
+            if cfg["continuous"]:
+                print(
+                    f"Offline continuous plan: {a.hours:g} hours, {cfg['students']} students, "
+                    f"{cfg['panels']} Kimi panels and {2 * cfg['panels']} reviews per rotation, "
+                    f"parallel ceiling {cfg['parallel']}, OpenAI cap USD {a.usd:g}, "
+                    f"Professor waves {a.professor_waves if a.price_ceiling else 0}"
+                )
+                return
+            print(
+                "Offline plan:",
+                cfg["rounds"],
+                "councils,",
+                cfg["hours"],
+                "hours,",
+                int(bool(cfg["gap"])),
+                "exchange, OpenAI cap USD",
+                a.usd,
+            )
+            return
+        path = ROOT / uuid.uuid4().hex[:16]
+        path.mkdir(parents=True)
+        persist(
+            path,
+            {
+                "config": cfg,
+                "deadline": time.time() + 3600 * a.hours,
+                "status": "running",
+                "runs": [],
+                "memory": {},
+                "seen": [],
+            },
+        )
+    print("Campaign", path.name, flush=True)
+    with closing(sqlite3.connect(path / "lock.db", timeout=0)) as lock:
+        try:
+            lock.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError as exc:
+            raise ProblemError("Campaign already active") from exc
+        state = json.loads((path / "state.json").read_text(encoding="utf8"))
+        if not a.live or state["status"] != "running":
+            print(state["status"], path / "report.md")
+            return
+        if state["config"]["flags"] and not a.allow_openai:
+            raise ProblemError("Mixed resume requires --allow-openai. Original cap remains fixed.")
+        async with Client() as client:
+            await drive(path, state, client, await client.discover())

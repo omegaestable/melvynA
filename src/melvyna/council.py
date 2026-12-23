@@ -312,6 +312,7 @@ def assignments(m):
         seats = {k: author for k in (*SPECIALISTS, "author")}
         if m.get("students"):
             seats.update(dict.fromkeys(EXTRA, author))
+        seats.update(dict.fromkeys(m.get("additional_roles", {}), author))
         reviewers = [m["pool"][1 - i], m["pool"][2]]
         if len(result) % 2:
             reviewers.reverse()
@@ -364,7 +365,7 @@ async def run(s):
     m = s.manifest
     if s.log.result("continuation"):
         raise ProblemError("This council has a separate continuation. Resume the child run only.")
-    expanded = m.get("students") == 200
+    expanded = bool(m.get("students"))
     if m["roles"] != signature(expanded) or any(
         digest(j["problem"]) != j["sha256"] for j in m["jobs"]
     ):
@@ -400,9 +401,8 @@ async def run(s):
         return r
 
     async def specialist(j, role, mid, notes, board):
-        system = (
-            POLICY + "\n" + (EXTRA[role] if role in EXTRA else SPECIALISTS[role]) + "\n" + BRIEF
-        )
+        task = {**SPECIALISTS, **EXTRA, **m.get("additional_roles", {})}[role]
+        system = POLICY + "\n" + task + "\n" + BRIEF
         if m.get("professor_brief") and notes:
             system += "\n" + FOLLOWUP[mid]
         if notes:
@@ -452,7 +452,7 @@ async def run(s):
                 slot = name + "/" + role
                 board.add(slot, seats[role], contribution, supplied[slot])
 
-        for index, wave in enumerate(WAVES):
+        for index, wave in enumerate(m.get("campaign_waves", WAVES)):
             if not all(s.log.result(f"seat/{name}/{role}") for role in wave):
                 await s.wait_for_specialists(name, index, seats["author"])
             replies = await asyncio.gather(

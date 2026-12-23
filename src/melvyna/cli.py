@@ -55,6 +55,9 @@ def parser():
     p = argparse.ArgumentParser(prog="melvyna", description=__doc__)
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
+    from .autonomous import register
+
+    register(sub)
     council = sub.add_parser("council", help="Plan 200 rotating assignments in ten panels")
     council.add_argument("--live", action="store_true")
     council.add_argument(
@@ -679,6 +682,10 @@ async def run_log(log, client):
 
 
 async def dispatch(a):
+    if a.command == "autonomous":
+        from .autonomous import launch
+
+        return await launch(a)
     if hasattr(a, "out") and (
         a.out.exists()
         or a.out.is_symlink()
