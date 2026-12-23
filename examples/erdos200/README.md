@@ -1,0 +1,42 @@
+# Finite primitive rough composite progressions
+
+This experiment searches for `k`-term progressions of composite integers
+whose prime factors all exceed `k` and whose first term is coprime to their
+positive difference. It verifies a finite boundary of the countermodel
+discussion in [the research note](../../docs/erdos-200-local-obstruction.md).
+It is not a search for prime progressions and cannot establish an infinite
+family or an asymptotic height bound.
+
+Run from the repository root with Python 3.12 or 3.13:
+
+```text
+python examples/erdos200/primitive_rough.py --limit 2000000 --max-k 14
+```
+
+The recorded output is [primitive_rough_results.json](primitive_rough_results.json).
+For each `k=2,...,14`, the endpoint shown is the **least** endpoint of a
+progression satisfying the stated conditions, found by exhaustive search
+up to the specified limit. If no witness is found, the program reports
+`null`; that only rules out endpoints up to the limit. The search includes
+all admissible differences because each prime at most `k` must divide the
+difference of a `k`-rough `k`-term progression: otherwise the terms cover
+all residues modulo that prime. It tests starts with bitsets, then checks
+the gcd condition exactly.
+
+The independent direct enumeration in
+[test_erdos200.py](../../tests/test_erdos200.py) tries every difference for
+`k=3,4,5,6` through endpoint 900 and confirms the minimum returned by the
+bitset implementation. The same test file checks a separate explicit
+five-term example and the local two-variable sieve density exactly.
+
+## Fixed-endpoint sieve
+
+Run `python examples/erdos200/endpoint_experiment.py` for a separate exact
+finite check of the prime-endpoint reduction. For the prime endpoint
+`999983`, cutoff `floor(sqrt(M))`, and lengths `4,5,6,7`, it enumerates
+all permitted normalized differences and obtains respectively `439, 34,
+3, 0` survivors. It independently checks the survivors with a primality
+table and reports the bad-prime histogram and signed singleton projection
+sums. The period-mean prediction is shown as a floating-point diagnostic;
+the counts and checks are exact. These four cases do not imply an
+asymptotic bound.
