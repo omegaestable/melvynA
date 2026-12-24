@@ -10,15 +10,21 @@ from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
-from . import council
+from . import council, funding
 from .credentials import ProblemError
 from .providers import Client
+from .research_memory import FRONTIERS, collect, packet
 from .storage import HOME, Journal, digest, save, write
 
 ROOT = HOME / "campaigns"
 
 
 def register(sub):
+    from .reconciliation import register as billing_commands
+
+    billing_commands(sub)
+    for name in ("health", "frontier", "theory", "professor-status"):
+        sub.add_parser(name).add_argument("id")
     p = sub.add_parser("autonomous", help="Run linked Erdős 200 councils without Codex")
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--erdos-200", action="store_true")
@@ -37,6 +43,8 @@ def register(sub):
     p.add_argument("--blocker", type=Path)
     p.add_argument("--allow-openai", action="store_true")
     p.add_argument("--usd", type=float, default=0)
+    p.add_argument("--professor-usd", type=float)
+    p.add_argument("--sol-usd", type=float)
     p.add_argument("--sol-price-ceiling", nargs=2, type=float)
     p.add_argument("--price-ceiling", nargs=2, type=float)
     p.add_argument("--professor-waves", type=int, default=1)
@@ -59,11 +67,13 @@ def options(a):
     if not (
         2 <= panels <= 100
         and panels % 2 == 0
-        and students % panels == 0
-        and 20 <= students // panels <= 50
-        and 1 <= parallel <= 48
+        and 20 * panels <= students <= min(3000, 200 * panels)
+        and students % 2 == 0
+        and 1 <= parallel <= 64
     ):
-        raise ProblemError("Use 2–100 even panels, 20–50 students per panel evenly, parallel 1–48")
+        raise ProblemError(
+            "Use even students and panels, 2–100 panels, 20–200 students per panel, up to 3000 students and parallel 1–64"
+        )
     flags = []
     if a.allow_openai or a.usd or a.price_ceiling or a.sol_price_ceiling or a.professor_waves != 1:
         if not (
@@ -88,7 +98,14 @@ def options(a):
         raise ProblemError("Expected a qualifying mathematical blocker")
     if a.blocker and not gap:
         raise ProblemError("Empty blocker")
+    if not a.continuous and (
+        a.sol_usd is not None or a.professor_usd is not None or a.professor_waves > 4
+    ):
+        raise ProblemError("Campaign allocations and more than four waves require --continuous")
     return {
+        "institution": a.continuous,
+        "diagnostics": a.students is not None,
+        "funding": funding.allocation(a) if a.continuous else {},
         "rounds": a.rounds,
         "usd": a.usd,
         "hours": a.hours,
@@ -115,6 +132,16 @@ def persist(path, state):
         lines.append(f"## [{rid}](../../runs/{rid}/report/index.md)")
         lines.append(item["stage"] + " — " + item.get("summary", "in progress"))
         lines.extend(item.get("findings", []))
+    if "archive" in state:
+        lines.append("[Frozen cross-session mathematical memory](research-memory.json)")
+    if state["config"].get("institution"):
+        lines.extend(
+            [
+                "[Mathematics and outstanding assignments](mathematics.md)",
+                "[Campaign dashboard](progress.json)",
+                "[Research frontier](frontier.json)",
+            ]
+        )
     write(path / "report.md", "\n\n".join(lines) + "\n")
 
 
@@ -203,11 +230,25 @@ def next_council(models, state):
     cfg = state["config"]
     continuous = cfg.get("continuous")
     m = council.plan(models, erdos=True, expanded=cfg["expanded"] or continuous)
+    if cfg.get("institution"):
+        from .swarm import configure
+
+        configure(m, cfg, sum(r["stage"] == "council" for r in state["runs"]), state)
+        m["adaptive_context"] = True
+        m.pop("arxiv_query", None)
+        return m
     if continuous:
         rotation(m, cfg, sum(r["stage"] == "council" for r in state["runs"]))
+    seats = council.assignments(m)
+    for job in m["jobs"]:
+        job.update(packet(state.get("archive"), seats[job["id"]]["author"]))
+        if "research_memory" in job:
+            for old, new in zip(council.ERDOS_FOCUSES, FRONTIERS, strict=True):
+                if job["focus"].startswith(old):
+                    job["focus"] = new + job["focus"][len(old) :]
+                    break
     if state["runs"]:
         m.pop("arxiv_query", None)
-        seats = council.assignments(m)
         for job in m["jobs"]:
             author = seats[job["id"]]["author"]
             notes = state["memory"].get(author, [])
@@ -225,7 +266,11 @@ def next_council(models, state):
 def exchange(models, path, config, parent=None):
     from .cli import parser, research_manifest
 
-    source = ["--from-council", parent] if parent else ["--problem", str(path / "problem.md")]
+    source = (
+        ["--from-council", parent, "--author", config.get("author", "inkling")]
+        if parent
+        else ["--problem", str(path / "problem.md")]
+    )
     args = parser().parse_args(
         [
             "run",
@@ -285,6 +330,10 @@ async def drive(path, state, client, models):
     from .cli import run_log, snapshot
 
     cfg = state["config"]
+    if cfg.get("institution"):
+        from .director import direct
+
+        return await direct(path, state, client, models)
     runs = state["runs"]
     if cfg["gap"]:
         write(path / "problem.md", council.ERDOS_200)
@@ -329,6 +378,9 @@ async def drive(path, state, client, models):
                 if mixed
                 else next_council(models, state)
             )
+            if mixed:
+                job = m["jobs"][0]
+                job.update(packet(state.get("archive"), job["seats"]["author"]))
             limits = m["limits"]
             if left <= limits["review_seconds"]:
                 state["status"] = "Insufficient time before review reserve"
@@ -357,13 +409,25 @@ async def launch(a):
             raise ProblemError("Unknown campaign")
     else:
         cfg = options(a)
+        archive = collect(ROOT)
+        print(
+            "Research memory:",
+            digest(archive)[:12],
+            "curated brief plus",
+            sum(map(len, archive["notes"].values())),
+            "prior excerpts,",
+            len(archive["skipped"]),
+            "skipped journals",
+        )
+        if b := cfg["funding"]:
+            print("Funded plan", json.dumps(b), "USD ceilings. Unfunded waves removed.")
         if not a.live:
             if cfg["continuous"]:
                 print(
                     f"Offline continuous plan: {a.hours:g} hours, {cfg['students']} students, "
-                    f"{cfg['panels']} Kimi panels and {2 * cfg['panels']} reviews per rotation, "
+                    f"{cfg['panels']} Kimi panels and {(4 if cfg['diagnostics'] else 2) * cfg['panels']} reviews per rotation, "
                     f"parallel ceiling {cfg['parallel']}, OpenAI cap USD {a.usd:g}, "
-                    f"Professor waves {a.professor_waves if a.price_ceiling else 0}"
+                    f"Professor waves {cfg['funding'].get('waves', 0)}"
                 )
                 return
             print(
@@ -379,10 +443,12 @@ async def launch(a):
             return
         path = ROOT / uuid.uuid4().hex[:16]
         path.mkdir(parents=True)
+        save(path / "research-memory.json", archive)
         persist(
             path,
             {
                 "config": cfg,
+                "archive": archive,
                 "deadline": time.time() + 3600 * a.hours,
                 "status": "running",
                 "runs": [],

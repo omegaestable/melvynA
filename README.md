@@ -4,6 +4,10 @@
 
 A local, BMAD-inspired research harness for mathematicians using [Open Math OS](https://www.openmathmodel.org/). Give it a conjecture, a manuscript or a specific task. The result is a private research record with the statement, attempted arguments, evidence, objections and next checks.
 
+## Autonomous research in this checkout
+
+Preview the six-hour Erdős 200 campaign with `.\erdos-six-hours.cmd`. The [runner guide](docs/runner.md#six-hour-continuous-preset) explains authorization, allocation ceilings, monitoring and safe resume. The [weighted-conductor program](docs/erdos-200-weighted-program.md) separates the recovered candidate from the remaining signed-correlation problem. See the [offline checks](docs/validation.md#continuous-research-campaigns--offline) before interpreting results. These changes are in the working tree and have not been published in the linked release.
+
 ## First run
 
 With Python 3.12 or 3.13, install the downloaded wheel and run the bundled proof checks from any working directory.

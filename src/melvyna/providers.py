@@ -2,6 +2,7 @@
 
 import json
 import re
+from contextvars import ContextVar
 from typing import Literal
 
 import httpx
@@ -9,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import USER_AGENT
 from .credentials import ProblemError, load_key, redact
+from .storage import encode
 
 OM = "https://os.openmathmodel.org/v1"
 OA = "https://api.openai.com/v1"
@@ -69,6 +71,13 @@ def error_class(response):
         code = str(response.json().get("error", {}).get("code", "")).lower()
     except (ValueError, AttributeError):
         code = ""
+    if code in {"context_length_exceeded", "context_window_exceeded", "input_too_long"} or (
+        response.status_code in (400, 413, 422)
+        and re.search(
+            "context (?:window|length)|too many tokens", response.text[:1000], re.IGNORECASE
+        )
+    ):
+        return "context_overflow"
     if "quota" in code or "credit" in code or response.status_code == 402:
         return "quota"
     if response.status_code == 503:
@@ -132,10 +141,71 @@ def unpack(data, professor=False):
     )
 
 
+def damaged_receipt(data, expected):
+    """Recover only attributable visible output, never hidden reasoning or refused text."""
+    invalid = Receipt(status="unknown", error="invalid_envelope")
+    if not isinstance(data, dict) or data.get("model") != expected:
+        return invalid
+    visible = []
+    if expected in (SOL, PROFESSOR):
+        if (
+            isinstance(data.get("incomplete_details"), dict)
+            and data["incomplete_details"].get("reason") == "content_filter"
+        ):
+            return invalid
+        output = data.get("output")
+        for item in output if isinstance(output, list) else []:
+            if not isinstance(item, dict) or item.get("type") != "message":
+                continue
+            parts = item.get("content")
+            for part in parts if isinstance(parts, list) else []:
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") == "refusal":
+                    return invalid
+                if part.get("type") == "output_text" and isinstance(part.get("text"), str):
+                    visible.append(part["text"])
+    else:
+        choices = data.get("choices")
+        choice = choices[0] if isinstance(choices, list) and choices else {}
+        if isinstance(choice, dict) and choice.get("finish_reason") != "content_filter":
+            msg = choice.get("message")
+            if (
+                isinstance(msg, dict)
+                and not msg.get("refusal")
+                and isinstance(msg.get("content"), str)
+            ):
+                visible.append(msg["content"])
+    return Receipt(
+        status="unknown",
+        error="invalid_envelope",
+        text=redact("\n".join(visible)),
+        actual=expected,
+        request_id=redact(str(data.get("id", "")))[:200],
+        usage=data["usage"] if isinstance(data.get("usage"), dict) else None,
+    )
+
+
+# Task-local capture lets the scheduler preserve partial SSE text when a campaign
+# deadline cancels an active stream. Never store reasoning or arbitrary event data.
+visible_stream = ContextVar("visible_stream", default=None)
+
+
+def interrupted(capture, error):
+    return Receipt(
+        status="unknown",
+        error=error,
+        text=redact("".join(capture.get("parts", []))),
+        **capture.get("fields", {}),
+    )
+
+
 async def streamed_receipt(response, expected):
     """Only a matching terminal event can complete a Responses request."""
     parts = []
     fields = {"request_id": redact(response.headers.get("x-request-id", ""))[:200]}
+    if (capture := visible_stream.get()) is not None:
+        capture.update(parts=parts, fields=fields)
     error = "interrupted_stream"
     data = []
     try:
@@ -158,6 +228,7 @@ async def streamed_receipt(response, expected):
             if item.get("model"):
                 fields["actual"] = redact(str(item["model"]))
                 if fields["actual"] != expected:
+                    parts.clear()
                     return Receipt(status="unknown", error="unverified_model", **fields)
             if kind == "response.output_text.delta":
                 if not isinstance(event["delta"], str):
@@ -171,6 +242,10 @@ async def streamed_receipt(response, expected):
                     result.text = redact("".join(parts))
                 return result.model_copy(update=fields)
             elif kind in ("response.failed", "error"):
+                if item.get("model") == expected and item.get("output"):
+                    partial = unpack(item, True)
+                    if partial.text:
+                        parts = [partial.text]
                 error = "response_failed"
                 break
     except (TimeoutError, httpx.HTTPError):
@@ -235,6 +310,38 @@ class Client:
         if response.status_code != 200 or SOL not in {m["id"] for m in response.json()["data"]}:
             raise ProblemError("Sol unavailable")
 
+    async def discover_paid(self, models):
+        """Verify pinned IDs. A missing window is unknown, never invented."""
+        requested = set(models)
+        if not requested or not requested <= {SOL, PROFESSOR}:
+            raise ProblemError("Unapproved paid discovery")
+        try:
+            response = await self.http.get(OA + "/models", headers=self.headers(True), timeout=25)
+            if response.status_code != 200:
+                raise ProblemError("Paid catalog refused: " + error_class(response))
+            found = {}
+            for row in response.json()["data"]:
+                mid = row["id"]
+                if mid not in requested:
+                    continue
+                window = row.get("context_window")
+                effort = "max" if mid == PROFESSOR else "xhigh"
+                if (
+                    mid in found
+                    or (window is not None and (type(window) is not int or window <= 0))
+                    or "text" not in row.get("input_modalities", ["text"])
+                    or effort not in row.get("supported_reasoning_efforts", [effort])
+                ):
+                    raise ProblemError("Incompatible paid catalog entry: " + mid)
+                found[mid] = window
+            if set(found) != requested:
+                raise ProblemError(
+                    "Unavailable paid models: " + ", ".join(sorted(requested - found.keys()))
+                )
+            return found
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+            raise ProblemError("Paid catalog unreachable or unexpected schema") from None
+
     async def generate(self, payload, *, professor=False, postdoc=False, sol=False):
         openai = professor or sol
         url = OA + "/responses" if openai else OM + "/chat/completions"
@@ -253,10 +360,14 @@ class Client:
             headers = self.headers(openai)
         except ProblemError:
             return Receipt(status="failed", error="credential")
+        data = None
         try:
             # A large reasoning allowance can take longer than a worker turn.
             options = {"timeout": None} if openai else {}
-            async with self.http.stream("POST", url, headers=headers, json=payload, **options) as r:
+            headers["Content-Type"] = "application/json"
+            async with self.http.stream(
+                "POST", url, headers=headers, content=encode(payload).encode(), **options
+            ) as r:
                 if r.status_code == 200 and "text/event-stream" in r.headers.get(
                     "content-type", ""
                 ):
@@ -279,7 +390,8 @@ class Client:
                     retry_after=redact(r.headers.get("retry-after", ""))[:60],
                     http_status=r.status_code,
                 )
-            receipt = unpack(r.json(), openai)
+            data = r.json()
+            receipt = unpack(data, openai)
             if (receipt.text or openai) and receipt.actual != payload["model"]:
                 return receipt.model_copy(
                     update={"status": "unknown", "error": "unverified_model", "text": ""}
@@ -288,4 +400,4 @@ class Client:
         except (TimeoutError, httpx.HTTPError):
             return Receipt(status="unknown", error="transport")
         except (ValueError, KeyError, IndexError, TypeError, AttributeError, ValidationError):
-            return Receipt(status="unknown", error="invalid_envelope")
+            return damaged_receipt(data, payload["model"])

@@ -1,0 +1,14 @@
+{
+  "question": "For fixed C>1 and large k, can the proposed weighted exact-conductor expansion be justified uniformly and its signed interval sum shown below 1/2 at every admissible prime endpoint M<=exp(Ck)? Isolate B=1 first.",
+  "definitions": "Let 1/2<theta<1 be fixed, y=M^theta, Q the product of primes through k, B=floor((M-floor(y)-1)/((k-1)Q))>=1. For primes k<p<=y let I_p(m) indicate p divides some M-jQm, 1<=j<k. Set u_p=(k-1)/p, g_p=(u_p-I_p)/(1-u_p), g_D=product over p dividing squarefree D, A_D=sum_{m=1}^B g_D(m). T counts positive m<=B with no hits. Test the candidate |sum c_D A_D-T|<=0.01, log D>Ck, with weights and upper cutoffs as in the supplied candidate. If the construction is unavailable, derive the necessary bounds independently.",
+  "established_inputs": "All terms exceed y, so avoidance is equivalent to primality on this slice. The distinct hit primes for each positive m divide the product of the k-1 terms, giving sum I_p log p <= Ck^2. If the proposed approximation holds and sum c_D A_D<1/2, integrality gives T=0. Neither premise is assumed.",
+  "attempts": {
+    "absolute mass": "An exp(o(k)) bound on absolute weighted mass for B=1 still allows contributions of order one.",
+    "complete periods": "Small full-period means do not bound a positive incomplete interval uniformly in its endpoint."
+  },
+  "countertest": "At m=0 no prime in the sieve hits. A method using only the upper bound on the log-product of hits cannot distinguish this case from an admissible survivor.",
+  "independent_diagnosis": "The previous Professor reduction and Sol audit leave the weighted signed correlation unresolved. Check the approximation and cutoffs as dependencies, never assume them. Distinguish failure of this approach from a counterexample to the original conjecture.",
+  "routine_dependencies": [],
+  "alternative_ready": false,
+  "hard_mathematics": true
+}

@@ -1,0 +1,358 @@
+"""Autonomous campaigns, one accountable consultation per exchange."""
+
+import json
+import re
+import time
+from collections import Counter
+from contextlib import closing
+
+from . import council, funding, reconciliation, swarm, threads
+from .credentials import ProblemError
+from .providers import PROFESSOR, ROSTER, SOL
+from .research_memory import SEED
+from .storage import Journal, digest, save, write
+from .theory import Theory, duplicate
+
+
+def memory(state, graph, author, tid):
+    return {
+        "instructions": SEED["instructions"],
+        **graph.packet(author),
+        **threads.dossier(state, graph, tid, author),
+    }
+
+
+def prepare(path, state, models, graph):
+    from .autonomous import exchange, next_council
+
+    cfg, runs = state["config"], state["runs"]
+    last = runs[-1] if runs else {}
+    if cfg["gap"] and last.get("stage") == "council" and not last.get("skip"):
+        reconciliation.refresh(state)
+        tid = last.get("assignment")
+        with closing(Journal(last["id"])) as parent:
+            for author in ("inkling", "deepseek"):
+                blocked = state.get("paid_stop") or state.get("paid_unavailable")
+                if parent.manifest["jobs"][0].get("isolated"):
+                    last["skip"] = "Independent branch remains isolated"
+                    break
+                mid = ROSTER[author]
+                gap, notes = threads.candidate(parent, mid)
+                if not notes:
+                    continue
+                if any(r.get("uncertain") and r.get("assignment") == tid for r in runs):
+                    blocked = "Uncertain paid receipt on this branch requires reconciliation"
+                prior = [
+                    r["question"] for r in runs if r.get("professor_calls") and r.get("question")
+                ]
+                original = json.loads(cfg["gap"])
+                changed = len(gap) >= 20 and not any(
+                    duplicate(gap, q) for q in [original["question"], *prior]
+                )
+                if prior and not changed:
+                    last["skip"] = "No distinct narrower Kimi gap"
+                    continue
+                student_texts = [v["text"] for v in notes.values()]
+                if any(
+                    r.get("developments") and not threads.advances(student_texts, r["developments"])
+                    for r in runs
+                    if r.get("charges")
+                ):
+                    last["skip"] = "Student findings repeat an earlier paid dossier"
+                    continue
+                budget = funding.plan(cfg, runs) if not blocked else None
+                if budget is None:
+                    last["skip"] = blocked or "No funded exchange remaining"
+                    if not tid:
+                        break
+                    # Kimi can still assess a specialist pair after the paid cap closes.
+                    budget = {**cfg, "flags": []}
+                if changed:
+                    original["independent_diagnosis"] += (
+                        "\nOriginal obligation: "
+                        + original["question"]
+                        + "\nTest the proposed narrower implication. Decline escalation if routine, "
+                        "unsupported, already settled or unrelated."
+                    )
+                    original["question"] = gap
+                save(path / "gap.json", original)
+                try:
+                    m = exchange(models, path, {**budget, "author": author}, parent.id)
+                except ProblemError as exc:
+                    last["skip"] = str(exc)
+                    continue
+                m.update(
+                    adaptive_context=True,
+                    paid_windows=state.get("paid_windows", {}),
+                    branch_consultation=changed,
+                    assignment=tid,
+                )
+                m["limits"]["input"] = funding.PAID_INPUT
+                m["limits"]["parallel"] = min(2, cfg["parallel"])
+                m["limits"]["calls"] += 7
+                if m.get("sol"):
+                    m["sol"]["reserve"] = cfg["funding"]["sol_cost"]
+                job = m["jobs"][0]
+                job["research_memory"] = memory(state, graph, mid, tid)
+                job["research_memory"]["student_developments"] = {
+                    k: v["text"] for k, v in notes.items()
+                }
+                if tid:
+                    entry = next(
+                        e
+                        for e in graph.interventions()
+                        if e["receipt"] == state["tasks"][tid]["thread"]
+                    )
+                    m["parent_claim"] = entry["claim"]
+                    m["council_parent"]["task_list"] = {
+                        "summary": entry["brief"]["summary"],
+                        "tasks": [state["tasks"][tid]["task"]],
+                    }
+                if budget["flags"]:
+                    last.pop("skip", None)
+                return m, "exchange"
+            last.setdefault("skip", "No usable Kimi and student evidence")
+    m = next_council(models, state)
+    threads.assign(state, graph, m)
+    for job in m["jobs"]:
+        if not job.get("isolated"):
+            mid = council.assignments(m)[job["id"]]["author"]
+            job["research_memory"] = memory(state, graph, mid, m.get("assignment"))
+            ranked = graph.frontier(mid)
+            questions = [r for r in ranked if r["kind"] in ("question", "obligation")]
+            if questions:
+                target = questions[m["swarm"]["index"] % len(questions)]
+                job["research_memory"]["related_open_question"] = target
+    return m, "council"
+
+
+async def direct(path, state, client, models):
+    from .autonomous import persist
+    from .cli import run_log, snapshot
+
+    cfg, runs = state["config"], state["runs"]
+    b = cfg["funding"]
+
+    async def discover():
+        requested = [mid for mid, k in ((SOL, "sol"), (PROFESSOR, "professor")) if b[k]]
+        try:
+            if hasattr(client, "discover_paid"):
+                state["paid_windows"] = await client.discover_paid(requested)
+            elif SOL in requested:
+                await client.discover_sol()
+            state.pop("paid_unavailable", None)
+        except ProblemError as exc:
+            state["paid_unavailable"] = str(exc)
+            state["next_discovery"] = time.time() + 300
+            persist(path, state)
+
+    if b:
+        await discover()
+    with closing(Theory(path)) as graph:
+        if not state.get("seeded"):
+            graph.inherit()
+            state["seeded"] = True
+            threads.register(state, graph)
+            persist(path, state)
+        while state["status"] == "running":
+            left = int(state["deadline"] - time.time())
+            if left <= 0 and (not runs or runs[-1].get("done")):
+                state["status"] = "Deadline reached"
+                break
+            if runs and not runs[-1].get("done"):
+                item = runs[-1]
+                log = Journal(item["id"])
+                if (
+                    log.manifest["catalog"] != snapshot(models)
+                    or digest(log.manifest) != item["digest"]
+                ):
+                    log.close()
+                    raise ProblemError("Catalog or frozen plan changed")
+            else:
+                if b and state.get("paid_unavailable") and time.time() >= state["next_discovery"]:
+                    await discover()
+                m, stage = prepare(path, state, models, graph)
+                if left <= m["limits"]["review_seconds"]:
+                    state["status"] = "Insufficient time before review reserve"
+                    break
+                m["limits"]["seconds"] = min(left, m["limits"]["seconds"])
+                log = Journal.create(m)
+                item = {
+                    "id": log.id,
+                    "stage": stage,
+                    "digest": digest(m),
+                    "assignment": m.get("assignment"),
+                    "planned": bool(m.get("professor_waves")),
+                }
+                runs.append(item)
+                persist(path, state)
+            log.deadline = min(log.deadline, state["deadline"])
+            unavailable = (
+                state.get("paid_unavailable") if log.manifest.get("allow_openai") else None
+            )
+            if unavailable or left <= 0 or any(r["status"] == "pending" for r in log.rows()):
+                item["skip"] = (
+                    unavailable or "Interrupted dispatch quarantined pending reconciliation"
+                )
+                log.close()
+                for panel in runs[:-1]:
+                    if not panel.get("done"):
+                        with closing(Journal(panel["id"])) as interrupted:
+                            panel.update(threads.snapshot(state, interrupted))
+                            panel["contributions"] = graph.ingest(interrupted)
+                            panel.update(
+                                done=True, skip="Recovered interrupted background evidence"
+                            )
+            else:
+                try:
+                    if log.manifest.get("allow_openai") and cfg["parallel"] >= 4:
+                        from .overlap import run
+
+                        await run(path, state, models, graph, client, log)
+                    else:
+                        await run_log(log, client)
+                except ProblemError as exc:
+                    item["skip"] = str(exc)
+            with closing(Journal(item["id"])) as done:
+                item.update(threads.snapshot(state, done))
+                if item["stage"] == "exchange":
+                    from .collaboration import field
+
+                    notes = done.manifest["jobs"][0]["research_memory"]["student_developments"]
+                    item["developments"] = [field(v, "CLAIM") or v for v in notes.values()]
+                item["contributions"] = graph.ingest(done)
+                threads.register(state, graph)
+                threads.account(state, item, done)
+                swarm.observe(done, state)
+                item["done"] = True
+                item["summary"] = (
+                    f"{len(done.rows())} requests, {item['contributions']} new candidate contributions, USD {item['reserved']:.4f} reserved"
+                )
+                results = [done.result("result/" + j["id"]) or {} for j in done.manifest["jobs"]]
+                if any(
+                    r.get("closed") or r.get("status") in ("candidate_proof", "candidate_disproof")
+                    for r in results
+                ):
+                    state["status"] = "Candidate ready for human verification"
+                if item["stage"] == "council":
+                    state["stale"] = 0 if item["contributions"] else state.get("stale", 0) + 1
+                    if state["stale"] >= 5:
+                        state["status"] = "Five councils without new developments"
+                if (
+                    not done.rows()
+                    and len(runs) >= 3
+                    and all(not r.get("models") for r in runs[-3:])
+                ):
+                    state["status"] = "No dispatchable providers"
+            persist(path, state)
+            save(path / "progress.json", dashboard(state))
+            report(graph, path, state)
+        persist(path, state)
+        save(path / "progress.json", dashboard(state))
+        report(graph, path, state)
+    print(state["status"], path / "report.md")
+
+
+def report(graph, path, state):
+    summary = graph.summary()
+    save(path / "theory.json", summary)
+    frontier = graph.frontier()
+    save(path / "frontier.json", frontier)
+    lines = [
+        "# Mathematical progress",
+        council.ERDOS_200,
+        "Model findings require independent verification. Novelty remains open.",
+        "## Supported partial results",
+    ]
+    for r in summary["supported"]:
+        lines.append(f"- {r['statement']} {r['hypotheses']} ({r['status']}, {r['source']})")
+    lines.append("## Next obligations")
+    for r in frontier[:8]:
+        lines.append(f"- {r['id']} · {r['statement']} — {r.get('gap', '')}")
+    lines.append("## Professor follow-up")
+    for key, t in state["tasks"].items():
+        lines.append(f"- {key} · {t['owner']} · {t['status']} · {t['task']['question']}")
+    write(path / "mathematics.md", "\n\n".join(lines) + "\n")
+
+
+def dashboard(state):
+    runs = state["runs"]
+    providers = {}
+    for r in runs:
+        for model, data in r.get("models", {}).items():
+            providers.setdefault(model, Counter()).update(data)
+    calls = sum(v["calls"] for v in providers.values())
+    useful = sum(r.get("contributions", 0) for r in runs)
+    reserved = sum(r.get("reserved", 0) for r in runs)
+    last = max((r.get("last_success", 0) for r in runs), default=0)
+    tasks = state.get("tasks", {})
+    return {
+        "status": state["status"],
+        "deadline": state["deadline"],
+        "providers": providers,
+        "funding": state["config"].get("funding"),
+        "reserved_usd": reserved,
+        "remaining_usd": state["config"]["usd"] - reserved,
+        "known_billed_usd": sum(sum(r.get("confirmed", {}).values()) for r in runs)
+        if any(r.get("confirmed") for r in runs)
+        else None,
+        "confirmed_charges": {r["id"]: r["confirmed"] for r in runs if r.get("confirmed")},
+        "paid_stop": state.get("paid_stop"),
+        "paid_unavailable": state.get("paid_unavailable"),
+        "paid_windows": state.get("paid_windows", {}),
+        "candidate_contributions": useful,
+        "per_100_calls": 100 * useful / calls if calls else None,
+        "per_reserved_usd": useful / reserved if reserved else None,
+        "qualifying": sum(bool(r.get("qualified")) for r in runs),
+        "planned": sum(bool(r.get("planned")) for r in runs),
+        "dispatched": sum(r.get("professor_calls", 0) for r in runs),
+        "completed": sum(r.get("completed", 0) for r in runs),
+        "valid_interventions": sum(r.get("success", 0) for r in runs),
+        "seconds_since_success": time.time() - last if last else None,
+        "tasks_generated": len(tasks),
+        "resolved": sum(t["status"] == "resolved" for t in tasks.values()),
+        "outstanding": sum(t["status"] in ("open", "review required") for t in tasks.values()),
+        "task_status": Counter(t["status"] for t in tasks.values()),
+        "assignments": tasks,
+        "threads": state.get("threads", {}),
+        "events": [
+            {
+                k: r[k]
+                for k in (
+                    "id",
+                    "skip",
+                    "errors",
+                    "uncertain",
+                    "handoff",
+                    "context_bytes",
+                    "question",
+                )
+                if r.get(k)
+            }
+            for r in runs
+            if any(r.get(k) for k in ("skip", "errors", "handoff", "context_bytes"))
+        ],
+        "groups": state.get("groups", {}),
+        "provider_windows": state.get("provider_windows", {}),
+    }
+
+
+def inspect_campaign(cid, command):
+    from .autonomous import ROOT
+
+    path = ROOT / cid
+    if not re.fullmatch("[a-f0-9]{16}", cid) or not (path / "state.json").is_file():
+        raise ProblemError("Unknown campaign")
+    state = json.loads((path / "state.json").read_text(encoding="utf8"))
+    if command in ("theory", "frontier"):
+        if not (path / "theory.db").is_file():
+            raise ProblemError("Historical campaign has no theory graph")
+        with closing(Theory(path, readonly=True)) as graph:
+            return graph.summary() if command == "theory" else graph.frontier()
+    for r in state["runs"]:
+        if "models" not in r:
+            with closing(Journal(r["id"])) as log:
+                r.update(threads.snapshot(state, log))
+                r["planned"] = bool(log.manifest.get("professor_waves"))
+    reconciliation.refresh(state)
+    return dashboard(state)

@@ -682,6 +682,15 @@ async def run_log(log, client):
 
 
 async def dispatch(a):
+    if a.command == "reconcile":
+        from .reconciliation import reconcile
+
+        return reconcile(a)
+    if a.command in ("health", "frontier", "theory", "professor-status"):
+        from .director import inspect_campaign
+
+        print(json.dumps(inspect_campaign(a.id, a.command), indent=2, ensure_ascii=False))
+        return
     if a.command == "autonomous":
         from .autonomous import launch
 
@@ -763,6 +772,11 @@ async def dispatch(a):
     if a.command == "bench" and a.action == "score":
         return score(a)
     if a.command == "resume":
+        from .autonomous import ROOT, launch
+
+        if (ROOT / a.id / "state.json").is_file():
+            a.resume = a.id
+            return await launch(a)
         log = Journal(a.id)
         if log.manifest["mode"] == "scripted":
             return await run_log(log, Scripted())

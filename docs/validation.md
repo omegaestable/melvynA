@@ -1,5 +1,21 @@
 # Implementation checks · 23 December 2026
 
+## Continuous research campaigns · offline
+
+This checkout exercised the original private journals read-only and wrote simulation evidence to pytest temporary directories. The historical dashboard reconstructed 1,037 requests, one task-bearing Professor answer, $29.304 reserved and the recorded handoff failure. No live discovery, paid inference, publication or Lean build was performed for this upgrade.
+
+| Acceptance checks | Evidence |
+| --- | --- |
+| 1, 12 · complete oversized handoff and historical regression | [Adaptive handoff tests](../tests/test_adaptive_handoff.py) replay the exact Kimi packet from run `58d59549596148f9`. Legacy accounting needed 38,324 bytes against 32,000. The canonical request measures 38,303 bytes. The historical Kimi window leaves a conservative 1,023,296 bytes after output and framing. Both student arguments, the full weighted brief and Sol audit survive. Larger synthetic examples also exercise reversible lemma partitions. |
+| 2–4 · persistent tasks, student improvement and two interventions | [Director tests](../tests/test_director.py) reopen serialized state and SQLite journals at two interruptions, verify the next dossier includes the previous assignment, Sol and a stronger student result, and check two distinct completed consultations. The two exchanges reserve $24.336 in simulation. |
+| 5–6 · recovery and duplicate protection | [Director](../tests/test_director.py), [handoff](../tests/test_adaptive_handoff.py) and [swarm](../tests/test_swarm.py) fixtures exercise a second journal seeking the same consultation, unknown billing, interrupted streams, empty or malformed answers, HTTP 524, timeout, overflow, worker reassignment and a concurrent panel during a pending paid call. Recording a billing reference leaves the original dispatch locked. |
+| 7, 11 · invalidation and inheritance | [Theory tests](../tests/test_theory.py) check transitive staleness, corrected replacements, sibling imports, family isolation, three original assignments, seven subsequent outcomes and finite exact-rational approximation values. The two private-journal regression tests require the local historical evidence. |
+| 8–9 · blind review of partial work | [Scope tests](../tests/test_swarm.py) and [exchange tests](../tests/test_adaptive_handoff.py) check identical anonymous review payloads, separate families and standalone passes that leave the full conjecture open. |
+| 10 · scaled rotation | [Swarm simulation](../tests/test_swarm.py) executed 1,500 student assignments, 40 Kimi assignments and 160 reviews across 20 pairs. Peak concurrency was within the asserted 32–48 range. No OpenAI reservation was made by those panels. Paid limits are tested separately in the director fixtures. |
+| 13 · regression suite | Run `.\.venv\Scripts\python.exe -m pytest -q`, `.\.venv\Scripts\ruff.exe check` and `.\.venv\Scripts\ruff.exe format --check`. The full local run passed 186 tests, including both private-journal regressions. |
+
+These are orchestration and finite-instance checks. Actual provider throughput, prices, paid context metadata and the correctness and novelty of the weighted reduction remain unverified. The next mathematical test is an independent derivation of the support deletion and the tail bound at the regime change, followed by a signed estimate on actual positive endpoints. See the [research program](erdos-200-weighted-program.md) for hypotheses and provenance.
+
 ## Connected research runner · offline
 
 The full offline suite passed 118 tests with `python -m pytest -q`. Ruff lint and formatting checks passed. The [collaboration fixtures](../tests/test_collaboration.py) use scripted agents and mock HTTP responses. They check that a derivation survives across panels and into Sol, that the second Sol response reaches Kimi, and that a fresh question and worker results reach the next Professor request after exhaustion. They also exercise duplicate reassignment, missing task coverage, oversized notes, a cut stream and an HTTP 524 with unknown usage. The repair author now receives the current brief. Reviewers remain isolated.

@@ -85,6 +85,14 @@ def test_campaign(tmp_path, monkeypatch, roster):
     log.close()
     run("--resume", path.name, "--live")
     assert read() == state
+    archive = auto.collect(auto.ROOT)
+    assert len(archive["notes"]) == 2
+    assert not archive["skipped"]
+    for author, notes in archive["notes"].items():
+        assert notes[0]["role"] == "Kimi"
+        assert notes[0]["run"] == state["runs"][-1]["id"]
+        assert auto.packet(archive, author)["research_memory"]["unverified_excerpts"]
+    assert not auto.packet(archive, "unrelated")["research_memory"]["unverified_excerpts"]
 
 
 def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
@@ -123,6 +131,7 @@ def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
     cfg = auto.options(args)
     state = {
         "config": cfg,
+        "archive": auto.collect(auto.ROOT),
         "runs": [],
         "seen": [],
         "memory": {},
@@ -161,6 +170,20 @@ def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
     with pytest.raises(InterruptedError):
         asyncio.run(auto.drive(tmp_path, state, client, roster))
     assert client.sol >= 2
+    observed = set()
+    for item in state["runs"][:2]:
+        log = Journal(item["id"])
+        for row in log.rows():
+            req = log.get(row["request"])
+            role = row["role"]
+            observed.add(role)
+            if role in ("referee_a", "referee_b"):
+                assert "research_memory" not in str(req)
+            elif role in ("analyst", "author", "postdoc", "sol", "professor", "strategy"):
+                assert "research_memory" in str(req), role
+                assert "0.525" in str(req)
+        log.close()
+    assert {"analyst", "postdoc", "sol", "professor", "referee_a", "referee_b"} <= observed
     assert 0 < state["runs"][1]["reserved"] <= 30
     assert state["runs"][2]["stage"] == "council"
     later = auto.remaining_plan(cfg, [{"stage": "exchange", "reserved": 26}])

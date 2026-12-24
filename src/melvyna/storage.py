@@ -159,13 +159,29 @@ class Journal:
                 >= self.limits["parallel"]
             ):
                 raise ProblemError("Pending requests occupy concurrency limit")
+            if role == "sol" and self.manifest.get("adaptive_context"):
+                claims = self.path.parents[1] / "consultations"
+                claims.mkdir(exist_ok=True)
+                lock_path = claims / ("sol." + digest(request))
+                owner = self.id + "/" + slot
+                try:
+                    with lock_path.open("x", encoding="ascii") as lock:
+                        lock.write(owner)
+                except FileExistsError:
+                    if lock_path.read_text(encoding="ascii") != owner:
+                        raise ProblemError("Sol request already reserved") from None
             if role == "professor":
                 # A second run must not spend again on the same exact problem.
                 claims = self.path.parents[1] / "consultations"
                 claims.mkdir(exist_ok=True)
                 key = digest(self.manifest["jobs"][0]["problem"])
                 lock_path = claims / key
-                if "feedback_comparison" in self.manifest:
+                if self.manifest.get("branch_consultation"):
+                    from .threads import lock_branch
+
+                    lock_branch(self, claims, key)
+                    lock_path = claims / (key + "." + digest(self.manifest["blocker"]["question"]))
+                elif "feedback_comparison" in self.manifest:
                     owner = self.manifest["feedback_comparison"]
                     if not (
                         self.manifest.get("professor_mode") == "feedback"

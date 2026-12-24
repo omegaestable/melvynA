@@ -4,12 +4,13 @@ import asyncio
 import time
 
 from .collaboration import MEMORY, Board
+from .context import request_bytes, worker_limit
 from .credentials import ProblemError
 from .domain import gate, parse_review
 from .evaluation import extract
 from .providers import ACTIVE, COUNCIL, PROFESSOR, REFEREE, ROSTER, Receipt
 from .roles import EXTRACT, POLICY, QUICK, card
-from .scheduler import limits, snapshot, worker_messages
+from .scheduler import limits, snapshot, worker_messages, worker_request
 from .storage import digest, encode, safe_input
 from .tooling import literature_search
 from .workflows import excerpt, family, lead, manuscript, professor_task_list
@@ -312,7 +313,9 @@ def assignments(m):
         seats = {k: author for k in (*SPECIALISTS, "author")}
         if m.get("students"):
             seats.update(dict.fromkeys(EXTRA, author))
-        seats.update(dict.fromkeys(m.get("additional_roles", {}), author))
+        seats.update(
+            dict.fromkeys(job.get("specialist_roles", m.get("additional_roles", {})), author)
+        )
         reviewers = [m["pool"][1 - i], m["pool"][2]]
         if len(result) % 2:
             reviewers.reverse()
@@ -324,8 +327,19 @@ def assignments(m):
 def note_packet(s, system, job, key, notes, board, role, extra=None):
     name = job["id"]
     packet = {"original": job["problem"], "focus": job["focus"], key: {}, **(extra or {})}
+    if "research_memory" in job:
+        packet["research_memory"] = job["research_memory"]
 
     def fits(trial):
+        if s.manifest.get("adaptive_context"):
+            model = s.manifest["postdoc"] if role == "postdoc" else board.author
+            if model not in s.models:
+                return False
+            output = s.cap["output"]
+            if role == "author":
+                output = s.cap.get("draft_review_output", output)
+            req = worker_request(s, model, system, trial, output=output)
+            return request_bytes(req) <= worker_limit(s, model, output)
         return len(encode(worker_messages(system, trial)).encode()) + 128 <= s.cap["input"]
 
     if role in WAVES[0]:
@@ -362,7 +376,12 @@ def note_packet(s, system, job, key, notes, board, role, extra=None):
 
 
 async def run(s):
+    from . import swarm
+
     m = s.manifest
+    adaptive = m.get("swarm")
+    if adaptive and adaptive["signature"] != swarm.signature():
+        raise ProblemError("Swarm role cards changed")
     if s.log.result("continuation"):
         raise ProblemError("This council has a separate continuation. Resume the child run only.")
     expanded = bool(m.get("students"))
@@ -374,8 +393,8 @@ async def run(s):
     boards = {}
     supplied = {}
 
-    async def ask(j, role, mid, system, packet):
-        slot = j["id"] + "/" + role
+    async def ask(j, role, mid, system, packet, *, diagnostic=None):
+        slot = j["id"] + "/" + (diagnostic or role)
         local = packet.get("notes", packet.get("attempts", {}))
         supplied[slot] = [
             *(j["id"] + "/" + k for k in local if k != "prior_panel"),
@@ -400,9 +419,13 @@ async def run(s):
         print(slot, mid, r.status, r.error, flush=True)
         return r
 
-    async def specialist(j, role, mid, notes, board):
+    async def specialist(j, role, mid, notes, board, reassignment=None):
         task = {**SPECIALISTS, **EXTRA, **m.get("additional_roles", {})}[role]
         system = POLICY + "\n" + task + "\n" + BRIEF
+        if adaptive:
+            system = POLICY + "\n" + task + "\n" + swarm.CONTRIBUTION
+            if role not in WAVES[0]:
+                system += f"\nTake the {j['team']} side. Work in at most 350 words."
         if m.get("professor_brief") and notes:
             system += "\n" + FOLLOWUP[mid]
         if notes:
@@ -412,7 +435,7 @@ async def run(s):
             + MEMORY
             + "\nUse local role names as IDs. Follow any reassignment before repeating a known result."
         )
-        extra = {}
+        extra = {"reassignment": reassignment} if reassignment else {}
         if role == "literature" and search:
             extra["unverified_leads"] = [
                 {
@@ -452,7 +475,10 @@ async def run(s):
                 slot = name + "/" + role
                 board.add(slot, seats[role], contribution, supplied[slot])
 
-        for index, wave in enumerate(m.get("campaign_waves", WAVES)):
+        if adaptive:
+            await swarm.pipeline(s, j, specialist, seats, board, publish)
+            s.log.checkpoint(f"work/{name}/0", dict(notes))
+        for index, wave in enumerate(() if adaptive else m.get("campaign_waves", WAVES)):
             if not all(s.log.result(f"seat/{name}/{role}") for role in wave):
                 await s.wait_for_specialists(name, index, seats["author"])
             replies = await asyncio.gather(
@@ -462,6 +488,8 @@ async def run(s):
                 publish(role, r)
             s.log.checkpoint(f"work/{name}/{index}", dict(notes))
         system = POLICY + "\n" + SPECIALISTS["postdoc"] + "\n" + POSTDOC_BRIEF + "\n" + MEMORY
+        if adaptive:
+            system += "\n" + swarm.CONTRIBUTION
         consult = ask(
             j,
             "postdoc",
@@ -485,6 +513,13 @@ async def run(s):
             for role, reply in zip(roles, replies):
                 publish(role, reply)
         system = card("author") + "\n" + AUTHOR
+        if adaptive:
+            system = POLICY + "\n" + swarm.AUTHOR
+            if m.get("assignment") and not j.get("isolated"):
+                system += (
+                    "\nOnly if the manuscript directly answers the priority assignment, "
+                    "include its opaque ID " + m["assignment"] + " in the body."
+                )
         packet = note_packet(s, system, j, "notes", notes, board, "author")
         draft = await ask(j, "author", seats["author"], system, packet)
         if draft.status == "ok":
@@ -497,7 +532,7 @@ async def run(s):
         if not handoff:
             handoff = {name + "/" + k: v for k, v in notes.items()}
         s.log.checkpoint("handoff/" + name, handoff)
-        if not body and (handoff or notes):
+        if not adaptive and not body and (handoff or notes):
             details = {k: excerpt(v, 850) for k, v in notes.items() if k != "prior_panel"}
             if fragment := lead(draft, 3500):
                 details["unfinished draft"] = fragment
@@ -507,11 +542,17 @@ async def run(s):
                     f"{k}\n{v}" for k, v in details.items()
                 )
 
-        async def inspect(role):
+        scope = swarm.scope(intent, body) if adaptive else "completeness"
+
+        async def inspect(role, diagnostic=None):
+            if adaptive and not body:
+                # An absent manuscript cannot receive a blind verdict. Keep the full
+                # working notes local, including attribution and the assignment.
+                return None
             packet = {"original": j["problem"]}
             if body:
                 packet["manuscript"] = body
-                system = card(role) + "\n" + QUICK
+                system = swarm.review(role, diagnostic or scope) + "\n" + QUICK
             else:
                 packet["focus"] = j["focus"]
                 system = (
@@ -521,17 +562,23 @@ async def run(s):
                     + "\n"
                     + SPECIALISTS["skeptic" if role == "referee_b" else "lemma_prover"]
                 )
-            r = await ask(j, role, seats[role], system, packet)
+            r = await ask(j, role, seats[role], system, packet, diagnostic=diagnostic)
             if body and r.status == "ok":
                 return parse_review(r.text, j["problem"], body, role, family(seats[role]))
 
         referees = ("referee_a", "referee_b")
         reports = [r for r in await asyncio.gather(*(inspect(role) for role in referees)) if r]
+        diagnostics = {}
+        if adaptive and adaptive["diagnostics"] and body:
+            kinds = ("applicability", "novelty")
+            checks = await asyncio.gather(*(inspect(r, k) for r, k in zip(referees, kinds)))
+            diagnostics = {k: r.model_dump() if r else None for k, r in zip(kinds, checks)}
         contributors = {family(seats[k]) for k in ("author", *notes) if k in seats}
         if any(k.endswith("/postdoc") for k in supplied[name + "/author"]):
             contributors.add(family(m["postdoc"]))
         independent = len(reports) == 2 and len({r.family for r in reports} - contributors) == 2
-        passed = gate(j["problem"], body, reports, contributors) and intent in ("proof", "disproof")
+        checked = gate(j["problem"], body, reports, contributors)
+        passed = checked and intent in ("proof", "disproof")
         status = (
             "candidate_" + intent
             if passed
@@ -553,6 +600,12 @@ async def run(s):
             "review": [r.model_dump() for r in reports],
             "closed": passed,
         }
+        if adaptive:
+            result.update(
+                review_scope=scope,
+                standalone_pass=checked and intent == "partial" and draft.status == "ok",
+                diagnostics=diagnostics,
+            )
         if not independent:
             result["interruption"] = "Two independent reviewer families unavailable. No promotion."
         s.log.checkpoint("result/" + name, result)
@@ -569,4 +622,17 @@ async def run(s):
                 pair[seat["model"]] = seat["error"] or seat["status"]
             paired.append(pair)
     s.log.checkpoint("matched", paired)
+    if adaptive:
+        s.log.checkpoint(
+            "provider_windows",
+            {
+                mid: {
+                    **(s.lanes[mid].snapshot() if mid in m["pool"][:2] else {}),
+                    "retry_at": s.retry_at[mid],
+                    "failures": s.failures[mid],
+                    "rate_limited": mid in s.rate_limited,
+                }
+                for mid in (*m["pool"], m["postdoc"])
+            },
+        )
     s.log.verify()

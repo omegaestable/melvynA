@@ -1,0 +1,84 @@
+"""Freeze independent upper bounds. Never recycle reservations on missing usage."""
+
+import math
+
+from .credentials import ProblemError
+from .providers import PROFESSOR_MAX, SOL_OUTPUT
+
+PAID_INPUT = 96000
+
+
+def allocation(a):
+    if not 1 <= a.professor_waves <= 100 or (a.professor_waves != 1 and not a.price_ceiling):
+        raise ProblemError("Choose 1–100 campaign waves with Professor rates")
+    if not a.allow_openai:
+        if a.sol_usd is not None or a.professor_usd is not None:
+            raise ProblemError("Allocations require OpenAI authorization")
+        return {}
+
+    def cost(rates, output):
+        if not rates:
+            return 0
+        value = (rates[0] * PAID_INPUT + rates[1] * output) / 1e6
+        if not math.isfinite(value) or value <= 0:
+            raise ProblemError("Unusable rate ceiling")
+        return value
+
+    p = cost(a.price_ceiling, PROFESSOR_MAX)
+    s = cost(a.sol_price_ceiling, SOL_OUTPUT)
+    for amount, price in ((a.sol_usd, s), (a.professor_usd, p)):
+        if amount is not None and (not price or not math.isfinite(amount) or amount <= 0):
+            raise ProblemError("Allocations require positive finite amounts and matching rates")
+    if (a.professor_usd or 0) + (a.sol_usd or 0) > a.usd:
+        raise ProblemError("Combined allocations exceed --usd")
+    requested = a.professor_waves if p else 0
+    waves = requested
+    while waves and (
+        waves * p > (a.professor_usd or (a.usd - (a.sol_usd or 0)))
+        or waves * 3 * s > (a.sol_usd or (a.usd - (a.professor_usd or waves * p)))
+    ):
+        waves -= 1
+    if (p and not waves) or (not p and 2 * s > (a.sol_usd or a.usd)):
+        raise ProblemError(
+            f"Insufficient allocation. One exchange needs USD {p + (3 if p else 2) * s:.6f}"
+        )
+    professor = a.professor_usd or waves * p
+    sol = (a.sol_usd or a.usd - professor) if s else 0
+    return {
+        "requested": requested,
+        "waves": waves,
+        "professor": professor,
+        "sol": sol,
+        "professor_cost": p,
+        "sol_cost": s,
+        "input_bytes": PAID_INPUT,
+    }
+
+
+def plan(cfg, runs, *, eligible=True):
+    if not cfg["flags"]:
+        return cfg
+    b = cfg["funding"]
+    used = {
+        role: math.fsum(r.get("charges", {}).get(role, 0) for r in runs)
+        for role in ("professor", "sol")
+    }
+    remaining = cfg["usd"] - math.fsum(r["reserved"] for r in runs)
+    n = b["waves"] - sum(r.get("professor_calls", 0) for r in runs)
+    p, s = b["professor_cost"], b["sol_cost"]
+    available = b["sol"] - used["sol"]
+    paid = (
+        eligible
+        and n > 0
+        and p <= b["professor"] - used["professor"] + 1e-9
+        and available + 1e-9 >= 3 * s
+        and remaining + 1e-9 >= p + 3 * s
+    )
+    if not paid and (not s or available + 1e-9 < (2 + 3 * n) * s or remaining < 2 * s):
+        return None
+    flags = ["--allow-openai", "--usd", str(remaining)]
+    for key, enabled in (("--price-ceiling", paid), ("--sol-price-ceiling", s)):
+        if enabled:
+            i = cfg["flags"].index(key)
+            flags.extend(cfg["flags"][i : i + 3])
+    return {**cfg, "flags": flags}

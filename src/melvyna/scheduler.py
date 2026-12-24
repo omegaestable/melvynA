@@ -4,6 +4,7 @@ import time
 from email.utils import parsedate_to_datetime
 
 from .collaboration import MEMORY, SOL_BRIEF
+from .context import paid_limit, request_bytes, worker_limit
 from .credentials import ProblemError
 from .providers import (
     COUNCIL,
@@ -15,6 +16,8 @@ from .providers import (
     SOL_OUTPUT,
     Model,
     Receipt,
+    interrupted,
+    visible_stream,
 )
 from .roles import POLICY, PROFESSOR_BRIEF, PROFESSOR_MODE
 from .storage import Journal, digest, encode, safe_input
@@ -26,6 +29,16 @@ def worker_messages(system, packet):
         {"role": "user", "content": packet if isinstance(packet, str) else encode(packet)}
     )
     return messages
+
+
+def worker_request(s, model, system, packet, *, output=None, effort=None):
+    return {
+        "model": model,
+        "messages": worker_messages(system, packet),
+        "stream": False,
+        "max_tokens": s.cap["output"] if output is None else output,
+        **s.models[model].options(s.manifest.get("effort") if effort is None else effort),
+    }
 
 
 def snapshot(models):
@@ -92,6 +105,13 @@ class Scheduler:
             )
             for mid in self.models
         }
+        if plan := self.manifest.get("swarm"):
+            from .swarm import Window
+
+            for mid in self.manifest["pool"][:2]:
+                self.lanes[mid] = Window(
+                    self.manifest["model_parallel"][mid], plan["provider_windows"].get(mid, {})
+                )
         self.retry_budget = self.cap.get("http_retry_budget", 0)
         self.retry_used = sum("/http-retry-" in row["slot"] for row in journal.rows())
         self.retry_lock = asyncio.Lock()
@@ -99,10 +119,20 @@ class Scheduler:
         self.failures = dict.fromkeys(self.models, 0)
         self.retry_at = dict.fromkeys(self.models, 0.0)
         self.rate_limited = set()
+        for mid, health in self.manifest.get("swarm", {}).get("provider_windows", {}).items():
+            if mid in self.models:
+                self.retry_at[mid] = health.get("retry_at", 0)
+                self.failures[mid] = health.get("failures", 0)
+                if health.get("rate_limited"):
+                    self.rate_limited.add(mid)
         self.probes = {mid: asyncio.Lock() for mid in self.models}
         for row in sorted(journal.rows(), key=lambda r: r["finished"] or 0):
             if row["receipt"] and row["role"] not in ("professor", "sol"):
-                self.observe(row["model"], journal.get(row["receipt"]), row["finished"])
+                value = journal.get(row["receipt"])
+                self.observe(row["model"], value, row["finished"])
+                lane = self.lanes.get(row["model"])
+                if hasattr(lane, "record"):
+                    lane.record(row["finished"] - row["started"], row["status"], outage(value))
 
     def observe(self, model, receipt, finished):
         self.rate_limited.discard(model)
@@ -163,17 +193,10 @@ class Scheduler:
             if effort is not None and effort != self.manifest["effort"]:
                 raise ProblemError("Cannot change frozen effort")
             effort = self.manifest["effort"]
-        messages = worker_messages(system, packet)
         output = self.cap["output"]
         if role in ("author", "referee_a", "referee_b"):
             output = self.cap.get("draft_review_output", output)
-        req = {
-            "model": model,
-            "messages": messages,
-            "stream": False,
-            "max_tokens": output,
-            **entry.options(effort),
-        }
+        req = worker_request(self, model, system, packet, output=output, effort=effort)
         if (
             self.manifest["kind"] == COUNCIL
             and role != "postdoc"
@@ -212,12 +235,28 @@ class Scheduler:
                 return receipt
             finally:
                 prior.close()
-        if len(encode(messages).encode()) + 128 > min(
-            self.cap["input"], entry.context_window - output
-        ):
+        if self.manifest.get("adaptive_context"):
+            if not self.preflight(slot, req, worker_limit(self, model, output)):
+                return Receipt(status="failed", error="context_overflow")
+        elif request_bytes(req["messages"]) + 128 > worker_limit(self, model, output):
             raise ProblemError("Input exceeds conservative byte bound")
         receipt = await self._worker(slot, role, req)
         return await self._retry_http(slot, role, req, receipt)
+
+    def preflight(self, slot, req, ceiling):
+        size = request_bytes(req)
+        if self.manifest.get("adaptive_context"):
+            self.log.checkpoint(
+                "context/" + slot,
+                {
+                    "model": req["model"],
+                    "request_bytes": size,
+                    "limit_bytes": ceiling,
+                    "output_reserved": req.get("max_tokens", req.get("max_output_tokens")),
+                    "fits": size <= ceiling,
+                },
+            )
+        return size <= ceiling
 
     def _stop(self, role):
         review = role in ("referee_a", "referee_b", "checker", "calibration", "baseline")
@@ -317,8 +356,12 @@ class Scheduler:
         saved = self.log.reserve(slot, role, req, cost)
         if saved:
             return Receipt.model_validate(saved)
+        capture = {}
+        token = visible_stream.set(capture)
         try:
-            duration = None if role in ("professor", "sol") else min(600, stop - time.time())
+            duration = stop - time.time()
+            if role not in ("professor", "sol"):
+                duration = min(600, duration)
             async with asyncio.timeout(duration):
                 if role == "sol":
                     receipt = await self.client.generate(req, sol=True)
@@ -327,12 +370,23 @@ class Scheduler:
                 else:
                     receipt = await self.client.generate(req, professor=role == "professor")
         except TimeoutError:
-            receipt = Receipt(status="unknown", error="timeout")
+            receipt = interrupted(capture, "timeout")
+        except asyncio.CancelledError:
+            self.log.finish(slot, interrupted(capture, "interrupted_stream").model_dump())
+            raise
         except ProblemError:
             receipt = Receipt(status="failed", error="configuration")
+        finally:
+            visible_stream.reset(token)
         value = self.log.finish(slot, receipt.model_dump())
         if role not in ("professor", "sol"):
             self.observe(req["model"], value, time.time())
+            lane = self.lanes[req["model"]]
+            if hasattr(lane, "record"):
+                row = self.log.call(slot)
+                lane.record(
+                    row["finished"] - row["started"], row["status"], outage(value), row["finished"]
+                )
         return Receipt.model_validate(value)
 
     def sol_request(self, packet):
@@ -368,7 +422,9 @@ class Scheduler:
         rate_in, rate_out = plan["rates"]
         cost = (self.cap["input"] * rate_in + SOL_OUTPUT * rate_out) / 1_000_000
         req = self.sol_request(packet)
-        if not 0 < cost == plan["reserve"] or len(encode(req).encode()) > self.cap["input"]:
+        if not 0 < cost == plan["reserve"] or not self.preflight(
+            "research/sol/" + phase, req, paid_limit(self, SOL, SOL_OUTPUT)
+        ):
             raise ProblemError("Sol exchange exceeds frozen limits")
         async with self.sem:
             return await self._dispatch("research/sol/" + phase, "sol", req, cost)
@@ -378,13 +434,23 @@ class Scheduler:
         if prior:
             value["prior_waves"] = prior
         mode = self.manifest.get("professor_mode", "research")
+        brief = PROFESSOR_BRIEF
+        if self.manifest.get("adaptive_context") and mode == "research":
+            brief = brief.replace("under\n12000 UTF-8 bytes total", "with a complete derivation")
+            brief += (
+                "\nPut common definitions and exact hypotheses first in retained. Then use "
+                "2 to 4 self-contained sections starting on separate lines LEMMA <id>: "
+                "with ASCII IDs. Restate each needed premise, identify dependencies, give "
+                "the complete proof, and assign each section a test. Aim under 40000 UTF-8 "
+                "bytes total. Do not abbreviate an essential derivation to meet this target."
+            )
         return {
             "model": PROFESSOR,
             "reasoning": {"effort": "max"},
             "store": False,
             "stream": True,
             "max_output_tokens": output_cap,
-            "instructions": PROFESSOR_BRIEF + "\n" + PROFESSOR_MODE[mode],
+            "instructions": brief + "\n" + PROFESSOR_MODE[mode],
             "input": encode(value),
         }
 
@@ -436,7 +502,7 @@ class Scheduler:
             )
         )
         req = self.professor_request(blocker, output_cap, prior)
-        if len(encode(req).encode()) > self.cap["input"]:
+        if not self.preflight(slot, req, paid_limit(self, PROFESSOR, output_cap)):
             raise ProblemError("Blocker too large")
         async with self.sem:
             return await self._dispatch(slot, "professor", req, cost)

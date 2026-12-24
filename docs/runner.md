@@ -221,8 +221,41 @@ Read `.melvyn/campaigns/ID/report.md` for findings, reservations and links. Afte
 
 ### Six-hour continuous preset
 
-From the repository root, use `.\erdos-six-hours.cmd` to preview or `.\erdos-six-hours.cmd --live` to start. The launcher uses the local curated `.melvyn/e200-absolute-endpoint-blocker.json` and the existing virtual environment. These private inputs are local to this checkout. Resume with `.\.venv\Scripts\melvyna.exe autonomous --resume ID --allow-openai --live`. Run in a terminal that will stay open. Starting the launcher again creates a separate campaign and budget.
+Run `.\erdos-six-hours.cmd` from this checkout for a credential-free preview. Add `--live` only after checking the account's rates and Open Math OS quota. This is a native Python process that can run without Codex. Leave the terminal running. The equivalent command is
 
-Continuous mode ignores the ordinary council count. Each rotation has 10 pairs, each with 50 student assignments, two Kimi postdocs and four independent reviews. The ceiling is 24 simultaneous council calls. A pair can trigger a separate research exchange with Kimi and Sol before the next pair. The exact-question consultation lock permits one Professor consultation with up to three qualified waves, including reassessment between waves. If no Professor call was dispatched, a later pair can still qualify while funds remain. Unresolved paid responses require reconciliation. Later Sol exchanges use the unused reservation balance. Council work can continue after the paid allowance is spent.
+```powershell
+.\.venv\Scripts\melvyna.exe autonomous --erdos-200 --continuous --hours 6 --students 1500 --postdocs 40 --parallel 48 --blocker examples/erdos200/weighted.json --allow-openai --usd 50 --professor-usd 38 --sol-usd 12 --price-ceiling 16 60 --sol-price-ceiling 4 15 --professor-waves 4 --live
+```
 
-The preset assumes input/output ceilings of 4/15 for Sol and 16/60 for the Professor in USD per million tokens. Confirm rates with your account before launch. The $30 limit is a local OpenAI reservation budget using these rates. Open Math OS usage is separate. At these rates the maximum initial exchange reserves $28.216. The deadline stops new dispatches, subject to the review reserve. In-flight requests may finish later. Candidates, provider failures and five successive pairs without distinct results can end the campaign early. Assignment counts describe capacity, not guaranteed throughput.
+The rates are example ceilings in USD per million input and output tokens. The runner reserves 96,000 input units for each paid request and up to 128,000 Astra or 40,000 Sol output tokens. At these rates a Professor slot reserves $9.216 and a Sol slot $0.984. Four full exchanges with three Sol calls each reserve $48.672. Six would need $73.008. The preview reports how many full waves fit and rejects a plan that cannot fund even one. Sol and Professor reservations stay in separate allocations. A failed development can consume Sol funds and reduce the remaining number of complete exchanges. Unused estimates never replenish the cap. Open Math OS quota is separate. Wall time, discovery, rate limits, incomplete dossiers and mathematical gates all affect actual capacity.
+
+A full rotation comprises 20 matched pairs with 37 and 38 student assignments per pair member. It includes 40 Kimi postdocs, 80 blind correctness reviews and 80 additional applicability and novelty checks, up to 1,700 worker calls before exchanges. The two extra diagnostics per panel are enabled by specifying `--students`. Choose even populations with 2–100 postdocs, 20–200 students per postdoc on average, at most 3,000 students and parallelism 1–64. Actual concurrency grows or falls with measured completions, latency and provider errors. GLM has one review lane. During a long paid dispatch with at least four configured slots, further worker pairs can use all but two slots. They feed the graph and do not initiate paid calls. The next exchange waits for the foreground work and any current pair. A deadline, candidate for human review or five foreground councils without new contributions can end the campaign.
+
+### Inspect and recover
+
+```powershell
+melvyna health CAMPAIGN
+melvyna professor-status CAMPAIGN
+melvyna frontier CAMPAIGN
+melvyna theory CAMPAIGN
+melvyna usage
+melvyna resume CAMPAIGN --allow-openai --live
+```
+
+The two status verbs show the same local dashboard, including pending journal rows. `usage` aggregates the local live journals. The campaign folder holds `state.json`, `progress.json`, `theory.db`, `frontier.json`, `theory.json`, `mathematics.md` and a linked `report.md`. Snapshots refresh after stages. A successful intervention means a parsed task-bearing answer. Productivity counts distinct candidate developments with a gap and derivation, per 100 calls and per reserved OpenAI dollar. Neither metric certifies a theorem. Known charges come from operator evidence. Usage-based estimates use the configured ceilings. Unknown charges retain their full reservation.
+
+Resume the campaign ID, never a child journal. A crash with a pending dispatch quarantines that stage. Unknown paid outcomes block further spending on that assignment while independent research continues. After checking the provider account, record the actual charge for a finished stage with a non-secret reference, for example
+
+```powershell
+melvyna reconcile CAMPAIGN --run RUN --slot consult --billed-usd 0.00 --reference PROVIDER_RECEIPT
+```
+
+Use zero only for confirmed zero billing. This immutable annotation cannot refund a reservation, retry a generation or erase a lock. A charge exceeding the ceiling blocks new paid planning. An interrupted campaign retains its original deadline and authorizations. Completed campaigns stay closed.
+
+### Theory and research continuity
+
+See the [weighted-conductor program](erdos-200-weighted-program.md) for the exact unverified reduction, pinned Professor derivation, associated assignments, Sol audit and open tests. New continuous campaigns seed a local graph from curated results, the verified historical journal where available and finished sibling graphs. Each node has provenance, premises and a status. Corrections and refutations invalidate recorded dependents. Unreported mathematical dependencies cannot be inferred reliably. The legacy archive of excerpts remains available for older workflows. Continuous workers receive family-specific claim cards with whole premise chains and the selected task. Isolated alternatives receive neither. Blind reviewers receive the target and anonymous candidate alone. Two independent passing reports record a review milestone only. They cannot establish truth, originality or a Lean build.
+
+The initial group weights are 40% development, 20% open obligations, 15% verification, 15% alternatives and 10% computation. Distinct reviewed results increase a group's share. Stalled groups rest for ten pair indices. A Professor assignment receives a stable ID, constructive and adversarial teams, Kimi oversight and a record of attempts. A reported resolution requires further review. A changed Kimi gap, new student evidence and a fresh confirmed hard mathematical diagnosis can qualify a subsequent exchange. Model IDs, panel numbers and run IDs alone cannot unlock repeated spending. Similarity is heuristic. Ambiguous requests never receive automatic paid retries.
+
+Worker preflight measures serialized UTF-8 bytes against discovered windows with output and framing reserves. Paid discovery verifies pinned IDs and records any reported window. Missing paid context metadata leaves the conservative authorization ceiling in force. Byte accounting is exact for the serialized body and conservative for token counts. Complete arguments stay local. The handoff can drop uncited background cards and split explicitly labeled self-contained lemmas with a lossless reconstruction check. Mathematical independence still needs review. An indivisible argument beyond the available ceiling is recorded for decomposition. Historical campaigns retain their existing workflow on resume.
