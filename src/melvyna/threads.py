@@ -42,6 +42,8 @@ def assign(state, graph, m):
 
     queue = []
     for i, t in state["tasks"].items():
+        if state.get("obligations", {}).get(i, {}).get("stale", 0) >= 2:
+            continue
         claim = state["threads"][t["thread"]]["claim"]
         if graph.get(claim)["status"] in INACTIVE:
             t["status"] = "stale"
@@ -84,6 +86,9 @@ def dossier(state, graph, tid, author):
 
 
 def account(state, item, log):
+    from .packets import record
+
+    record(state, log)
     tid = item.get("assignment")
     if tid and item["stage"] == "council":
         task = state["tasks"][tid]
@@ -163,6 +168,11 @@ def candidate(log, author):
             text = reply["text"].strip()
             if role == "postdoc":
                 gap = field(text, "GAP")
+                if not gap and log.manifest.get("obligation"):
+                    card = log.result("card/" + row["slot"]) or {}
+                    gaps = [f["value"] for f in card.get("fields", []) if f["label"] == "GAP"]
+                    if len(gaps) == 1 and len(gaps[0]) <= 2000:
+                        gap = gaps[0]
             elif text and not field(text, "REPEATS"):
                 notes[row["slot"]] = {"text": text, "receipt": row["receipt"]}
     return gap, notes

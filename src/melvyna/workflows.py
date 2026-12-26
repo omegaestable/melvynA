@@ -186,7 +186,7 @@ async def reviews(s, job, candidate, version, contributors):
             from .swarm import review, scope
 
             intent = s.log.result(f"candidate/{job['id']}/{version}")["intent"]
-            kind = scope(intent, candidate)
+            kind = "completeness" if s.manifest.get("solution") else scope(intent, candidate)
             system = review(role, kind)
             s.log.checkpoint("scope/" + slot, {"scope": kind, "sha256": digest(candidate)})
         r = await s.ask(slot, role, seats[role], system, packet)
@@ -898,7 +898,17 @@ async def solve(s, job):
         if m.get("blocker"):
             contributors.add(family(m["postdoc"]))
             exchange.register_routes(routes, ready, supplied)
-            latest_brief = await exchange.run(packet)
+            try:
+                latest_brief = await exchange.run(packet)
+            except ProblemError as exc:
+                if not m.get("source_council") or str(exc) not in (
+                    "Time reserve reached",
+                    "Professor gate closed",
+                    "A consultation is already reserved for this problem",
+                ):
+                    raise
+                s.log.checkpoint("exchange/stopped", {"reason": str(exc)})
+                latest_brief = exchange.latest
             routes = [entry["text"] for entry in exchange.board.notes.values()]
         workshop_fallback = (
             m.get("workshop_parent") and latest_brief is None and not exchange.history
@@ -910,7 +920,9 @@ async def solve(s, job):
             system += "\n" + SYNTHESIS
             if is_workshop and m["version"] == 8:
                 system += "\n" + WORKSHOP_DRAFT
-            if m.get("adaptive_context"):
+            if m.get("solution"):
+                system = m["solution"]["author"]
+            elif m.get("adaptive_context"):
                 system += (
                     "\nFor a partial manuscript, state KIND: lemma, KIND: reduction or KIND: "
                     "counterexample on the second line. Isolate a standalone claim for review."
@@ -925,7 +937,7 @@ async def solve(s, job):
                         system,
                         {
                             "original": problem,
-                            "missing": "Oversized advice. Prove only independent partial claims.",
+                            "missing": "Oversized advice. Solve independently from the original statement.",
                         },
                         key="proposed_routes",
                     )
@@ -958,7 +970,9 @@ async def solve(s, job):
         else:
             raise ProblemError("author failed: " + (draft.error or draft.status))
 
-    for version in (1, 2):
+    solution = m.get("solution")
+    versions = solution["versions"] if solution else 2
+    for version in range(1, versions + 1):
         if not candidate:
             raise ProblemError("Missing manuscript")
         base = f"{name}/{version}"
@@ -1007,7 +1021,10 @@ async def solve(s, job):
                 independent_pair=len(reports) == 2
                 and len({r.family for r in reports} - contributors) == 2,
                 review_scope=(s.log.result("scope/" + base + "/referee_a") or {}).get("scope"),
-                standalone_pass=passed and disposition == "partial" and draft.status == "ok",
+                standalone_pass=not solution
+                and passed
+                and disposition == "partial"
+                and draft.status == "ok",
             )
         if disposition == "partial" and m.get("adaptive_context"):
             result["standalone_review"] = {
@@ -1035,21 +1052,27 @@ async def solve(s, job):
             or m["kind"] == "audit"
             or m.get("compact")
             or m.get("quick")
-            or version == 2
-            or disposition == "partial"
-            or not any(r.verdict in ("gap", "invalid") for r in reports)
+            or version == versions
+            or (
+                not solution
+                and (
+                    disposition == "partial"
+                    or not any(r.verdict in ("gap", "invalid") for r in reports)
+                )
+            )
         ):
             return result
-        if not s.log.call(name + "/repair") and (
+        repair_slot = base + "/repair" if solution else name + "/repair"
+        if not s.log.call(repair_slot) and (
             s.log.remaining() < 3 or s.log.deadline - time.time() <= s.cap["review_seconds"]
         ):
             return result
         text = await require(
             s,
-            name + "/repair",
+            repair_slot,
             "repair",
             seats["author"],
-            card("repair"),
+            solution["repair"] if solution else card("repair"),
             {
                 **packet,
                 "manuscript": candidate,
@@ -1092,7 +1115,11 @@ async def execute(s):
             return
         try:
             result = await solve(s, job)
-            if s.manifest["kind"] == "research" and not s.manifest.get("quick"):
+            if (
+                s.manifest["kind"] == "research"
+                and not s.manifest.get("quick")
+                and not s.manifest.get("source_council")
+            ):
                 result = await explain_result(s, job, result)
         except ProblemError as e:
             result = s.log.result("assessed/" + name + "/1") or {"status": "blocked"}

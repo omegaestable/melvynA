@@ -39,6 +39,11 @@ def register(sub):
     )
     p.add_argument("--students", type=int, help="Student assignments per full rotation")
     p.add_argument("--postdocs", type=int, help="Even number of panels per rotation")
+    p.add_argument(
+        "--ultramath-synthesis",
+        action="store_true",
+        help="One private Platform synthesis and independent direct check",
+    )
     p.add_argument("--parallel", type=int, help="Maximum simultaneous council requests")
     p.add_argument("--blocker", type=Path)
     p.add_argument("--allow-openai", action="store_true")
@@ -57,7 +62,9 @@ def options(a):
 
     if not math.isfinite(a.hours) or not 0 < a.hours <= 720 or not 1 <= a.rounds <= 100:
         raise ProblemError("Choose up to 720 hours and 1–100 councils")
-    if not a.continuous and any(x is not None for x in (a.students, a.postdocs, a.parallel)):
+    if not a.continuous and (
+        a.ultramath_synthesis or any(x is not None for x in (a.students, a.postdocs, a.parallel))
+    ):
         raise ProblemError("Custom rotations require --continuous")
     if a.continuous and a.students_200:
         raise ProblemError("Use --students with --continuous")
@@ -104,6 +111,7 @@ def options(a):
         raise ProblemError("Campaign allocations and more than four waves require --continuous")
     return {
         "institution": a.continuous,
+        "ultramath_synthesis": a.ultramath_synthesis,
         "diagnostics": a.students is not None,
         "funding": funding.allocation(a) if a.continuous else {},
         "rounds": a.rounds,
@@ -422,10 +430,14 @@ async def launch(a):
         if b := cfg["funding"]:
             print("Funded plan", json.dumps(b), "USD ceilings. Unfunded waves removed.")
         if not a.live:
+            if cfg.get("ultramath_synthesis"):
+                print(
+                    "One private Ultramath synthesis plus one direct check. Platform usage separately metered."
+                )
             if cfg["continuous"]:
                 print(
                     f"Offline continuous plan: {a.hours:g} hours, {cfg['students']} students, "
-                    f"{cfg['panels']} Kimi panels and {(4 if cfg['diagnostics'] else 2) * cfg['panels']} reviews per rotation, "
+                    f"{cfg['panels']} Kimi panels and {cfg['panels']} reviews per rotation, "
                     f"parallel ceiling {cfg['parallel']}, OpenAI cap USD {a.usd:g}, "
                     f"Professor waves {cfg['funding'].get('waves', 0)}"
                 )

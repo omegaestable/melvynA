@@ -17,7 +17,7 @@ Use the [quick start](../README.md) from the repository root. All examples below
 
 Commands under `run` require `--problem FILE --live`. Use small UTF-8 inputs and repeat `--source FILE` for exact supporting material. The CLI sends those texts to the selected project models. Check permission to disclose them first. Do not include identifying information in a manuscript intended for blind review. Anonymization removes routing metadata. It cannot recognize every self-identification in prose.
 
-Inkling is the default author. Select `--author deepseek` to rotate the writing role. The other family reconstructs the proof and GLM 5.3 tries to refute it. A standalone audit defaults to DeepSeek and Inkling. Declare prior contributors with `--author-family` using each provider ID prefix. The planner excludes those families before any generation. Repeat `--referee` to request eligible reviewers. The planner always requires two independent families and reserves GLM for blind review. The older `three-family` option is a compatibility alias. Use `report` for historical runs.
+Inkling is the default author. Select `--author deepseek` to rotate the writing role. The other family reconstructs the proof and GLM 5.4 tries to refute it. A standalone audit defaults to DeepSeek and Inkling. Declare prior contributors with `--author-family` using each provider ID prefix. The planner excludes those families before any generation. Repeat `--referee` to request eligible reviewers. The planner always requires two independent families and reserves GLM for blind review. The older `three-family` option is a compatibility alias. Use `report` for historical runs.
 
 New research and routine jobs use low reasoning effort when supported by the assigned workers. Select `--effort provider` for provider defaults, or a supported common level such as `--effort high` for a specific investigation. The Professor always uses maximum effort. For a fast, focused lemma, try the first command below.
 
@@ -111,6 +111,56 @@ Use `melvyna report ID` to verify and export locally. Use `melvyna resume ID --l
 By default, transport failures do not trigger a new generation. An explicit `--http-retry-budget N` permits at most N separately journaled extra attempts for definite worker HTTP 502, 503 or 504 responses, respecting `Retry-After`. Without a hint the delay doubles from 60 seconds to a maximum of five minutes. The scheduler skips a retry if the requested wait exceeds five minutes or would consume reserved review time. It never retries a Professor call, timeout, connection loss, malformed response or possibly billed unknown outcome. Retry calls count toward the same call and time limits. Resume replays an already recorded retry without sending it again. Resume does not reopen terminal jobs. A different catalog or prompt version requires a fresh experiment. Each new run creates its own budget. Count earlier runs against any shared authorization.
 
 ## First Proof replay
+
+### Seven-hour public campaign
+
+**Full research mode submits at most one complete, double-reviewed candidate per problem.** From the repository root in PowerShell, preview the sources, model catalogs and Ultramath availability without generating text.
+
+```powershell
+.\firstproof-seven-hours.cmd --full --fetch
+.\.venv\Scripts\melvyna.exe platform --usage
+```
+
+The maximum live command authorizes up to **$365.04 in OpenAI reservations** across 30 questions. Set `--usd` to a lower positive amount for a smaller campaign-wide cap. The host reserves at most $12.168 for each qualifying continuation and stops allocating once the campaign cap is used; at a $30 cap, at most two complete continuations can be funded at the configured ceilings. Unused allowance may remain. Verify the configured input/output ceilings against your account before launch. With 96,000 input units, the ceilings of $4/$15 per million for Sol and $16/$60 for Astra reserve $0.984 per Sol call and $9.216 per Professor call. Open Math OS usage is separate. A fresh private project in Costa Rica is requested for each native synthesis. Actual member usage and pricing can be unknown.
+
+```powershell
+.\firstproof-seven-hours.cmd --full --allow-openai --usd 365.04 --live
+```
+
+For a $30 campaign-wide OpenAI cap, use:
+
+```powershell
+.\firstproof-seven-hours.cmd --full --allow-openai --usd 30 --live
+```
+
+Keep the terminal open and prevent sleep. Copy the printed campaign ID. Monitor, resume after interruption, or grade offline with the corresponding command.
+
+```powershell
+.\firstproof-seven-hours.cmd --resume ID
+.\firstproof-seven-hours.cmd --resume ID --full --allow-openai --usd 365.04 --live
+# For a campaign started with a $30 cap, resume with the same cap:
+.\firstproof-seven-hours.cmd --resume ID --full --allow-openai --usd 30 --live
+.\firstproof-seven-hours.cmd --resume ID --grades .\scores.json
+```
+
+Each of three concurrent queues runs ten problems in order. The [Batch 1 TeX](https://github.com/1stproof/batch-1/blob/11a4d2cbe41d9ca1a21ec7b99b025a529d206ea4/First_Proof.tex) importer isolates the question list and macro declarations, retaining the nested conditions in Problem 9. [Batch 2](https://github.com/1stproof/batch-2/blob/274625a22e4748d5f9264ba3614353461520bd20/batch-2-raw-outputs/Batch2Problems/problems.json) uses the ten statement fields. Batch 3 uses the existing corrected Problem 10 and wrapper cleanup. Public solutions exist and earlier pilots overlap, especially Batch 3 Problems 5 and 8. No novelty or unseen-test claim follows.
+
+**How the teams collaborate**
+
+1. Two teams of 16 specialists attack opposite directions. Each Kimi postdoc receives both teams' claim cards. Each team then builds and tests the postdoc's strongest step. DeepSeek works on both sides because it also coordinates native synthesis. Inkling and GLM remain available for blind review.
+2. The host combines the evidence in one problem journal with separate space for each team. Ultramath receives the combined packet in a fresh project. Kimi attacks the same obstacle and can identify a precise hard blocker. Missing native work is recorded. A start notification does not qualify as a synthesis.
+3. The research workflow uses those findings to develop and challenge one argument. Two distinct failed methods, a countertest, no available routine fix and a confirmed Kimi obstruction are required for paid escalation. Sol develops and strengthens the argument. Kimi rechecks it before the fixed Professor can enter. Professor assignments return to workers for reconstruction and attack, then to Kimi and Sol for integration when time permits. Sol and Professor calls are conditional.
+4. The author must solve the entire question. Both blind referees check the exact same manuscript against the original statement. A gap, uncertainty or partial draft can trigger up to two rewrites within the deadline. Each changed version needs two fresh passes. The grading folder accepts only a complete proof or disproof that clears both reviews. Human grading determines correctness.
+
+Open `results.md` in the campaign directory for the candidate list and full question count. Partial work stays in private journals. An unsuccessful mathematical attempt counts as a zero-scored blank. Interrupted review or missing work is tracked separately as blocked. If the paid reserve is unavailable, the workers continue without escalation. The historical `--direct` comparison retains its original submission rules. Start a fresh campaign for the new protocol.
+
+Seven hours is a ceiling. Each question has up to 41 minutes, with up to 17 minutes 30 seconds for initial exploration. The remaining time covers synthesis, research and a protected three minutes for drafting and five for review. Finishing early ends the run. An interrupted mixed stage is quarantined without automatic replay. Check campaign state for skipped or uncertain work. Status reports completed journal usage separately from the native Platform records. Use only campaign resume.
+
+The default is collaborative research. The older direct comparison requires `--direct` and no OpenAI flags. It runs two independent controls and two isolated panels per problem. Use this mode only for a separate comparison.
+
+Under `.melvyn/firstproof/ID/`, keep `plans.json` and `state.json` private. Give graders only `blind/` after completion. Copy its generated template to `scores.json`. For each opaque ID enter at least two independent human C/E/A scores per the [evaluation protocol](evaluation.md), or leave an empty array for missing grades. The grading command checks file hashes and reports each arm separately. Review votes are operational checks only. Missing manuscripts remain blocked.
+
+To repeat the scripted rehearsal after fetching inputs, set `$env:FIRSTPROOF_REHEARSE='1'` and run `.\.venv\Scripts\python.exe -m pytest -q tests/test_full_replay.py`. It uses temporary journals and no inference.
 
 ```sh
 melvyna bench fetch
@@ -224,12 +274,35 @@ Read `.melvyn/campaigns/ID/report.md` for findings, reservations and links. Afte
 Run `.\erdos-six-hours.cmd` from this checkout for a credential-free preview. Add `--live` only after checking the account's rates and Open Math OS quota. This is a native Python process that can run without Codex. Leave the terminal running. The equivalent command is
 
 ```powershell
-.\.venv\Scripts\melvyna.exe autonomous --erdos-200 --continuous --hours 6 --students 1500 --postdocs 40 --parallel 48 --blocker examples/erdos200/weighted.json --allow-openai --usd 50 --professor-usd 38 --sol-usd 12 --price-ceiling 16 60 --sol-price-ceiling 4 15 --professor-waves 4 --live
+.\.venv\Scripts\melvyna.exe autonomous --erdos-200 --continuous --hours 6 --students 1500 --postdocs 60 --parallel 48 --blocker examples/erdos200/weighted.json --allow-openai --usd 50 --professor-usd 38 --sol-usd 12 --price-ceiling 16 60 --sol-price-ceiling 4 15 --professor-waves 4 --live
 ```
 
 The rates are example ceilings in USD per million input and output tokens. The runner reserves 96,000 input units for each paid request and up to 128,000 Astra or 40,000 Sol output tokens. At these rates a Professor slot reserves $9.216 and a Sol slot $0.984. Four full exchanges with three Sol calls each reserve $48.672. Six would need $73.008. The preview reports how many full waves fit and rejects a plan that cannot fund even one. Sol and Professor reservations stay in separate allocations. A failed development can consume Sol funds and reduce the remaining number of complete exchanges. Unused estimates never replenish the cap. Open Math OS quota is separate. Wall time, discovery, rate limits, incomplete dossiers and mathematical gates all affect actual capacity.
 
-A full rotation comprises 20 matched pairs with 37 and 38 student assignments per pair member. It includes 40 Kimi postdocs, 80 blind correctness reviews and 80 additional applicability and novelty checks, up to 1,700 worker calls before exchanges. The two extra diagnostics per panel are enabled by specifying `--students`. Choose even populations with 2–100 postdocs, 20–200 students per postdoc on average, at most 3,000 students and parallelism 1–64. Actual concurrency grows or falls with measured completions, latency and provider errors. GLM has one review lane. During a long paid dispatch with at least four configured slots, further worker pairs can use all but two slots. They feed the graph and do not initiate paid calls. The next exchange waits for the foreground work and any current pair. A deadline, candidate for human review or five foreground councils without new contributions can end the campaign.
+A full rotation comprises 30 matched pairs with 25 student assignments on each side. The two sides share evidence before Kimi and draft one joint manuscript per pair. Each rotation includes 60 Kimi postdocs and 60 blind reviews. The historical student allocation is a sizing parameter. With 21 initial specialists and two follow-ups per side, the ceiling is 1,530 worker calls before exchanges. Choose even populations with 2–100 postdocs, 20–200 students per postdoc on average, at most 3,000 students and parallelism 1–64. Actual concurrency grows or falls with measured completions, latency and provider errors. GLM has one review lane. During a long paid dispatch with at least four configured slots, further worker pairs can use all but two slots. They feed the graph and do not initiate paid calls. The next exchange waits for the foreground work and any current pair. A deadline, candidate for human review or five foreground councils without new contributions can end the campaign.
+
+### Completion and shared evidence
+
+Each pair gets the exact target, an obligation with a source locator and acceptance test, and a hashed common packet. The initial queue covers finite-region discrepancy, CRT density, the start-term boundary, two exceptional primes and a valuation countertest. Odd-indexed pairs prioritize outstanding Professor tasks. Weighted group labels describe the teams. The obligation queue determines the actual mathematical focus.
+
+The campaign writes `obligations.json` beside `mathematics.md`. Follow each source run to the `card/` checkpoints for original receipt hashes and half-open Unicode character offsets. A new derivation hash is a scheduling signal only. Two consecutive visits without one retire the item in this campaign. Rephrasing can still fool this heuristic. The shared packet carries both sides' latest gaps and a bounded selection of prior evidence. The full responses stay in the local journal.
+
+Council admission requires 1,890 seconds. The host protects 480 seconds for integration, 300 for drafting, 900 for review and 30 for export, with at least 180 left for exploration. Local cutoffs after dispatch retain unknown billing. This cannot guarantee provider completion.
+
+Add `--ultramath-synthesis` to the six-hour command to allow one extra private Platform project and one direct reconstruction after a productive foreground pair with over 2,600 seconds left. Platform usage is outside the OpenAI ceiling. The synthesis is optional and its pending marker prevents automatic replay. Both outputs must complete and fit before reuse as unverified leads when revisiting the same obligation. The native lane does not grade manuscripts.
+
+### Public replay and native diagnostics
+
+After `melvyna bench fetch`, run these independently. Omitting `--live` still discovers models for the pilot. The synthesis preview only reads its source journal.
+
+```powershell
+python -m melvyna.pilot samples --live
+python -m melvyna.pilot paired --live
+python -m melvyna.pilot native --live
+python -m melvyna.synthesis PAIRED_RUN_ID --live
+```
+
+The public pilot uses the full Batch 3 hyperfield statement. The direct control draws two independent samples per author. The paired run caps at 18 calls. The native arm creates a fresh private project in Costa Rica and four chats, requests DeepSeek at max with the same member guidance and stops unfinished work after about seven minutes. Chats share a project, so complete isolation is unverified. Synthesis uses one separate project at high effort for up to four minutes and sends the same bounded card packet to a fresh Inkling context. Inspect `.melvyn/native/TRIAL/` for inputs, catalog, session history, coordinator usage and stop evidence. A stop request alone cannot establish termination. Never automatically repeat an uncertain dispatch.
 
 ### Inspect and recover
 
@@ -254,8 +327,8 @@ Use zero only for confirmed zero billing. This immutable annotation cannot refun
 
 ### Theory and research continuity
 
-See the [weighted-conductor program](erdos-200-weighted-program.md) for the exact unverified reduction, pinned Professor derivation, associated assignments, Sol audit and open tests. New continuous campaigns seed a local graph from curated results, the verified historical journal where available and finished sibling graphs. Each node has provenance, premises and a status. Corrections and refutations invalidate recorded dependents. Unreported mathematical dependencies cannot be inferred reliably. The legacy archive of excerpts remains available for older workflows. Continuous workers receive family-specific claim cards with whole premise chains and the selected task. Isolated alternatives receive neither. Blind reviewers receive the target and anonymous candidate alone. Two independent passing reports record a review milestone only. They cannot establish truth, originality or a Lean build.
+See the [weighted-conductor program](erdos-200-weighted-program.md) for the exact unverified reduction, pinned Professor derivation, associated assignments, Sol audit and open tests. New continuous campaigns seed a local graph from curated results, the verified historical journal where available and finished sibling graphs. Each node has provenance, premises and a status. Corrections and refutations invalidate recorded dependents. Unreported mathematical dependencies cannot be inferred reliably. The legacy archive of excerpts remains available for older workflows. Each continuous council freezes a common corpus and one obligation for both teams. The two teams use the same author family within a pair, rotating together across cycles. Both postdocs see both sides' findings. Exchanges receive the shared evidence and current obligation. Blind reviewers receive the target and anonymous candidate alone. Two independent passing reports record a review milestone only. They cannot establish truth, originality or a Lean build.
 
-The initial group weights are 40% development, 20% open obligations, 15% verification, 15% alternatives and 10% computation. Distinct reviewed results increase a group's share. Stalled groups rest for ten pair indices. A Professor assignment receives a stable ID, constructive and adversarial teams, Kimi oversight and a record of attempts. A reported resolution requires further review. A changed Kimi gap, new student evidence and a fresh confirmed hard mathematical diagnosis can qualify a subsequent exchange. Model IDs, panel numbers and run IDs alone cannot unlock repeated spending. Similarity is heuristic. Ambiguous requests never receive automatic paid retries.
+The group labels use initial weights of 40% development, 20% open obligations, 15% verification, 15% alternatives and 10% computation. Distinct reviewed results increase a group's share. Stalled groups rest for ten pair indices. A Professor assignment receives a stable ID, constructive and adversarial teams, Kimi oversight and a record of attempts. A reported resolution requires further review. A changed Kimi gap, new student evidence and a fresh confirmed hard mathematical diagnosis can qualify a subsequent exchange. Model IDs, panel numbers and run IDs alone cannot unlock repeated spending. Similarity is heuristic. Ambiguous requests never receive automatic paid retries.
 
 Worker preflight measures serialized UTF-8 bytes against discovered windows with output and framing reserves. Paid discovery verifies pinned IDs and records any reported window. Missing paid context metadata leaves the conservative authorization ceiling in force. Byte accounting is exact for the serialized body and conservative for token counts. Complete arguments stay local. The handoff can drop uncited background cards and split explicitly labeled self-contained lemmas with a lossless reconstruction check. Mathematical independence still needs review. An indivisible argument beyond the available ceiling is recorded for decomposition. Historical campaigns retain their existing workflow on resume.

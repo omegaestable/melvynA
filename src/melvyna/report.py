@@ -676,6 +676,16 @@ def export(log):
         res = results.get("worker-recovery/" + name) or results.get(
             "result/" + name, {"status": "pending"}
         )
+        if m.get("solution"):
+            from .full_replay import eligible
+
+            if not eligible(res):
+                status = res["status"]
+                if status not in ("pending", "blocked"):
+                    status = "blocked" if res.get("interruption") else "blank"
+                summary["jobs"][name] = {"status": status}
+                lines.extend(["## " + name, "", f"Disposition **{status}**", "", j["problem"], ""])
+                continue
         text = res.get("text", "")
         code = digest([log.id, name])[:12]
         entry = {

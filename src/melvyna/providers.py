@@ -24,7 +24,7 @@ ROSTER = {
     "kimi": "moonshotai/kimi-k3.1-pro",
     "deepseek": "deepseek/deepseek-v4.1-flash",
     "inkling": "thinkingmachines/inkling-2-small",
-    "glm": "z-ai/glm-5.3",
+    "glm": "z-ai/glm-5.4",
 }
 # Only these two families rotate through drafting and routine specialist roles.
 ACTIVE = ("deepseek", "inkling")

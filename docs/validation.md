@@ -1,4 +1,34 @@
-# Implementation checks · 23 December 2026
+# Implementation checks · 25 December 2026
+
+## Collaborative First Proof campaign
+
+Live read-only discovery found the direct workers, DeepSeek Ultramath guidance, GPT-6.2 Sol and GPT-6.3 Astra. The seven-hour preview verified all 30 statements. The scripted full rehearsal used those inputs in three concurrent queues with temporary journals. It checked that each case produced one manuscript with two independent reports, both teams entered the common synthesis, and resuming did not repeat the 30 simulated Professor consultations. The fixture deliberately supplied qualifying blockers for all cases. Real escalation frequency is unknown.
+
+A separate integration fixture traced the native synthesis into drafting, Sol findings into the Professor request, and identical anonymous manuscript packets into both reviews. These were simulated provider responses. The live pilot below predates the collaborative workflow. No live seven-hour trial or mathematical score is claimed.
+
+## First Proof replay and native synthesis
+
+Offline verification passed all 190 pytest cases, Ruff lint and formatting, and the six-hour preview with optional synthesis. The four pinned backlog receipt hashes matched their local source journal. The finite checks include the prime progression 5, 11, 17, 23 with step 6, which refutes the proposed lower bound of 2 for the 2-adic valuation of the step. The finite-region counting estimate remains open.
+
+**Full Batch 3 Problem 5, public replay, awaiting human grading.** The frozen statement SHA-256 was `af99c8c37645bc25613d3bbcc7862c98d472095d20a8b3460b948beea1a332a5`. The pinned importer supplied only the question. Direct workers used low effort, no tools and no paid OpenAI roles. The four controls were two independent calls per author. The paired workflow had two opening roles per side, a Kimi postdoc per side, separate tests, authors and blind referees. These are engineering diagnostics with different budgets and prompts.
+
+| Arm | Local ID | Visible completions | Known input / output tokens | Elapsed |
+| --- | --- | --- | --- | --- |
+| Samples | `d0e82ef867c447d1` | 1/4 | 608 / 50,788 | 169 s |
+| Paired | `6b0b028c3f26464d` | 15/18 | 37,815 / 102,769 | 429 s |
+| Native exploration | `bb3f910dcb1c41f2` | 0/4 mathematical answers | at least 71,708 / 30,286 | 424–425 s |
+| Native synthesis | `677f87b1294245c5` | 1 coordinator answer | 23,664 / 8,918 | 243 s observation window |
+| Independent reconstruction | `69dd744989654e00` | 1/1 | 3,401 / 1,112 | 10 s |
+
+The single visible baseline asserted a false general implication. Both council drafts were explicitly partial. Two independent reports passed the quotient-hyperfield lemma. Two flagged the second manuscript's zero-variable argument. A zero summand alone does not imply that a hypersum contains zero. For example, when x vanishes the premise gives z = −y by uniqueness of the inverse, so the two remaining cubes are also inverses. The restricted quotient result already has a [local example](../examples/quotient/README.md). No new verified research lemma, human score, Lean build or defensible cost per breakthrough follows.
+
+The [official report, Table 2 and §5.5](https://hexagonmath.org/pdf/2610.00244v1) gives GPT-6 Astra, Siege, ProofCouncil and MerLean each 1.00 on this item. The correct solutions used a counterexample. ProofCouncil reached 9/10 and direct Astra 7/10 overall. The systems had different tools, budgets and disclosure conditions. The local replay cannot support a leaderboard score.
+
+The native wave used a new private project and four sessions. Only one coordinator reported a member start, with DeepSeek at max. Its acknowledgement arrived with a completed coordinator turn while the member continued. After full stop requests, history showed three interruptions and one swarm end. No expansion to eight or sixteen was justified. A separate private high-effort synthesis and stateless Inkling check received the same three available claim cards from the in-progress run, packet `38ffe7378fa671d8fad6275a89d4ac4d56aa68fd884a2abd216bd0cf98fc3213`. Both identified unsupported cancellation. The checker repeated the zero-case error. No subagent start was observed in synthesis. The initial observer waited until timeout even after the visible reply. The updated observer recognizes the actual turn event and distinguishes background work. This change and the later balanced card selector were checked offline. The completed-run selector packed 10,722 bytes including the question from 24,579 bytes of eligible successful notes, with both teams represented.
+
+The team-wide usage window moved from $0 to approximately $0.224 during observation. Per-run pricing and incomplete member usage are unknown. No OpenAI calls, publication or six-hour campaign were initiated. Next test a pre-registered, resource-matched set with independent human grading, including whether one repair and two fresh reports improve a disputed partial.
+
+## Earlier checks · 23 December 2026
 
 ## Continuous research campaigns · offline
 

@@ -1,5 +1,7 @@
 # Evaluating the council
 
+For new collaborative First Proof campaigns, count full solutions across all 30 assigned questions. Two independent passes qualify a candidate for human grading. A mathematical abstention scores zero even when the internal notes contain a correct lemma. Keep blocked cases and missing grades visible alongside the graded denominator. Historical comparisons retain their frozen protocol.
+
 **Question.** Under a stated budget, does a rotating Open Math OS council produce better mathematics than a single worker or a fixed council? Evaluate Professor assistance separately. The primary outcome is expert-assessed mathematical correctness. Also measure the value of the explanation, quality of attribution, useful partial progress, cost and time spent checking the work.
 
 This is the evaluation protocol. The [first pilot record](validation.md) identifies the exact profiles and outcomes. [First Proof](https://1stproof.org/) has released answers to the material below. Replays can expose defects and compare workflows. They cannot establish that a model solved an unseen research problem or that this system beats a historical entrant.
@@ -38,11 +40,13 @@ For C4 retain the distinction between a statement about most graphs and one aver
 
 ## Pilot and rotations
 
+**Collaborative research replay.** The [seven-hour full campaign](runner.md#seven-hour-public-campaign) uses one collaborative submission per question. Proof and disproof teams share their evidence before postdoc assessment. Ultramath synthesis, Sol development and qualifying Professor interventions belong to the same research process. Two blind referees see only the final candidate and statement. Keep the resulting human grades separate from the earlier direct controls. Missing or failed interventions remain visible in the campaign ledger. Do not infer the contribution of a single model from these joint results.
+
 **Separate diagnostic, firstproof-workshop.** The [workshop procedure](runner.md#first-proof-workshop) compares two author families on full Batch 3 Problems 5 and 8. Each gets the same initial prompts and an independent postdoc within its own panel. Later assignments depend on that panel's observations. Only the opening calls support direct matched comparisons. There is no baseline or repair arm. A separate audit or assisted research continuation gets a new run ID and stays outside the benchmark. Keep the solution files inaccessible to workers, including during any continuation. Version 7 used 16,384 tokens per call. Version 8 requests shorter manuscripts and reviews and gives them 24,576 tokens. The original pilot below keeps its version and budget.
 
 **Current version 6.** Both councils use two blind reviewers. GLM 5.3 takes the independent seat held by DeepSeek in version 5. Keep the manifests separate. The standard cap is 36 calls and the compact cap is 24. Each quick quotient council uses three calls. The historical version 3 used one referee and caps of 28 and 20. Keep those results separate. Create a fresh plan before live dispatch.
 
-Freeze a manifest before any calls. Include case and prompt digests, model catalog and effective reasoning settings, family map, tool and corpus versions, routing seed, arm order, context and output budgets, timeouts, concurrency, maximum attempts, human input policy and missing-data rules. Log availability failures separately. The Professor is disabled in the main comparison.
+Freeze a manifest before any calls. Include case and prompt digests, model catalog and effective reasoning settings, family map, tool and corpus versions, routing seed, arm order, context and output budgets, timeouts, concurrency, maximum attempts, human input policy and missing-data rules. Log availability failures separately. The historical direct-only comparison excludes the Professor. Full research replay uses the ordinary obstruction gate.
 
 | Arm | Design | Interpretation |
 | --- | --- | --- |

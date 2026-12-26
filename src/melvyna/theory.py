@@ -545,7 +545,15 @@ class Theory:
                 return False
             trial[key] = {
                 k: item[k]
-                for k in ("kind", "status", "statement", "hypotheses", "gap", "dependencies")
+                for k in (
+                    "kind",
+                    "status",
+                    "statement",
+                    "hypotheses",
+                    "gap",
+                    "dependencies",
+                    "source",
+                )
                 if item[k]
             }
             for name in ("failure", "experiment"):

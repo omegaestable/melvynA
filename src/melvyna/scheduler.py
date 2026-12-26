@@ -260,7 +260,15 @@ class Scheduler:
 
     def _stop(self, role):
         review = role in ("referee_a", "referee_b", "checker", "calibration", "baseline")
-        return self.log.deadline - (0 if review else self.cap["review_seconds"])
+        stop = self.log.deadline - self.cap.get("export_seconds", 0)
+        if review:
+            return stop
+        stop -= self.cap["review_seconds"]
+        if role != "author" and not (role == "repair" and self.manifest.get("solution")):
+            stop -= self.cap.get("author_seconds", 0)
+            if role not in ("postdoc", "independent_check", "postdoc_builder", "postdoc_tester"):
+                stop -= self.cap.get("integration_seconds", 0)
+        return stop
 
     async def wait_for_specialists(self, panel, wave, model):
         """Give a cooling author one chance to recover before skipping an entire panel."""
@@ -370,7 +378,7 @@ class Scheduler:
                 else:
                     receipt = await self.client.generate(req, professor=role == "professor")
         except TimeoutError:
-            receipt = interrupted(capture, "timeout")
+            receipt = interrupted(capture, "local_deadline" if time.time() >= stop else "timeout")
         except asyncio.CancelledError:
             self.log.finish(slot, interrupted(capture, "interrupted_stream").model_dump())
             raise

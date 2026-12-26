@@ -4,7 +4,7 @@ import asyncio
 import time
 from contextlib import closing
 
-from . import swarm, threads
+from . import packets, swarm, threads
 from .credentials import ProblemError
 from .providers import REFEREE, ROSTER
 from .storage import Journal, digest
@@ -41,9 +41,8 @@ async def during_exchange(path, state, models, graph, client, primary, *, poll=5
             cfg = {**state["config"], "parallel": state["config"]["parallel"] - 2, "gap": None}
             m, _ = prepare(path, {**state, "config": cfg}, models, graph)
             left = int(state["deadline"] - time.time())
-            if left <= m["limits"]["review_seconds"]:
+            if not m or not packets.admit(m, left):
                 return
-            m["limits"]["seconds"] = min(left, m["limits"]["seconds"])
             log = Journal.create(m)
             record = {
                 "id": log.id,

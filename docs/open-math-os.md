@@ -1,6 +1,6 @@
 # Open Math OS field guide
 
-**Reference snapshot, 23 December 2026.** The [official reference](https://os.openmathmodel.org/v1/doc) and [OpenAPI document](https://os.openmathmodel.org/v1/openapi.json) reported API v0.72.4, OpenAPI 3.1.0 and 191 paths. Project discovery returned ten entries. All four approved IDs, effort choices and input modalities below were unchanged. The CLI uses the direct Model API and supports [read-only Platform discovery](runner.md#platform-access). See [validation](validation.md) for the observed behavior.
+**Reference snapshot, 24 December 2026.** The [official reference](https://os.openmathmodel.org/v1/doc) and [OpenAPI document](https://os.openmathmodel.org/v1/openapi.json) are the API sources. On 25 December 2026 the direct project returned six entries, including two unassigned Mistral models. The CLI uses the direct Model API and supports [read-only Platform discovery](runner.md#platform-access). See [validation](validation.md) for the observed behavior.
 
 ## Credentials
 
@@ -24,10 +24,10 @@ The [OpenClaw guide](https://os.openmathmodel.org/v1/doc/openclaw) lists a broad
 | --- | --- | --- | --- |
 | Kimi K3.1 Pro · `moonshotai/kimi-k3.1-pro` | text + image, 1,048,000 | low, **high**, max | Hard mathematical postdoc only. Use low for the council. |
 | Inkling 2 Small · `thinkingmachines/inkling-2-small` | text + image, 262,144 | low, medium, **high**, xhigh | Counterexamples, alternate author, notation, literature |
-| GLM 5.3 · `z-ai/glm-5.3` | text, 1,048,000 | low, **high**, max | Blind referee only |
+| GLM 5.4 · `z-ai/glm-5.4` | text + image, 1,048,000 | low, **high**, max | Blind referee only |
 | DeepSeek V4.1 Flash 1214 | text + image, 1,048,000 | low, **high**, max | Rotating author, specialist and independent reviewer of Inkling drafts |
 
-The new rotating worker uses `deepseek/deepseek-v4.1-flash`. The CLI sends text at low effort in the council. Project discovery on 21 December returned ten IDs. Effort choices and modalities for the three continuing workers were unchanged. DeepSeek and Inkling rotate as authors, the other family and GLM independently review each generated manuscript, and Kimi tackles hard obstructions. The remaining six catalog entries are excluded from new jobs.
+The latest project discovery changed the GLM assignment from `z-ai/glm-5.3` to `z-ai/glm-5.4`. It reports the same 1,048,000-token context window and low/high/max reasoning choices (default high), while input changed from text to text + image. Declared capabilities are vision, attachment and reasoning, with low/high/max effort tiers. The other three assignments and their recorded capabilities are unchanged. Discovery does not authorize adding either of the two other enabled catalog entries to new jobs. DeepSeek and Inkling rotate as authors, the other family and GLM independently review each generated manuscript, and Kimi tackles hard obstructions.
 
 Muse Spark Open (`meta/muse-spark-open`) returned HTTP 503 with no healthy upstream on the previous live prime progression review. Historical manifests keep their original bindings. Read them with `report`. Earlier experimental author attempts were rejected by the local allowlist and labeled `credential`. The replacement was selected only after it passed two live blind controls through the project Model API. An upstream failure triggers a model-specific cooldown. Discovery alone never changes the roster.
 
@@ -53,14 +53,14 @@ Do not assume these endpoints grant the app's web search, Lean, shell, project f
 
 ## Native Platform API and Ultramath
 
-The Platform client is an optional comparison and research integration. Its authority is wider. Allowlist operations, team, project and scratch paths. Keep it out of worker environments. A native session may have project memory. Use a clean, dedicated project for any comparison and record the isolation achieved.
+The [native pilot and synthesis](runner.md#public-replay-and-native-diagnostics) are optional. On 25 December the Platform advertised up to 16 members per run and offered DeepSeek, Kimi, GLM and both Mistral IDs, with Inkling absent from the swarm list. Direct roster and role restrictions remain separate. Its authority is wider. Allowlist operations, team, project and scratch paths. Keep it out of worker environments. A native session may have project memory. Use a clean, dedicated project for any comparison and record the isolation achieved.
 
 | Step | Operation and check |
 | --- | --- |
 | Resolve | Use JSON `POST /v1/orgs` then `org_projects` with the selected team. Verify the requested project, never pick by list position. `org_models` describes team settings. `org_model_usage` is team-wide, so minimize any retained data. |
 | Prepare | For VM-dependent operations, `409 asleep` indicates a sleeping VM. If the run permits it, `wake` with team returns `202` while preparing. Poll with a deadline until ready. Ordinary pages use `next` as `after`. Platform refusals include `error` and `code`. |
 | Discover | `POST /v1/model_catalog` gives chat models, display metadata and separate `swarm_models` and `busy_swarm_models`. Historical display entries are insufficient for eligibility. `skill_catalog` lists authenticated metadata, without downloading skills. |
-| Start | `chat_create` with team, project and optional title returns a session. `chat_say` takes team, project, session, text and coordinator `model`. Set `reasoning_mode` to `ultramath` on **each** intended message. It uses maximum effort. |
+| Start | `chat_create` with team, project and optional title returns a session. `chat_say` takes team, project, session, text and coordinator `model`. Set `reasoning_mode` to `ultramath` on **each** intended message. The 25 December reference accepts supported high, xhigh or max effort, otherwise selecting the highest supported of these. The diagnostic requests max for exploration and high for synthesis. |
 | Route | `subagent_model` is guidance, chosen from offered swarm IDs or `unrestricted`. Omitting it invokes a runtime default. A busy selection can return `409 subagent_model_busy`. Refresh and record a blocked arm instead of silently switching. This field requires Ultramath mode. |
 | Observe | A `message_id` acknowledges the request. It does not establish swarm start, completion or success. Read `session_history` records by `seq`, `kind` and `at_ms`, deduplicate pages and track tool outcomes. Page size defaults to 50, maximum 200. A quiet page is not a completion event. |
 | Stop | `chat_stop` with team, project and session normally interrupts the turn and stops starting or running swarms, preserving history. `stop_ultramath: false` leaves swarms running. Older runtimes can refuse full stop. Check the outcome and flag unknown active work. |

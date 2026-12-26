@@ -162,7 +162,9 @@ def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
             log.close()
             raise InterruptedError
         if len(state["runs"]) == 1:
-            assert log.limits["calls"] == 56
+            # Two teams of 21 specialists, Kimi and two follow-ups each.
+            # One shared author and one pair of blind reviews.
+            assert log.limits["calls"] == 2 * (21 + 3) + 3
             assert log.limits["parallel"] == 24
         await orig(log, client)
 
@@ -173,6 +175,9 @@ def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
     observed = set()
     for item in state["runs"][:2]:
         log = Journal(item["id"])
+        if item["stage"] == "council":
+            assert sum(r["role"] == "author" for r in log.rows()) == 1
+            assert sum(r["role"].startswith("referee_") for r in log.rows()) == 2
         for row in log.rows():
             req = log.get(row["request"])
             role = row["role"]

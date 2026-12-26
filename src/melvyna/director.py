@@ -6,7 +6,7 @@ import time
 from collections import Counter
 from contextlib import closing
 
-from . import council, funding, reconciliation, swarm, threads
+from . import council, funding, packets, reconciliation, swarm, threads
 from .credentials import ProblemError
 from .providers import PROFESSOR, ROSTER, SOL
 from .research_memory import SEED
@@ -31,7 +31,10 @@ def prepare(path, state, models, graph):
         reconciliation.refresh(state)
         tid = last.get("assignment")
         with closing(Journal(last["id"])) as parent:
-            for author in ("inkling", "deepseek"):
+            order = ("inkling", "deepseek")
+            if sum(r["stage"] == "exchange" for r in runs) % 2:
+                order = order[::-1]
+            for author in order:
                 blocked = state.get("paid_stop") or state.get("paid_unavailable")
                 if parent.manifest["jobs"][0].get("isolated"):
                     last["skip"] = "Independent branch remains isolated"
@@ -94,6 +97,13 @@ def prepare(path, state, models, graph):
                     m["sol"]["reserve"] = cfg["funding"]["sol_cost"]
                 job = m["jobs"][0]
                 job["research_memory"] = memory(state, graph, mid, tid)
+                if parent.manifest.get("joint_research"):
+                    job["research_memory"]["team_findings"] = packets.shared_cards(parent)
+                    joint = state.get("synthesis", {})
+                    if joint.get("source") == parent.id and joint.get("unverified_notes"):
+                        job["research_memory"]["unverified_synthesis"] = joint["unverified_notes"][
+                            0
+                        ]
                 job["research_memory"]["student_developments"] = {
                     k: v["text"] for k, v in notes.items()
                 }
@@ -113,16 +123,20 @@ def prepare(path, state, models, graph):
                 return m, "exchange"
             last.setdefault("skip", "No usable Kimi and student evidence")
     m = next_council(models, state)
-    threads.assign(state, graph, m)
     for job in m["jobs"]:
-        if not job.get("isolated"):
-            mid = council.assignments(m)[job["id"]]["author"]
-            job["research_memory"] = memory(state, graph, mid, m.get("assignment"))
-            ranked = graph.frontier(mid)
-            questions = [r for r in ranked if r["kind"] in ("question", "obligation")]
-            if questions:
-                target = questions[m["swarm"]["index"] % len(questions)]
-                job["research_memory"]["related_open_question"] = target
+        job["isolated"] = False
+    # Alternate named assignments with the curated backlog so neither can starve.
+    if m["swarm"]["index"] % 2:
+        threads.assign(state, graph, m)
+    if not packets.freeze(m, state, graph):
+        return None, "exhausted"
+    m["joint_research"] = True
+    m["policy"] = "Both teams share evidence. Rotate their common author family across cycles."
+    for job in m["jobs"]:
+        job["rotation"] = m["swarm"]["index"]
+    m["swarm"]["diagnostics"] = False
+    m["limits"]["calls"] = sum(len(j["specialist_roles"]) + 3 for j in m["jobs"]) + 3
+    m["limits"].update(integration_seconds=480, author_seconds=300, export_seconds=30)
     return m, "council"
 
 
@@ -172,10 +186,11 @@ async def direct(path, state, client, models):
                 if b and state.get("paid_unavailable") and time.time() >= state["next_discovery"]:
                     await discover()
                 m, stage = prepare(path, state, models, graph)
-                if left <= m["limits"]["review_seconds"]:
-                    state["status"] = "Insufficient time before review reserve"
+                if not m or not packets.admit(m, state["deadline"] - time.time()):
+                    state["status"] = (
+                        "No fresh obligation" if not m else "Insufficient completion time"
+                    )
                     break
-                m["limits"]["seconds"] = min(left, m["limits"]["seconds"])
                 log = Journal.create(m)
                 item = {
                     "id": log.id,
@@ -245,6 +260,23 @@ async def direct(path, state, client, models):
                 ):
                     state["status"] = "No dispatchable providers"
             persist(path, state)
+            if (
+                cfg.get("ultramath_synthesis")
+                and "synthesis" not in state
+                and item["stage"] == "council"
+                and state["status"] == "running"
+                and item["contributions"]
+                and state["deadline"] - time.time() > 2600
+            ):
+                from .synthesis import run as synthesize
+
+                state["synthesis"] = {"source": item["id"], "status": "pending, do not retry"}
+                persist(path, state)
+                try:
+                    state["synthesis"] = await synthesize(item["id"], True)
+                except (ProblemError, OSError, ValueError, KeyError) as exc:
+                    state["synthesis"]["status"] = "blocked or unknown: " + type(exc).__name__
+                persist(path, state)
             save(path / "progress.json", dashboard(state))
             report(graph, path, state)
         persist(path, state)
@@ -258,6 +290,7 @@ def report(graph, path, state):
     save(path / "theory.json", summary)
     frontier = graph.frontier()
     save(path / "frontier.json", frontier)
+    save(path / "obligations.json", state.get("obligations", {}))
     lines = [
         "# Mathematical progress",
         council.ERDOS_200,

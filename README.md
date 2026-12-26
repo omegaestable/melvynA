@@ -6,6 +6,8 @@ A local, BMAD-inspired research harness for mathematicians using [Open Math OS](
 
 ## Autonomous research in this checkout
 
+For the [seven-hour collaborative First Proof campaign](docs/runner.md#seven-hour-public-campaign), preview with `.\firstproof-seven-hours.cmd --full --fetch`. Both teams aim to solve the full problem. Only complete candidates with two independent passes enter grading. Open `results.md` in the campaign directory for the outcome. The guide covers the separate OpenAI authorization and native Platform quota.
+
 Preview the six-hour Erdős 200 campaign with `.\erdos-six-hours.cmd`. The [runner guide](docs/runner.md#six-hour-continuous-preset) explains authorization, allocation ceilings, monitoring and safe resume. The [weighted-conductor program](docs/erdos-200-weighted-program.md) separates the recovered candidate from the remaining signed-correlation problem. See the [offline checks](docs/validation.md#continuous-research-campaigns--offline) before interpreting results. These changes are in the working tree and have not been published in the linked release.
 
 ## First run

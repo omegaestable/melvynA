@@ -329,6 +329,21 @@ def note_packet(s, system, job, key, notes, board, role, extra=None):
     packet = {"original": job["problem"], "focus": job["focus"], key: {}, **(extra or {})}
     if "research_memory" in job:
         packet["research_memory"] = job["research_memory"]
+    if s.manifest.get("obligation") and role in (
+        "postdoc",
+        "independent_check",
+        "author",
+        "postdoc_builder",
+        "postdoc_tester",
+    ):
+        from .packets import compact
+
+        cards = {k: s.log.result(f"card/{name}/{k}") for k in notes}
+        packet[key] = compact({k: v for k, v in cards.items() if v})
+        for k in ("postdoc", "independent_check", "postdoc_builder", "postdoc_tester"):
+            if k in notes and k not in packet[key] and len(notes[k].encode()) <= 6000:
+                packet[key][k] = notes[k]
+        return packet
 
     def fits(trial):
         if s.manifest.get("adaptive_context"):
@@ -401,6 +416,8 @@ async def run(s):
             *local.get("prior_panel", {}),
             *packet.get("shared_findings", {}),
         ]
+        if m.get("joint_research") and role in ("postdoc", "author"):
+            supplied[slot] = [ref for team in local.values() for ref in team]
         if "reassignment" in packet:
             s.log.checkpoint("reassignment/" + slot, packet["reassignment"])
         saved = s.log.result("seat/" + slot)
@@ -462,10 +479,13 @@ async def run(s):
         record = await asyncio.to_thread(literature_search, query)
         search = s.log.checkpoint("arxiv/council", {"query": query, **record})
 
+    joint = m.get("joint_research")
+    rendezvous = asyncio.Barrier(2) if joint else None
+
     async def panel(j):
         name = j["id"]
         seats = roster[name]
-        key = (j["sha256"], seats["author"])
+        key = (j["sha256"], name if joint else seats["author"])
         board = boards.setdefault(key, Board(s.log, j["problem"], seats["author"]))
         notes = {}
 
@@ -473,6 +493,14 @@ async def run(s):
             if contribution := lead(reply):
                 notes[role] = contribution
                 slot = name + "/" + role
+                if m.get("obligation") and reply.status == "ok":
+                    from .packets import extract
+
+                    row = s.log.call(slot)
+                    if row and row["status"] == "ok":
+                        s.log.checkpoint(
+                            "card/" + slot, extract(reply.text, s.log.id, slot, row["receipt"])
+                        )
                 board.add(slot, seats[role], contribution, supplied[slot])
 
         if adaptive:
@@ -490,14 +518,29 @@ async def run(s):
         system = POLICY + "\n" + SPECIALISTS["postdoc"] + "\n" + POSTDOC_BRIEF + "\n" + MEMORY
         if adaptive:
             system += "\n" + swarm.CONTRIBUTION
+            if m.get("obligation"):
+                system += (
+                    "\nUse plain labels with no Markdown. Give exactly one GAP: line. "
+                    "If blocked, state a new narrower mathematical question in that line. "
+                    "If solved, say so. Keep the whole handoff below 5500 UTF-8 bytes."
+                )
+        attempts = note_packet(s, system, j, "attempts", notes, board, "postdoc")
+        if joint:
+            from .packets import shared_cards
+
+            await rendezvous.wait()
+            attempts["attempts"] = shared_cards(s.log, specialists_only=True)
+            system += (
+                "\nUse the other team's evidence too. Resolve a conflict or extend its best lemma."
+            )
         consult = ask(
             j,
             "postdoc",
             seats["postdoc"],
             system,
-            note_packet(s, system, j, "attempts", notes, board, "postdoc"),
+            attempts,
         )
-        if expanded:
+        if expanded and not joint:
             crux, check = await asyncio.gather(
                 consult, specialist(j, "independent_check", seats["author"], notes, board)
             )
@@ -512,6 +555,12 @@ async def run(s):
             )
             for role, reply in zip(roles, replies):
                 publish(role, reply)
+        if m.get("full_replay"):
+            return
+        if joint:
+            await rendezvous.wait()
+            if j is not m["jobs"][0]:
+                return
         system = card("author") + "\n" + AUTHOR
         if adaptive:
             system = POLICY + "\n" + swarm.AUTHOR
@@ -521,6 +570,11 @@ async def run(s):
                     "include its opaque ID " + m["assignment"] + " in the body."
                 )
         packet = note_packet(s, system, j, "notes", notes, board, "author")
+        if joint:
+            packet["notes"] = shared_cards(s.log)
+            packet["focus"] = (
+                "Resolve the shared obligation using both teams. Evaluate both directions impartially."
+            )
         draft = await ask(j, "author", seats["author"], system, packet)
         if draft.status == "ok":
             board.add(name + "/author", seats["author"], draft.text, supplied[name + "/author"])
@@ -614,7 +668,7 @@ async def run(s):
     for i in range(0, len(m["jobs"]), width):
         await asyncio.gather(*(panel(j) for j in m["jobs"][i : i + width]))
     paired = []
-    for left, right in zip(m["jobs"][::2], m["jobs"][1::2]):
+    for left, right in () if joint else zip(m["jobs"][::2], m["jobs"][1::2]):
         for role in WAVES[0]:
             pair = {"case": left["case"], "focus": left["focus"], "role": role}
             for j in (left, right):
