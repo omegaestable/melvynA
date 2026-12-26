@@ -3,8 +3,10 @@
 import json
 import math
 import uuid
+from copy import deepcopy
 from functools import lru_cache
 
+from .arithmetic import primality, primorial
 from .storage import HOME, digest, save
 
 QUESTION = (
@@ -26,17 +28,13 @@ PROBE = {
 
 
 @lru_cache(maxsize=1)
-def rows():
+def _rows():
     # Largest endpoint is floor(7 * 13 * 30030 / 4).
     limit = 7 * 13 * 30030 // 4
-    prime = bytearray(b"\x01") * (limit + 1)
-    prime[:2] = b"\x00\x00"
-    for p in range(2, math.isqrt(limit) + 1):
-        if prime[p]:
-            prime[p * p :: p] = bytes((limit - p * p) // p + 1)
+    prime = primality(limit)
     result = []
     for k in range(7, 15):
-        q = math.prod(p for p in range(2, k + 1) if prime[p])
+        q = primorial(k, prime)
         x = (k - 1) * q
         # M/Q modulo p lies in [1,k-1] exactly when there is a hit.
         tests = [(p, pow(q, -1, p)) for p in range(k + 1, k * k + 1) if prime[p]]
@@ -53,6 +51,10 @@ def rows():
     return result
 
 
+def rows():
+    return deepcopy(_rows())
+
+
 def evidence():
     return {
         "question": QUESTION,
@@ -64,11 +66,11 @@ def evidence():
 
 
 @lru_cache(maxsize=88)
-def slab(k, i):
+def _slab(k, i):
     """One exhaustive bin. A prime divisor must give a *proper* factor."""
     if k not in range(7, 15) or i not in range(11):
         raise ValueError("Outside the bounded slab experiment")
-    q = math.prod(n for n in range(2, k + 1) if all(n % d for d in range(2, n)))
+    q = primorial(k)
     x = (k - 1) * q
     lo, hi = ((3 + 2 * i) * x + 19) // 20, (19 + 2 * i) * x // 20
     # Mark all composites and those with a prime factor at most k^2.
@@ -97,6 +99,10 @@ def slab(k, i):
         "Finite arithmetic only. A missing unit need not lift to an admissible endpoint.",
         "source": "melvyna.endpoint_scan.slab",
     }
+
+
+def slab(k, i):
+    return deepcopy(_slab(k, i))
 
 
 def controls(index):

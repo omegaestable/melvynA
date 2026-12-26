@@ -4,9 +4,34 @@ For the new protocol run the offline checks from the repository root with the lo
 
 ~~~sh
 python -m pytest -q
-ruff check src tests
-ruff format --check src tests
+ruff check src tests examples
+ruff format --check src tests examples
 ~~~
+
+## Maintenance checks
+
+Run `uv run --locked pytest -q tests/test_maintenance.py` from the checkout.
+This replays the three finite sweeps, checks the curated source digests and
+exercises a public synthetic handoff using temporary journals. The four
+historical requests in `examples/erdos200/replay_handoffs.py` still require
+their original local journals. The synthetic test cannot validate those requests.
+
+The [Lean toolchain](../examples/lean-toolchain) and [mathlib commit](../examples/lakefile.toml)
+are pinned. With Elan on PATH, run `lake update` and `lake exe cache get` in
+`examples/`. From the repository root, run
+`uv run --locked python examples/check_lean.py`. The check requires both
+files to compile and four named axiom reports to pass the allowlist. Its scope
+is the squares and quotient examples. Erd?s 200 has no Lean target here.
+
+### Evidence labels
+
+Use `Theory.add` for proposals and open obligations. The graph accepts review
+labels from gated journal ingestion and the curated historical seed. The
+supported list distinguishes these origins. Machine verification labels are
+reserved until there is a trusted receipt importer. Older rows remain readable.
+The slab digest is the recorded manuscript digest. The other five source
+digests in the maintenance test detect edits since this audit. They cannot
+establish that a reviewer saw the same version or certify a theorem.
 
 The [campaign fixtures](../tests/test_campaign.py) exercise routing, budget rejection, both branches, revision, blind packets, source gaps, concurrent continuation claims and interrupted reservations. The [paired control](../examples/olympiad/README.md) includes a least-sum descent and an explicit shifted witness. Scripted proof comparisons are plumbing checks. They provide no model score, external grade or Lean evidence.
 

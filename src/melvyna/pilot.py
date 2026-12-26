@@ -5,8 +5,8 @@ import asyncio
 from contextlib import closing
 
 from . import council, swarm
-from .cli import run_log
 from .evaluation import source_files
+from .execution import run_log
 from .providers import Client
 from .scheduler import Scheduler
 from .storage import Journal, digest

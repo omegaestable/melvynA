@@ -57,15 +57,15 @@ def test_campaign(tmp_path, monkeypatch, roster):
     monkeypatch.setattr(auto, "Client", Local)
     gap = tmp_path / "gap.json"
     gap.write_text(blocker().model_dump_json())
-    from melvyna import cli
+    from melvyna import execution
 
-    normal = cli.run_log
+    normal = execution.run_log
 
     async def stop(log, client):
         log.close()
         raise InterruptedError
 
-    monkeypatch.setattr(cli, "run_log", stop)
+    monkeypatch.setattr(execution, "run_log", stop)
     with pytest.raises(InterruptedError):
         run("--erdos-200", "--live", "--blocker", str(gap))
     path = next(auto.ROOT.iterdir())
@@ -75,7 +75,7 @@ def test_campaign(tmp_path, monkeypatch, roster):
 
     first = read()["runs"][0]["id"]
     assert "Elsholtz" in str(read()["archive"]["seed"]["literature"])
-    monkeypatch.setattr(cli, "run_log", normal)
+    monkeypatch.setattr(execution, "run_log", normal)
     run("--resume", path.name, "--live")
     state = read()
     assert state["runs"][0]["id"] == first
@@ -99,7 +99,7 @@ def test_campaign(tmp_path, monkeypatch, roster):
 def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
     from test_collaboration import TASKS, Group
 
-    from melvyna import cli
+    from melvyna import execution
     from melvyna.providers import PROFESSOR, Receipt
 
     monkeypatch.chdir(tmp_path)
@@ -156,7 +156,7 @@ def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
 
     client.discover_sol = discover
     monkeypatch.setattr(auto.council, "literature_search", lambda q: {"leads": [], "status": "ok"})
-    orig = cli.run_log
+    orig = execution.run_log
 
     async def limited(log, client):
         if len(state["runs"]) > 2:
@@ -169,7 +169,7 @@ def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
             assert log.limits["parallel"] == 24
         await orig(log, client)
 
-    monkeypatch.setattr(cli, "run_log", limited)
+    monkeypatch.setattr(execution, "run_log", limited)
     with pytest.raises(InterruptedError):
         asyncio.run(auto.drive(tmp_path, state, client, roster))
     assert client.sol >= 2

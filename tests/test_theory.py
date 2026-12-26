@@ -52,9 +52,10 @@ def test_graph_replay_correction_and_refutation(tmp_path):
 
 def test_family_specific_complete_cards_and_inheritance(tmp_path):
     path = tmp_path / "prior"
-    with closing(Theory(path)) as g:
+    with closing(Theory(path)) as g, g.db:
         g.inherit()
-        prior = g.add(
+        # Simulate two imported historical attestations in a committed prior graph.
+        prior = g._add(
             "lemma",
             "Uniform estimate on prime endpoints",
             source="proof",
@@ -70,7 +71,7 @@ def test_family_specific_complete_cards_and_inheritance(tmp_path):
             owner="A",
             gap="Extend to M=k",
         )
-        other = g.add(
+        other = g._add(
             "lemma",
             "hidden reviewer family",
             source="unconnected",
@@ -80,7 +81,7 @@ def test_family_specific_complete_cards_and_inheritance(tmp_path):
         save(path / "state.json", {"status": "finished"})
     with closing(Theory(tmp_path / "successor")) as g:
         g.inherit()
-        assert g.get(prior)["status"] == "blind-reviewed"
+        assert g.get(prior)["status"] == g.get(other)["status"] == "blind-reviewed"
         assert g.get(key)["dependencies"] == [prior]
         data = g.packet("A")
         assert key in data["theory"]["claims"]

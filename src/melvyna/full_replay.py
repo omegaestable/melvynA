@@ -7,10 +7,11 @@ import uuid
 from contextlib import closing
 
 from . import native
-from .cli import parser, research_manifest
 from .credentials import ProblemError
 from .domain import Blocker, hard_obstruction
+from .funding import usd
 from .packets import shared_cards
+from .planning import parser, research_manifest
 from .providers import PROFESSOR, ROSTER, SOL
 from .scheduler import Scheduler
 from .solution import configure, eligible, policy
@@ -117,11 +118,13 @@ async def continuation(log, client, folder, item, deadline, campaign=None, persi
         return
     # Claim one complete continuation before dispatch. Claims are persisted so an
     # interrupted or uncertain paid run cannot silently free its allowance.
-    if blocker and campaign["openai_claimed_usd"] + RESERVE > campaign["openai_cap_usd"] + 1e-9:
+    if blocker and usd(campaign["openai_claimed_usd"]) + usd(RESERVE) > usd(
+        campaign["openai_cap_usd"]
+    ):
         item["paid_skip"] = "Insufficient reserve. Continue with workers."
         blocker = None
     claim = RESERVE if blocker else 0
-    campaign["openai_claimed_usd"] = round(campaign["openai_claimed_usd"] + claim, 9)
+    campaign["openai_claimed_usd"] = float(usd(campaign["openai_claimed_usd"]) + usd(claim))
     item["campaign_claim"] = claim
     persist()
     folder.mkdir(parents=True, exist_ok=True)
@@ -188,14 +191,14 @@ async def continuation(log, client, folder, item, deadline, campaign=None, persi
                 attempts=len(rows),
                 known_tokens=sum(u.get("total_tokens") or 0 for u in usage),
                 unknown_usage=sum(u.get("total_tokens") is None for u in usage),
-                reserved=sum(r["reserve"] for r in rows),
+                reserved=float(sum(usd(r["reserve"]) for r in rows)),
                 sol=sum(r["model"] == SOL for r in rows),
                 professor=sum(r["model"] == PROFESSOR for r in rows),
                 uncertain=any(r["reserve"] and r["status"] in ("pending", "unknown") for r in rows),
             )
             if not item["uncertain"]:
-                campaign["openai_claimed_usd"] = round(
-                    campaign["openai_claimed_usd"] - claim + item["reserved"], 9
+                campaign["openai_claimed_usd"] = float(
+                    usd(campaign["openai_claimed_usd"]) - usd(claim) + usd(item["reserved"])
                 )
                 item["campaign_claim"] = item["reserved"]
                 persist()

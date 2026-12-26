@@ -12,8 +12,8 @@ from .storage import Journal, digest
 
 async def during_exchange(path, state, models, graph, client, primary, *, poll=5):
     from .autonomous import deadline, persist
-    from .cli import run_log
     from .director import prepare, record_candidate
+    from .execution import run_log
     from .scheduler import snapshot
 
     runs = state["runs"]
@@ -93,7 +93,7 @@ class SharedLanes:
 
 
 async def run(path, state, models, graph, client, log):
-    from .cli import run_log
+    from .execution import run_log
 
     client = SharedLanes(client)
     primary = asyncio.create_task(run_log(log, client))

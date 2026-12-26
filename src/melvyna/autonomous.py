@@ -9,7 +9,6 @@ import time
 import uuid
 from collections import Counter
 from contextlib import closing
-from pathlib import Path
 
 from . import council, funding
 from .credentials import ProblemError
@@ -20,58 +19,9 @@ from .storage import HOME, Journal, digest, save, write
 ROOT = HOME / "campaigns"
 
 
-def register(sub):
-    from .reconciliation import register as billing_commands
-
-    billing_commands(sub)
-    for name in ("health", "frontier", "theory", "professor-status"):
-        sub.add_parser(name).add_argument("id")
-    p = sub.add_parser("autonomous", help="Run linked Erdős 200 councils without Codex")
-    mode = p.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--erdos-200", action="store_true")
-    mode.add_argument("--resume", metavar="CAMPAIGN")
-    duration = p.add_mutually_exclusive_group()
-    duration.add_argument("--hours", type=float, default=12)
-    duration.add_argument("--until-stopped", action="store_true", help="No local campaign deadline")
-    p.add_argument("--request-seconds", type=int, help="Timeout per request for --until-stopped")
-    p.add_argument("--rounds", type=int, default=3, help="Maximum councils (default 3)")
-    p.add_argument("--students-200", action="store_true")
-    p.add_argument(
-        "--continuous",
-        action="store_true",
-        help="Interleave panel pairs and exchanges until deadline",
-    )
-    p.add_argument(
-        "--students",
-        type=int,
-        help="Explicit wide rotation (20–200 per panel). Omit for focused pairs.",
-    )
-    p.add_argument("--postdocs", type=int, help="Even number of panels per rotation")
-    p.add_argument(
-        "--ultramath-synthesis",
-        action="store_true",
-        help="One private Platform synthesis and independent direct check",
-    )
-    p.add_argument("--parallel", type=int, help="Maximum simultaneous council requests")
-    p.add_argument("--blocker", type=Path)
-    p.add_argument("--allow-openai", action="store_true")
-    p.add_argument(
-        "--professor-first",
-        action="store_true",
-        help="Open a new continuous campaign with one standard Astra attempt",
-    )
-    p.add_argument("--usd", type=float, default=0)
-    p.add_argument("--professor-usd", type=float)
-    p.add_argument("--sol-usd", type=float)
-    p.add_argument("--sol-price-ceiling", nargs=2, type=float)
-    p.add_argument("--price-ceiling", nargs=2, type=float)
-    p.add_argument("--professor-waves", type=int, default=1)
-    p.add_argument("--live", action="store_true")
-
-
 def options(a):
-    from .cli import file_text
     from .domain import Blocker, hard_obstruction
+    from .planning import file_text
 
     if not math.isfinite(a.hours) or not 0 < a.hours <= 720 or not 1 <= a.rounds <= 100:
         raise ProblemError("Choose up to 720 hours and 1–100 councils")
@@ -321,7 +271,7 @@ def next_council(models, state):
 
 
 def exchange(models, path, config, parent=None):
-    from .cli import parser, research_manifest
+    from .planning import parser, research_manifest
 
     source = (
         ["--from-council", parent, "--author", config.get("author", "inkling")]
@@ -384,7 +334,8 @@ def remaining_plan(cfg, runs):
 
 
 async def drive(path, state, client, models):
-    from .cli import run_log, snapshot
+    from .execution import run_log
+    from .scheduler import snapshot
 
     cfg = state["config"]
     if cfg.get("institution"):

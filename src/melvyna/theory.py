@@ -6,6 +6,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from contextlib import closing
 from functools import lru_cache
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 from . import council, erdos_program
@@ -17,7 +18,9 @@ from .storage import Journal, digest, encode, safe_input
 from .workflows import family, professor_task_list
 
 INACTIVE = {"refuted", "corrected", "stale"}
-SUPPORTED = {"blind-reviewed", "computationally-verified", "formally-verified"}
+# Machine checks have no trusted receipt importer yet. Preserve old rows for
+# inspection but never include their unsupported labels in the supported set.
+SUPPORTED = {"blind-reviewed"}
 STATUSES = INACTIVE | SUPPORTED | {"open", "proposed", "independently-reconstructed", "disputed"}
 # A similarity flag redirects work. It never identifies proofs or discards evidence.
 ALIASES = {
@@ -145,6 +148,8 @@ class Theory:
         status="proposed",
         **metadata,
     ):
+        if status in SUPPORTED:
+            raise ProblemError("Review status requires journal ingestion or a curated seed")
         with self.db:
             return self._add(
                 kind,
@@ -300,7 +305,15 @@ class Theory:
     def _merge(self, prior):
         # Restrictive outcomes survive conflicting snapshots, even when a later
         # sibling had started before the refutation and imported a different child.
-        for key, record in prior._records.items():
+        parents = {k: r["dependencies"] for k, r in prior._records.items()}
+        if any(p not in parents for deps in parents.values() for p in deps):
+            raise ProblemError("Missing premise in prior graph")
+        try:
+            order = tuple(TopologicalSorter(parents).static_order())
+        except CycleError as exc:
+            raise ProblemError("Circular premises in prior graph") from exc
+        for key in order:
+            record = prior._records[key]
             if key in self._records:
                 continue
             item = dict(record)
@@ -700,6 +713,7 @@ class Theory:
         return safe_input(packet)
 
     def summary(self):
+        summary_fields = ("id", "statement", "hypotheses", "source", "dependencies", "status")
         records = list(self._records.values())
         return {
             "counts": dict(Counter(r["status"] for r in records)),
@@ -707,18 +721,17 @@ class Theory:
                 r for r in records if r["kind"] == "definition" and r["status"] not in INACTIVE
             ],
             "limitations": [
-                {
-                    k: r[k]
-                    for k in ("id", "statement", "hypotheses", "source", "dependencies", "status")
-                }
+                {k: r[k] for k in summary_fields}
                 for r in records
                 if r["kind"] in ("barrier", "counterexample", "failed-strategy")
                 and r["status"] not in INACTIVE
             ],
             "supported": [
                 {
-                    k: r[k]
-                    for k in ("id", "statement", "hypotheses", "source", "dependencies", "status")
+                    **{k: r[k] for k in summary_fields},
+                    "review_origin": "journal"
+                    if r["metadata"].get("reviews")
+                    else "historical attestation",
                 }
                 for r in records
                 if r["status"] in SUPPORTED

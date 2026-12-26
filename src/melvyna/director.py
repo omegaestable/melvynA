@@ -275,7 +275,8 @@ async def lead(path, state, client, models, graph):
 
 async def direct(path, state, client, models):
     from .autonomous import deadline, persist
-    from .cli import run_log, snapshot
+    from .execution import run_log
+    from .scheduler import snapshot
 
     cfg, runs = state["config"], state["runs"]
     b = cfg["funding"]

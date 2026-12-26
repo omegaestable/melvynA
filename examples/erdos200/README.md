@@ -40,3 +40,18 @@ table and reports the bad-prime histogram and signed singleton projection
 sums. The period-mean prediction is shown as a floating-point diagnostic;
 the counts and checks are exact. These four cases do not imply an
 asymptotic bound.
+
+## Replaying the controls
+
+From the repository root run `python -m examples.erdos200.b1_scan --max-k 16`
+for the fixed single-difference sweep. The three finite scripts share
+[exact integer arithmetic](../../src/melvyna/arithmetic.py). An empty
+difference interval gives zero survivors and empty projection lists.
+The [public regression suite](../../tests/test_maintenance.py) checks the
+sieve by trial division and compares the entire saved search with its replay.
+Use UTF-8 without a byte order mark when regenerating the JSON.
+
+The campaign uses [ENDPOINT_SLICE](../../src/melvyna/research_memory.py)
+and [WEIGHTED_NORMALIZATION](../../src/melvyna/erdos_program.py) for new
+claim graphs. The historical notes and weighted input packet remain frozen.
+The approximation error and signed sum are separate open questions.

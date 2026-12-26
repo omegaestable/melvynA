@@ -9,21 +9,24 @@ Results are finite statements only, not evidence of an asymptotic bound.
 
 import argparse
 import json
-from math import gcd, isqrt, prod
+from math import gcd
 
+# Keep direct execution from a source checkout available without installation.
+if not __package__:
+    import sys
+    from pathlib import Path
 
-def primality(limit):
-    prime = bytearray(b"\x01") * (limit + 1)
-    prime[:2] = b"\x00\x00"
-    for p in range(2, isqrt(limit) + 1):
-        if prime[p]:
-            prime[p * p :: p] = b"\x00" * ((limit - p * p) // p + 1)
-    return prime
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from melvyna.arithmetic import primality
+from melvyna.arithmetic import primorial as prime_product
 
 
 def solve(k, limit, prime):
+    if not 2 <= k <= limit < len(prime):
+        raise ValueError("Expected 2 <= k <= limit within sieve")
     primes = [p for p in range(2, k + 1) if prime[p]]
-    primorial = prod(primes)
+    primorial = prime_product(k, prime)
     rough = bytearray(b"\x01") * (limit + 1)
     for p in primes:
         rough[p::p] = b"\x00" * (limit // p)

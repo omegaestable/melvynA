@@ -10,21 +10,22 @@ from collections import Counter
 from fractions import Fraction
 from math import isqrt, prod
 
+# Keep direct execution from a source checkout available without installation.
+if not __package__:
+    from pathlib import Path
 
-def prime_table(n):
-    a = bytearray(b"\1") * (n + 1)
-    a[:2] = b"\0\0"
-    for p in range(2, isqrt(n) + 1):
-        if a[p]:
-            a[p * p : n + 1 : p] = b"\0" * (((n - p * p) // p) + 1)
-    return a
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from melvyna.arithmetic import difference_count, primorial
+from melvyna.arithmetic import primality as prime_table
 
 
 def run(k, M, prime):
-    assert prime[M]
-    Q = prod(p for p in range(2, k + 1) if prime[p])
+    if not 2 <= k < M < len(prime) or not prime[M]:
+        raise ValueError("Expected a prime endpoint above k within the sieve")
+    Q = primorial(k, prime)
     y = isqrt(M)
-    H = (M - y - 1) // ((k - 1) * Q)
+    H = difference_count(k, M, y, Q)
     ps = [p for p in range(k + 1, y + 1) if prime[p]]
     bad = [0] * (H + 1)
     hits = {}
@@ -50,7 +51,7 @@ def run(k, M, prime):
     assert survivors == prime_progressions
     hist = Counter(bad[1:])
     # Sum h_{p}(m)/(H*Delta) = ((k-1)H - p*hits)/(H*(p-k+1)).
-    projection = {p: Fraction((k - 1) * H - p * hits[p], H * (p - k + 1)) for p in ps}
+    projection = {p: Fraction((k - 1) * H - p * hits[p], H * (p - k + 1)) for p in ps if H}
     neg = sorted(projection, key=projection.get)[:3]
     pos = sorted(projection, key=projection.get, reverse=True)[:3]
     density = prod((p - k + 1) / p for p in ps)

@@ -8,16 +8,19 @@ the bound for k>=3. All roots and primality decisions are exact.
 import argparse
 from math import isqrt
 
-from examples.erdos200.primitive_rough import primality
+# Keep direct execution from a source checkout available without installation.
+if not __package__:
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from melvyna.arithmetic import difference_count, primality, primorial
 
 
 def scan(k):
-    small = primality(k)
-    primorial = 1
-    for p in range(2, k + 1):
-        if small[p]:
-            primorial *= p
-    height = (k - 1) * primorial
+    q = primorial(k)
+    height = (k - 1) * q
     limit = 4 * height + 4
     prime = primality(limit)
     endpoints = []
@@ -26,10 +29,10 @@ def scan(k):
         if not prime[endpoint]:
             continue
         cutoff = isqrt(isqrt(endpoint**3))
-        if (endpoint - cutoff - 1) // height != 1:
+        if difference_count(k, endpoint, cutoff, q) != 1:
             continue
         endpoints.append(endpoint)
-        if all(prime[endpoint - j * primorial] for j in range(1, k)):
+        if all(prime[endpoint - j * q] for j in range(1, k)):
             survivors.append(endpoint)
     return len(endpoints), survivors
 

@@ -7,7 +7,7 @@ import pytest
 from test_collaboration import TASKS, Group
 from test_core import blocker
 
-from melvyna import autonomous, cli, funding
+from melvyna import autonomous, cli, execution, funding
 from melvyna.credentials import ProblemError
 from melvyna.director import inspect_campaign
 from melvyna.providers import PROFESSOR, Receipt
@@ -152,7 +152,7 @@ def test_erdos_professor_opening(tmp_path, monkeypatch, roster, outcome):
                 return Receipt(status="ok", actual=model, text=json.dumps(review))
             return await super().generate(request, **kwargs)
 
-    real_run = cli.run_log
+    real_run = execution.run_log
 
     async def one_council(log, client):
         assert log.manifest["joint_research"]
@@ -160,7 +160,7 @@ def test_erdos_professor_opening(tmp_path, monkeypatch, roster, outcome):
         await real_run(log, client)
         raise InterruptedError
 
-    monkeypatch.setattr(cli, "run_log", one_council)
+    monkeypatch.setattr(execution, "run_log", one_council)
     client = Opening()
     if outcome == "interrupted":
         with pytest.raises(asyncio.CancelledError):
@@ -189,7 +189,9 @@ def test_erdos_professor_opening(tmp_path, monkeypatch, roster, outcome):
         assert evidence["run"] == opening["id"]
         assert evidence["unverified_excerpt"] == manuscript
         assert "misses the required range" in evidence["review_findings"][0]
-        assert float(funding.plan(cfg, [opening])["flags"][2]) == 100 - campaign.OPENING_COST
+        assert funding.usd(funding.plan(cfg, [opening])["flags"][2]) == 100 - funding.usd(
+            campaign.OPENING_COST
+        )
     elif outcome == "interrupted":
         assert opening["opening_status"] == "unknown"
         assert opening["uncertain"] == ["opening"]
@@ -208,7 +210,7 @@ def test_restart_and_two_paid_branches(tmp_path, monkeypatch, roster):
         "status": "running",
         "deadline": time.time() + 21600,
     }
-    original = cli.run_log
+    original = execution.run_log
     client = Team()
 
     async def pause(log, provider):
@@ -217,7 +219,7 @@ def test_restart_and_two_paid_branches(tmp_path, monkeypatch, roster):
             raise InterruptedError
         await original(log, provider)
 
-    monkeypatch.setattr(cli, "run_log", pause)
+    monkeypatch.setattr(execution, "run_log", pause)
     for stop in (3, 5):
         with pytest.raises(InterruptedError):
             asyncio.run(autonomous.drive(root, state, client, roster))
@@ -270,7 +272,7 @@ def test_pending_payment_and_parallel_research(tmp_path, monkeypatch, roster):
 
             async def simulate():
                 primary = asyncio.get_running_loop().create_future()
-                original = cli.run_log
+                original = execution.run_log
 
                 async def panel(log, client):
                     assert log.limits["parallel"] == 10
@@ -278,7 +280,7 @@ def test_pending_payment_and_parallel_research(tmp_path, monkeypatch, roster):
                     await original(log, client)
                     primary.set_result(None)
 
-                monkeypatch.setattr(cli, "run_log", panel)
+                monkeypatch.setattr(execution, "run_log", panel)
                 await overlap.during_exchange(root, state, roster, graph, Team(), primary, poll=0)
 
             asyncio.run(simulate())

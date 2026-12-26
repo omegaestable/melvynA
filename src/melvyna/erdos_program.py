@@ -3,6 +3,11 @@
 from .council import ERDOS_200
 from .research_memory import SEED, SOURCES
 
+WEIGHTED_NORMALIZATION = (
+    "Candidate weighted transfer. I_p records a hit, u_p=(k-1)/p, "
+    "g_p=(u_p-I_p)/(1-u_p), g_D=prod_{p|D}g_p, A_D=sum_{m=1}^B g_D(m). "
+)
+
 HISTORY = "58d59549596148f9"
 MANIFEST = "4d9c6bf64e46670f6c85b58020e39fb23f2de10d20d2a246a95a386ff1c7bd7d"
 RECEIPT = "479e6a783baff6694926e34e29bdcb8d5e30328d16403133fb91d604f196c935"
@@ -16,8 +21,13 @@ AUDITS = {
 
 
 def seed(graph):
-    graph.add("conjecture", ERDOS_200, source="https://www.erdosproblems.com/200", status="open")
-    graph.add(
+    with graph.db:
+        _seed(graph)
+
+
+def _seed(graph):
+    graph._add("conjecture", ERDOS_200, source="https://www.erdosproblems.com/200", status="open")
+    slab = graph._add(
         "lemma",
         "For Q=primorial through k, X=(k-1)Q and J=[aX,(a+0.8)X], at most "
         "Q exp(-(1/2-o(1)) k loglog k/log k) units mod Q have no representative "
@@ -28,8 +38,8 @@ def seed(graph):
         status="blind-reviewed",
     )
     endpoint = "docs/erdos-200-prime-endpoint.md"
-    scope = graph.add("definition", SEED["slice"], source=endpoint)
-    graph.add(
+    scope = graph._add("definition", SEED["slice"], source=endpoint)
+    transfer = graph._add(
         "equivalence",
         "For each fixed C>1 eventually exclude all prime M<=exp(Ck) with T>=1. "
         "To pass from long progressions retain the final k terms and absorb shortening "
@@ -39,15 +49,41 @@ def seed(graph):
         status="disputed",
         gap="Audit the transfer separately from the unproved discrepancy bound.",
     )
+    partial = {}
     for name, statement in SEED["checked_partial_results_not_formal"].items():
-        graph.add(
+        partial[name] = graph._add(
             "barrier" if name == "period_barrier" else "lemma",
             statement,
             dependencies=[scope],
             source=SOURCES[name] + "#" + AUDITS[name],
             status="blind-reviewed",
         )
-    low = graph.add(
+    graph._add(
+        "obligation",
+        "Exclude surviving lifts of uncovered units for B=1",
+        dependencies=[scope, slab, partial["density"]],
+        source="docs/erdos-200-campaign-audit.md",
+        gap="Both exceptional sets may be nonempty. Rule out a common admissible prime endpoint.",
+        status="open",
+    )
+    graph._add(
+        "question",
+        "Can short differences be excluded by combining CRT hits and the divisor backbone?",
+        dependencies=[scope, partial["near_k"], partial["backbone"]],
+        source=endpoint,
+        gap="Establish joint coverage or give a surviving example.",
+        status="open",
+    )
+    graph._add(
+        "question",
+        "Audit both implications of the endpoint reduction independently of discrepancy",
+        source="docs/erdos-200-campaign-audit.md",
+        dependencies=[scope],
+        gap="Check terminal shortening for every fixed C and every positive B. Review the transfer separately.",
+        review_target=transfer,
+        status="open",
+    )
+    low = graph._add(
         "lemma",
         "For the CRT product of local indicators with k-1 zeros each at primes p>k, "
         "the sum of absolute interval contributions of exact nonempty Fourier supports "
@@ -62,8 +98,8 @@ def seed(graph):
         (SOURCES["near_k"], SOURCES["backbone"], SOURCES["failed_routes"]),
         strict=True,
     ):
-        graph.add("counterexample", statement, source=source, dependencies=[scope])
-    graph.add(
+        graph._add("counterexample", statement, source=source, dependencies=[scope])
+    graph._add(
         "obligation",
         SEED["open"],
         source=SOURCES["postdoc_receipt"],
@@ -72,11 +108,9 @@ def seed(graph):
         gap=SEED["prior_advice_unverified"]["Kimi"],
     )
     # A portable specification, also usable in a fresh checkout without the private journal.
-    reduction = graph.add(
+    reduction = graph._add(
         "reduction",
-        "Candidate weighted transfer. I_p records a hit, u_p=(k-1)/p, "
-        "g_p=(u_p-I_p)/(1-u_p), g_D=prod_{p|D}g_p, A_D=sum_{m=1}^B g_D(m). "
-        "Seek hit-independent c_D with |sum_D c_D A_D-T|<=0.01, "
+        WEIGHTED_NORMALIZATION + "Seek hit-independent c_D with |sum_D c_D A_D-T|<=0.01, "
         "Ck<log D<<k^(3/2)sqrt(s), omega(D)<<k sqrt(s/L).",
         hypotheses="Fixed C>1, M<=exp(Ck), L=log k, s=log(100B), D squarefree over "
         "k<p<=y. On each m the hit budget is sum I_p log p<=Ck^2.",
@@ -137,7 +171,7 @@ def seed(graph):
             ),
         ),
     ):
-        graph.add(
+        graph._add(
             "question",
             title,
             gap=test,
@@ -145,7 +179,7 @@ def seed(graph):
             dependencies=[reduction],
             status="open",
         )
-    graph.add(
+    graph._add(
         "question",
         "Independent alternative",
         dependencies=[scope],
