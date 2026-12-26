@@ -195,7 +195,7 @@ def progress(log):
     lines = [
         (
             f"{log.id}  {len(rows)}/{cap['calls']} dispatched  "
-            f"{sum(r['role'] == 'professor' for r in rows)} Professor  "
+            f"{sum(r['role'] in ('opening', 'professor') for r in rows)} Professor  "
             f"{sum(r['reserve'] for r in rows):.2f} USD reserved"
         )
     ]
@@ -352,6 +352,15 @@ def export(log):
         "The reports below are workflow outcomes. Human mathematical assessment is separate.",
         "",
     ]
+    if m.get("opening_protocol"):
+        summary["reviewed_candidate"] = results.get("reviewed")
+        save(root / "summary.json", summary)
+        save(root / "evidence.json", results)
+        body = results.get("campaign/evidence") or (
+            m["jobs"][0]["problem"] + "\n\nUnfinished. Use campaign resume."
+        )
+        write(root / "index.md", body)
+        return root / "index.md"
     if m.get("solution"):
         from .solution import eligible
 
@@ -410,7 +419,7 @@ def export(log):
             "calls": sum(r["role"] == "sol" for r in usage["calls"]),
         }
     for row in usage["calls"]:
-        if row["role"] not in ("professor", "sol") or row["status"] == "ok":
+        if row["role"] not in ("professor", "sol", "opening") or row["status"] == "ok":
             continue
         receipt = log.get(row["receipt"]) if row["receipt"] else {}
         summary.setdefault("incomplete_openai", []).append(

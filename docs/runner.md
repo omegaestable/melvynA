@@ -122,55 +122,42 @@ By default, transport failures do not trigger a new generation. An explicit `--h
 
 ### Seven-hour public campaign
 
-**Full research mode submits at most one complete, double-reviewed candidate per problem.** From the repository root in PowerShell, preview the sources, model catalogs and Ultramath availability without generating text.
+New full campaigns use the Professor-first protocol. The [older collaborative protocol](runner-2026-12-25.md) remains available for existing campaign IDs. Never upgrade a running campaign or resume a child journal. The separate --direct comparison, solve, workshop and worker-only controls retain their own budgets and prompts.
 
-```powershell
-.\firstproof-seven-hours.cmd --full --fetch
-.\.venv\Scripts\melvyna.exe platform --usage
-```
+**Preflight before any new authorization.** Check account rates, context and output support for the pinned IDs and the separate project allowance. The model list does not certify prices or balances. The four price arguments attest to conservative Astra input/output and Sol input/output USD per million. This preset rejects any other values. Reprice the preset and rerun tests if these bounds are insufficient. Unknown paid context metadata leaves the configured limit in force. Confirm at least 501 project calls for ten cases, with sufficient token and time quota. Catalog discovery and optional pinned downloads use the network. A preview generates no text.
 
-The maximum live command authorizes up to **$365.04 in OpenAI reservations** across 30 questions. Set `--usd` to a lower positive amount for a smaller campaign-wide cap. The host reserves at most $12.168 for each qualifying continuation and stops allocating once the campaign cap is used; at a $30 cap, at most two complete continuations can be funded at the configured ceilings. Unused allowance may remain. Verify the configured input/output ceilings against your account before launch. With 96,000 input units, the ceilings of $4/$15 per million for Sol and $16/$60 for Astra reserve $0.984 per Sol call and $9.216 per Professor call. Open Math OS usage is separate. A fresh private project in Costa Rica is requested for each native synthesis. Actual member usage and pricing can be unknown.
+~~~powershell
+.\firstproof-seven-hours.cmd --full --fetch --sample-size 10 --seed 42 --usd 30 --confirm-prices 16 60 4 15 --project-calls 501
+~~~
 
-```powershell
-.\firstproof-seven-hours.cmd --full --allow-openai --usd 365.04 --live
-```
+Omit the seed on preview for a new random draw, then copy the printed seed into the launch. Verify the fingerprint, model availability, sample order and quota. Only after separate authorization for that draw, run the same command with --allow-openai --live. No past allowance carries over.
 
-For a $30 campaign-wide OpenAI cap, use:
+| Reservation | Bound |
+| --- | --- |
+| One opening | 32,000 input and 16,384 output at $16/$60 per million, $1.49504 |
+| Ten openings | $14.9504 |
+| One shared conditional continuation | Three Sol xhigh calls at 96,000/40,000 and $4/$15 plus one Astra max at 96,000/128,000 and $16/$60, $12.168 |
+| Ten-case maximum | $27.1184 of $30, leaving $2.8816 unallocated |
+| All 30 | $57.0192 and 1,501 project calls. Omit sample and seed. |
 
-```powershell
-.\firstproof-seven-hours.cmd --full --allow-openai --usd 30 --live
-```
+Three queues use the saved draw order. Each case has 41 minutes within seven hours, including three minutes protected for writing and five for review. The opening timeout is eight minutes. Other calls have at most ten minutes. Open Math OS uses high effort, at most four concurrent requests per case, 96,000 input units and 16,384 output tokens, rising to 24,576 for drafts and reviews. Serialized UTF-8 size is a conservative input proxy. A statement or review manuscript that does not fit is never shortened. Handoffs can contain labeled excerpts. Full receipts stay private.
 
-Add `--sample-size 10` to draw ten distinct questions across the three batches. The runner prints and saves the draw order and seed. Supply `--seed NUMBER` to reproduce a preview on launch. Sampled campaigns divide that order among the three queues. Resume with the original spending flags and campaign ID. The saved sample is reused automatically.
+1. Freeze the exact question, draw, routing seed, catalog, prompts, assignments, bounds and shared reservation. Each case opens with one stateless gpt-6.3-astra max attempt. Its only user input is the question. It supplies no evidence of blocker eligibility.
+2. The other active family and GLM 5.4 independently inspect the same exact candidate and question. Each must reconstruct the hardest step and disposition every obligation. Unresolved sources, cyclic dependencies, missing checks or disagreement prevent promotion. Two passes only establish a reviewed candidate awaiting human grading. Human acceptance and Lean checking require separate evidence.
+3. Otherwise the assigned author family runs constructive and adversarial tracks of 16 specialists each. Inkling and DeepSeek alternate by seeded case order. Two Kimi postdocs, a builder and a tester feed a fresh Kimi diagnosis. Teams challenge the unverified opening and findings. This profile uses no native coordinator. The first qualifying case can reserve the shared continuation. Kimi must try a precise hard obstruction with dependencies, two different failed methods, a countertest, no routine prerequisites and no ready alternative. After two Sol attempts Kimi must recheck the same question before Astra. Sol can integrate the result. No automatic paid retry.
+4. A draft and up to two new attacks and rewrites integrate partial work. Each complete version needs two fresh reports. Missing calls, contradictions and unverified steps remain in the private case evidence. A model can omit a dependency, disguise attribution or miss an equivalent premise. Inspect the mathematical proof independently.
 
-Keep the terminal open and prevent sleep. Copy the printed campaign ID. Monitor, resume after interruption, or grade offline with the corresponding command.
+Under .melvyn/firstproof/ID read results.md, linked case evidence.md files, plans.json and state.json. Each journal records requests and reservations before I/O. Unknown calls retain their full charge allowance. Resume reuses the saved sample, original deadline and continuation owner. A changed plan fails closed. For older campaigns use their original spending flags without the new confirmations.
 
-```powershell
+~~~powershell
 .\firstproof-seven-hours.cmd --resume ID
-.\firstproof-seven-hours.cmd --resume ID --full --allow-openai --usd 365.04 --live
-# For a campaign started with a $30 cap, resume with the same cap:
-.\firstproof-seven-hours.cmd --resume ID --full --allow-openai --usd 30 --live
+.\firstproof-seven-hours.cmd --resume ID --full --allow-openai --usd 30 --confirm-prices 16 60 4 15 --project-calls 501 --live
 .\firstproof-seven-hours.cmd --resume ID --grades .\scores.json
-```
+~~~
 
-Each of three concurrent queues runs ten problems in order. The [Batch 1 TeX](https://github.com/1stproof/batch-1/blob/11a4d2cbe41d9ca1a21ec7b99b025a529d206ea4/First_Proof.tex) importer isolates the question list and macro declarations, retaining the nested conditions in Problem 9. [Batch 2](https://github.com/1stproof/batch-2/blob/274625a22e4748d5f9264ba3614353461520bd20/batch-2-raw-outputs/Batch2Problems/problems.json) uses the ten statement fields. Batch 3 uses the existing corrected Problem 10 and wrapper cleanup. Public solutions exist and earlier pilots overlap, especially Batch 3 Problems 5 and 8. No novelty or unseen-test claim follows.
+Give graders only blind/ after checking anonymity. Copy grading-template.json to scores.json and supply two independent human C/E/A scores per opaque ID or an empty array for missing grades. See [evaluation](evaluation.md). A mathematical blank scores zero. Blocked cases and missing grades remain separate. All three public batches overlap prior research. See [pinned import provenance](runner-2026-12-25.md).
 
-**How the teams collaborate**
-
-1. Two teams of 16 specialists attack opposite directions. Each Kimi postdoc receives both teams' claim cards. Each team then builds and tests the postdoc's strongest step. DeepSeek works on both sides because it also coordinates native synthesis. Inkling and GLM remain available for blind review.
-2. The host combines the evidence in one problem journal with separate space for each team. Ultramath receives the combined packet in a fresh project. Kimi attacks the same obstacle and can identify a precise hard blocker. Missing native work is recorded. A start notification does not qualify as a synthesis.
-3. The research workflow uses those findings to develop and challenge one argument. Two distinct failed methods, a countertest, no available routine fix and a confirmed Kimi obstruction are required for paid escalation. Sol develops and strengthens the argument. Kimi rechecks it before the fixed Professor can enter. Professor assignments return to workers for reconstruction and attack, then to Kimi and Sol for integration when time permits. Sol and Professor calls are conditional.
-4. The author must solve the entire question. Both blind referees check the exact same manuscript against the original statement. A gap, uncertainty or partial draft can trigger up to two rewrites within the deadline. Each changed version needs two fresh passes. The grading folder accepts only a complete proof or disproof that clears both reviews. Human grading determines correctness.
-
-Open `results.md` in the campaign directory for the candidate list and full question count. Partial work stays in private journals. An unsuccessful mathematical attempt counts as a zero-scored blank. Interrupted review or missing work is tracked separately as blocked. If the paid reserve is unavailable, the workers continue without escalation. The historical `--direct` comparison retains its original submission rules. Start a fresh campaign for the new protocol.
-
-Seven hours is a ceiling. Each question has up to 41 minutes, with up to 17 minutes 30 seconds for initial exploration. The remaining time covers synthesis, research and a protected three minutes for drafting and five for review. Finishing early ends the run. An interrupted mixed stage is quarantined without automatic replay. Check campaign state for skipped or uncertain work. Status reports completed journal usage separately from the native Platform records. Use only campaign resume.
-
-The default is collaborative research. The older direct comparison requires `--direct` and no OpenAI flags. It runs two independent controls and two isolated panels per problem. Use this mode only for a separate comparison.
-
-Under `.melvyn/firstproof/ID/`, keep `plans.json` and `state.json` private. Give graders only `blind/` after completion. Copy its generated template to `scores.json`. For each opaque ID enter at least two independent human C/E/A scores per the [evaluation protocol](evaluation.md), or leave an empty array for missing grades. The grading command checks file hashes and reports each arm separately. Review votes are operational checks only. Missing manuscripts remain blocked.
-
-To repeat the scripted rehearsal after fetching inputs, set `$env:FIRSTPROOF_REHEARSE='1'` and run `.\.venv\Scripts\python.exe -m pytest -q tests/test_full_replay.py`. It uses temporary journals and no inference.
+### Separate pilot comparisons
 
 ```sh
 melvyna bench fetch
@@ -247,7 +234,7 @@ The author, repair author, students, Kimi and any assigned Sol receive the curre
 
 ## Exceptional consultation
 
-Ordinary runs are Open Math OS only. Professor calls have no client or scheduler timeout once dispatched. The host checks budget and time before dispatch. An outstanding call can outlast the review reserve. Reconcile it before considering any separately authorized retry. Mixed research requires all of `--blocker FILE`, `--allow-openai`, a positive `--usd` cap and `--price-ceiling INPUT OUTPUT` in conservative USD per million tokens. The blocker JSON follows [Blocker](../src/melvyna/domain.py). The operator attests to mathematical necessity and independent diagnosis. The host checks two distinct failed methods, a countertest, no routine prerequisites, no ready alternative, remaining time and budget. A local reservation keyed by the exact problem digest rejects duplicate consultations across runs. Resuming a mixed run also requires explicit OpenAI permission.
+The following rules apply to standalone mixed research. The full First Proof preset has its own bounded opening and continuation. Standalone Professor calls use the remaining scheduler deadline. The host checks budget and time before dispatch. An outstanding call can outlast the review reserve. Reconcile it before considering any separately authorized retry. Mixed research requires all of `--blocker FILE`, `--allow-openai`, a positive `--usd` cap and `--price-ceiling INPUT OUTPUT` in conservative USD per million tokens. The blocker JSON follows [Blocker](../src/melvyna/domain.py). The operator attests to mathematical necessity and independent diagnosis. The host checks two distinct failed methods, a countertest, no routine prerequisites, no ready alternative, remaining time and budget. A local reservation keyed by the exact problem digest rejects duplicate consultations across runs. Resuming a mixed run also requires explicit OpenAI permission.
 
 Use `--blocker FILE` alone with `run research` for a worker-only mathematical intervention. Kimi K3.1 Pro tries to resolve the gap and supplies its argument to the author. A qualifying BLOCKED response is necessary for escalation. Feedback-only and ordinary single consultations receive the curated blocker alone. Multiwave, Sol-assisted and council continuations in research mode also send selected mathematical findings to the Professor from the first wave. Later waves include the narrowed question, latest complete findings and recent task history. Earlier rounds can be omitted to fit. Kimi never grades its own work.
 
@@ -255,9 +242,9 @@ The Professor defaults to the [128,000-token maximum](https://developers.openai.
 
 After an exhausted allowance or timeout, the students attack a narrower subproblem and Kimi checks the result. See `recovery-N.json` for the revised question and findings. A confirmed exhaustion may lead to another authorized wave after reassessment. A timeout, broken connection or HTTP 524 stops paid dispatches and retains the reservation for reconciliation. No empty task list is sent as feedback.
 
-For an explicitly authorized $12 single consultation, `--usd 12 --price-ceiling 10 50 --professor-output 128000` reserves $6.72 at those conservative ceilings. This setting leaves worker limits unchanged and includes reasoning tokens. It cannot raise the provider's account quota. Explicit token ceilings that exceed the authorized budget fail before dispatch.
+For standalone mixed research, check the effective input ceiling in the frozen plan. At $16/$60 per million a 128,000-output consultation reserves $8.192 with 32,000 input units or $9.216 with 96,000. These are illustrative upper bounds. Confirm prices independently.
 
-An explicitly approved calibration can set `--professor-waves 4 --professor-output 16384`. Each Professor call uses maximum reasoning and doubles `max_output_tokens`, with ceilings 16,384, 32,768, 65,536 and the API maximum of 128,000. This is the combined reasoning plus visible-output ceiling; the API has no separate reasoning-token budget. Each Professor response must provide a JSON task list for two author-family calls at the frozen effort. Kimi then rechecks the obstruction before the next Professor round. All Professor reservations are calculated before dispatch and share one exact-problem lock and the aggregate USD cap. At input/output ceilings of 10/50 USD per million tokens and 32,000 input tokens per call, the four reservations total $13.4144. For example, `--allow-openai --usd 15 --price-ceiling 10 50 --professor-output 16384 --professor-waves 4 --http-retry-budget 3` allows four Professor rounds, but only after a fresh qualifying blocker and Kimi's initial BLOCKED diagnosis.
+Only an explicitly authorized hard obstruction can use multiple waves. With --professor-waves 4 --professor-output 16384 the maximum outputs are 16,384, 32,768, 65,536 and 128,000 including reasoning. At 96,000 input units per request and $16/$60 ceilings the total is $20.70528 before any Sol work. Each wave requires renewed Kimi confirmation and sufficient time and money. Do not use this option for calibration.
 
 ## Platform access
 

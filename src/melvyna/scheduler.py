@@ -127,7 +127,7 @@ class Scheduler:
                     self.rate_limited.add(mid)
         self.probes = {mid: asyncio.Lock() for mid in self.models}
         for row in sorted(journal.rows(), key=lambda r: r["finished"] or 0):
-            if row["receipt"] and row["role"] not in ("professor", "sol"):
+            if row["receipt"] and row["role"] not in ("professor", "sol", "opening"):
                 value = journal.get(row["receipt"])
                 self.observe(row["model"], value, row["finished"])
                 lane = self.lanes.get(row["model"])
@@ -168,7 +168,7 @@ class Scheduler:
             raise ProblemError("Unbound worker")
         if model == ROSTER[REFEREE] and role not in ("referee_a", "referee_b"):
             raise ProblemError("Independent referee is reserved for blind review")
-        if role in ("professor", "sol"):
+        if role in ("professor", "sol", "opening"):
             raise ProblemError("Use the qualified consultation gate")
         if (model == ROSTER["kimi"] or role == "postdoc") and not (
             role == "postdoc"
@@ -183,7 +183,7 @@ class Scheduler:
                 )
                 or (
                     self.manifest["kind"] == "research"
-                    and self.manifest.get("blocker")
+                    and (self.manifest.get("blocker") or self.manifest.get("opening_protocol"))
                     and not self.manifest.get("quick")
                 )
             )
@@ -352,6 +352,12 @@ class Scheduler:
 
     async def _dispatch(self, slot, role, req, cost=0):
         safe_input(req)
+        if self.manifest.get("opening_protocol"):
+            key = slot.removeprefix("research/sol/")
+            task = self.manifest["tasks"].get(key)
+            system = req["instructions"] if "instructions" in req else req["messages"][0]["content"]
+            if not task or task["model"] != req["model"] or task["sha256"] != digest(system):
+                raise ProblemError("Provider request differs from frozen assignment")
         stop = self._stop(role)
         existing = self.log.call(slot)
         if not existing:
@@ -368,7 +374,12 @@ class Scheduler:
         token = visible_stream.set(capture)
         try:
             duration = stop - time.time()
-            if role not in ("professor", "sol"):
+            if self.manifest.get("opening_protocol"):
+                duration = min(
+                    duration,
+                    self.manifest["opening_seconds" if role == "opening" else "request_seconds"],
+                )
+            if role not in ("professor", "sol", "opening"):
                 duration = min(600, duration)
             async with asyncio.timeout(duration):
                 if role == "sol":
@@ -376,7 +387,9 @@ class Scheduler:
                 elif role == "postdoc":
                     receipt = await self.client.generate(req, postdoc=True)
                 else:
-                    receipt = await self.client.generate(req, professor=role == "professor")
+                    receipt = await self.client.generate(
+                        req, professor=role in ("professor", "opening")
+                    )
         except TimeoutError:
             receipt = interrupted(capture, "local_deadline" if time.time() >= stop else "timeout")
         except asyncio.CancelledError:
@@ -387,7 +400,7 @@ class Scheduler:
         finally:
             visible_stream.reset(token)
         value = self.log.finish(slot, receipt.model_dump())
-        if role not in ("professor", "sol"):
+        if role not in ("professor", "sol", "opening"):
             self.observe(req["model"], value, time.time())
             lane = self.lanes[req["model"]]
             if hasattr(lane, "record"):
@@ -408,6 +421,30 @@ class Scheduler:
             "input": encode(packet),
         }
 
+    def approved_blocker(self):
+        if self.manifest.get("opening_protocol"):
+            return self.log.result("qualified/blocker")
+        return self.manifest.get("blocker")
+
+    async def opening(self):
+        from .campaign import OPENING_COST, opening_request
+
+        m = self.manifest
+        if not (
+            m.get("opening_protocol") == 1
+            and m["mode"] == "live"
+            and m.get("allow_openai")
+            and m["kind"] == "research"
+        ):
+            raise ProblemError("Opening outside authorized campaign")
+        req = opening_request(m["jobs"][0]["problem"])
+        if digest(req) != m["opening_digest"] or not self.preflight(
+            "opening", req, min(32000, paid_limit(self, PROFESSOR, 16384))
+        ):
+            raise ProblemError("Opening differs from frozen plan")
+        async with self.sem:
+            return await self._dispatch("opening", "opening", req, OPENING_COST)
+
     async def sol(self, phase, packet):
         m = self.manifest
         plan = m.get("sol") or {}
@@ -421,8 +458,8 @@ class Scheduler:
             and plan.get("model") == SOL
             and plan.get("effort") == "xhigh"
             and phase in allowed
-            and m.get("blocker")
-            and packet.get("obstruction") == m["blocker"]
+            and self.approved_blocker()
+            and packet.get("obstruction") == self.approved_blocker()
             and packet.get("original") == m["jobs"][0]["problem"]
             and (self.log.result("diagnosis") or {}).get("confirmed")
         ):
@@ -465,7 +502,7 @@ class Scheduler:
     async def consult(self, blocker, *, wave=1, output_cap=None, prior=None):
         from .domain import qualify
 
-        if self.manifest.get("blocker") != blocker.model_dump():
+        if self.approved_blocker() != blocker.model_dump():
             raise ProblemError("Blocker differs from the approved packet")
         mode = self.manifest.get("professor_mode", "research")
         if mode not in PROFESSOR_MODE or (mode == "feedback" and wave != 1):
