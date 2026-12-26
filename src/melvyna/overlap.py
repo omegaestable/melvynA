@@ -11,7 +11,7 @@ from .storage import Journal, digest
 
 
 async def during_exchange(path, state, models, graph, client, primary, *, poll=5):
-    from .autonomous import persist
+    from .autonomous import deadline, persist
     from .cli import run_log
     from .director import prepare, record_candidate
     from .scheduler import snapshot
@@ -40,7 +40,7 @@ async def during_exchange(path, state, models, graph, client, primary, *, poll=5
             # The foreground scheduler owns at most two slots.
             cfg = {**state["config"], "parallel": state["config"]["parallel"] - 2, "gap": None}
             m, _ = prepare(path, {**state, "config": cfg}, models, graph)
-            left = int(state["deadline"] - time.time())
+            left = deadline(state) - time.time()
             if not m or not packets.admit(m, left):
                 return
             log = Journal.create(m)
@@ -53,7 +53,8 @@ async def during_exchange(path, state, models, graph, client, primary, *, poll=5
             }
             runs.insert(-1, record)
             persist(path, state)
-        log.deadline = min(log.deadline, state["deadline"])
+        log.unbounded_time = state["deadline"] is None
+        log.deadline = float("inf") if log.unbounded_time else min(log.deadline, deadline(state))
         if any(r["status"] == "pending" for r in log.rows()):
             record["skip"] = "Interrupted background panel quarantined"
             log.close()

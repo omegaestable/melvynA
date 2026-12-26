@@ -122,7 +122,10 @@ def balanced(cards, limit=12000):
 
 def admit(m, left):
     cap = m["limits"]
-    seconds = min(int(left), cap["seconds"])
+    if left == float("inf"):
+        cap["unbounded_time"] = True
+        return True
+    seconds = int(min(left, cap["seconds"]))
     reserve = sum(cap.get(k + "_seconds", 0) for k in ("review", "integration", "author", "export"))
     if seconds < reserve + 180:
         return False
@@ -192,6 +195,8 @@ def freeze(m, state, graph):
     if tid:
         entry = next(e for e in graph.interventions() if e["receipt"] == source)
         shared.update(active_assignment=t, previous_professor=entry["brief"])
+    if state.get("opening_evidence"):
+        shared["unverified_opening"] = state["opening_evidence"]
     m["obligation"] = key
     m["corpus_sha256"] = digest(shared)
     for job, direction in zip(m["jobs"], ("prove", "disprove"), strict=True):

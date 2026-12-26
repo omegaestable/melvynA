@@ -181,6 +181,7 @@ async def wave(
     members=None,
     minutes=10,
     startup_seconds=0,
+    until_done=False,
 ):
     if not 1 <= len(packets) <= 4:
         raise ProblemError("Pilot admits one to four branches")
@@ -272,7 +273,7 @@ async def wave(
                 "project": title,
                 "members": members,
                 "minutes": minutes,
-                "seconds": seconds,
+                "seconds": None if until_done else seconds,
                 "startup_seconds": startup_seconds,
             },
         )
@@ -325,7 +326,7 @@ async def wave(
                 save(file, row)
                 after = last = None
                 more = False
-                while time.time() < deadline:
+                while until_done or time.time() < deadline:
                     if not more:
                         await asyncio.sleep(3)
                     page = await post("session_history", **session, after=after, limit=200)
@@ -347,7 +348,7 @@ async def wave(
                         row["observed_start_seconds"] = elapsed
                         # Account for coordinator setup once. Never extend the requested swarm.
                         deadline += min(elapsed, startup_seconds)
-                        row["observation_seconds"] = deadline - start
+                        row["observation_seconds"] = None if until_done else deadline - start
                     save(file, row)
                     if row["answer"] and not more:
                         row["status"] = "coordinator_answer"

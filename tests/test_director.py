@@ -105,6 +105,89 @@ class Team(Group):
         return r.model_copy(update={"text": r.text.replace("STATUS: PROOF", "STATUS: PARTIAL")})
 
 
+@pytest.mark.parametrize("outcome", ["review gap", "review pass", "interrupted"])
+def test_erdos_professor_opening(tmp_path, monkeypatch, roster, outcome):
+    from test_campaign import PASS, answer
+
+    from melvyna import campaign, council
+    from melvyna.providers import ROSTER
+
+    monkeypatch.chdir(tmp_path)
+    for model in roster.values():
+        model.context_window = 262144
+        model.supported_reasoning_efforts = ["low", "high"]
+    root = autonomous.ROOT / ("ef" * 8)
+    root.mkdir(parents=True)
+    cfg = config(tmp_path / "gap", "--professor-first", "--usd", "100", "--professor-waves", "8")
+    assert cfg["funding"]["waves"] == 7
+    state = {"config": cfg, "runs": [], "status": "running", "deadline": None}
+    question = council.ERDOS_200
+    manuscript = json.dumps(answer(question))
+    requests = []
+
+    class Opening(Team):
+        async def generate(self, request, **kwargs):
+            requests.append(request)
+            model = request["model"]
+            if len(requests) == 1:
+                assert kwargs["professor"] and request == campaign.opening_request(question)
+                if outcome == "interrupted":
+                    raise asyncio.CancelledError
+                return Receipt(status="ok", actual=model, text=manuscript)
+            if request["messages"][0]["content"] == campaign.REVIEW:
+                assert json.loads(request["messages"][-1]["content"]) == {
+                    "original": question,
+                    "manuscript": manuscript,
+                }
+                review = json.loads(PASS)
+                if outcome == "review gap":
+                    review.update(verdict="gap", finding="The sample misses the required range.")
+                return Receipt(status="ok", actual=model, text=json.dumps(review))
+            return await super().generate(request, **kwargs)
+
+    real_run = cli.run_log
+
+    async def one_council(log, client):
+        assert log.manifest["joint_research"]
+        assert log.unbounded_time and log.deadline == float("inf")
+        await real_run(log, client)
+        raise InterruptedError
+
+    monkeypatch.setattr(cli, "run_log", one_council)
+    client = Opening()
+    if outcome == "interrupted":
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(autonomous.drive(root, state, client, roster))
+        state = json.loads((root / "state.json").read_text(encoding="utf8"))
+    if outcome == "review pass":
+        asyncio.run(autonomous.drive(root, state, client, roster))
+        assert state["status"] == "Candidate ready for human verification"
+        assert len(requests) == 3
+    else:
+        with pytest.raises(InterruptedError):
+            asyncio.run(autonomous.drive(root, state, client, roster))
+        assert state["runs"][1]["stage"] == "council"
+    opening = state["runs"][0]
+    assert opening["stage"] == "opening" and opening["done"]
+    assert opening["reserved"] == campaign.OPENING_COST
+    assert opening["professor_calls"] == 0
+    assert sum(request["model"] == PROFESSOR for request in requests) == 1
+    if outcome == "review gap":
+        assert {request["model"] for request in requests[1:3]} == {
+            ROSTER["glm"],
+            ROSTER["deepseek"],
+        }
+        first_worker = json.loads(requests[3]["messages"][-1]["content"])
+        evidence = first_worker["research_memory"]["unverified_opening"]
+        assert evidence["run"] == opening["id"]
+        assert evidence["unverified_excerpt"] == manuscript
+        assert "misses the required range" in evidence["review_findings"][0]
+        assert float(funding.plan(cfg, [opening])["flags"][2]) == 100 - campaign.OPENING_COST
+    elif outcome == "interrupted":
+        assert opening["opening_status"] == "unknown"
+        assert opening["uncertain"] == ["opening"]
+
+
 def test_restart_and_two_paid_branches(tmp_path, monkeypatch, roster):
     monkeypatch.chdir(tmp_path)
     for model in roster.values():

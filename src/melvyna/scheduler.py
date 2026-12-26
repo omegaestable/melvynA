@@ -389,6 +389,8 @@ class Scheduler:
                 "opening_protocol"
             ):
                 duration = min(600, duration)
+            if self.log.unbounded_time:
+                duration = None
             async with asyncio.timeout(duration):
                 if role == "sol":
                     receipt = await self.client.generate(req, sol=True)

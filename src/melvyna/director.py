@@ -146,8 +146,79 @@ def prepare(path, state, models, graph):
     return m, "council"
 
 
+async def lead(path, state, client, models):
+    """Run the standard opening before planning any council inference."""
+    from .autonomous import deadline, persist
+    from .campaign import RATES, Attempt, freeze
+    from .scheduler import Scheduler, snapshot
+    from .workflows import excerpt
+
+    cfg = state["config"]
+    runs = state["runs"]
+    if not cfg.get("opening_usd") or (runs and runs[0].get("done")):
+        return
+    if not runs:
+        if error := state.get("paid_unavailable"):
+            raise ProblemError("Professor opening unavailable: " + error)
+        plan = freeze(
+            models,
+            state["paid_windows"],
+            {"erdos-200": council.ERDOS_200},
+            0,
+            cfg["usd"],
+            2,
+            RATES,
+            agent_timeout=900,
+            opening_timeout=1500,
+            case_seconds=2460,
+            opening_only=True,
+        )["erdos-200"]
+        if not packets.admit(plan, deadline(state) - time.time()):
+            raise ProblemError("Insufficient time for the Professor opening")
+        with closing(Journal.create(plan)) as log:
+            runs.append({"id": log.id, "stage": "opening", "digest": digest(plan)})
+        persist(path, state)
+
+    item = runs[0]
+    with closing(Journal(item["id"])) as log:
+        log.verify()
+        if log.manifest["catalog"] != snapshot(models) or digest(log.manifest) != item["digest"]:
+            raise ProblemError("Catalog or frozen opening changed")
+        if not log.call("opening") and (error := state.get("paid_unavailable")):
+            raise ProblemError("Professor opening unavailable: " + error)
+        log.unbounded_time = state["deadline"] is None
+        log.deadline = float("inf") if log.unbounded_time else min(log.deadline, deadline(state))
+        attempt = Attempt(Scheduler(log, client), claim=lambda: False)
+        print("Professor opening", log.id, flush=True)
+        reviewed = await attempt.open()
+        if not (row := log.call("opening")):
+            raise ProblemError(
+                "Professor opening did not dispatch: " + log.result("work/opening")["status"]
+            )
+        attempt.export(log.path / "report", "opening")
+        item.update(threads.snapshot(state, log), done=True, summary="Opening " + row["status"])
+        if reviewed:
+            state["candidate"] = {
+                "run": log.id,
+                "job": "opening",
+                "digest": digest(attempt.notes["opening"]),
+            }
+            state["status"] = "Candidate ready for human verification"
+        elif text := attempt.notes["opening"]:
+            state["opening_evidence"] = {
+                "run": log.id,
+                "receipt": row["receipt"],
+                "unverified_excerpt": excerpt(text, 6500),
+                "review_findings": [excerpt(issue, 600) for issue in attempt.issues[:8]],
+                "instructions": "Reconstruct any step you use. Address objections before relying "
+                "on that step. Identify the opening contribution in your derivation or failure.",
+            }
+    persist(path, state)
+    save(path / "progress.json", dashboard(state))
+
+
 async def direct(path, state, client, models):
-    from .autonomous import persist
+    from .autonomous import deadline, persist
     from .cli import run_log, snapshot
 
     cfg, runs = state["config"], state["runs"]
@@ -168,6 +239,7 @@ async def direct(path, state, client, models):
 
     if b:
         await discover()
+    await lead(path, state, client, models)
     with closing(Theory(path)) as graph:
         if not state.get("seeded"):
             graph.inherit()
@@ -175,7 +247,7 @@ async def direct(path, state, client, models):
             threads.register(state, graph)
             persist(path, state)
         while state["status"] == "running":
-            left = int(state["deadline"] - time.time())
+            left = deadline(state) - time.time()
             if left <= 0 and (not runs or runs[-1].get("done")):
                 state["status"] = "Deadline reached"
                 break
@@ -192,7 +264,7 @@ async def direct(path, state, client, models):
                 if b and state.get("paid_unavailable") and time.time() >= state["next_discovery"]:
                     await discover()
                 m, stage = prepare(path, state, models, graph)
-                if not m or not packets.admit(m, state["deadline"] - time.time()):
+                if not m or not packets.admit(m, deadline(state) - time.time()):
                     state["status"] = (
                         "No fresh obligation" if not m else "Insufficient completion time"
                     )
@@ -207,7 +279,10 @@ async def direct(path, state, client, models):
                 }
                 runs.append(item)
                 persist(path, state)
-            log.deadline = min(log.deadline, state["deadline"])
+            log.unbounded_time = state["deadline"] is None
+            log.deadline = (
+                float("inf") if log.unbounded_time else min(log.deadline, deadline(state))
+            )
             unavailable = (
                 state.get("paid_unavailable") if log.manifest.get("allow_openai") else None
             )
@@ -267,7 +342,7 @@ async def direct(path, state, client, models):
                 and item["stage"] == "council"
                 and state["status"] == "running"
                 and item["contributions"]
-                and state["deadline"] - time.time() > 2850
+                and deadline(state) - time.time() > 2850
                 and done.manifest["pool"][done.manifest["swarm"]["index"] % 2] == ROSTER["deepseek"]
             ):
                 from .synthesis import run as synthesize
@@ -275,7 +350,12 @@ async def direct(path, state, client, models):
                 state["synthesis"] = {"source": item["id"], "status": "pending, do not retry"}
                 persist(path, state)
                 try:
-                    state["synthesis"] = await synthesize(item["id"], True)
+                    state["synthesis"] = await synthesize(
+                        item["id"],
+                        True,
+                        minutes=60 if state["deadline"] is None else 10,
+                        until_done=state["deadline"] is None,
+                    )
                 except (ProblemError, OSError, ValueError, KeyError) as exc:
                     state["synthesis"]["status"] = "blocked or unknown: " + type(exc).__name__
                 persist(path, state)
@@ -352,6 +432,18 @@ def dashboard(state):
         "paid_stop": state.get("paid_stop"),
         "paid_unavailable": state.get("paid_unavailable"),
         "paid_windows": state.get("paid_windows", {}),
+        "opening": next(
+            (
+                {
+                    "run": r["id"],
+                    "status": r.get("opening_status"),
+                    "reserved_usd": r.get("reserved", 0),
+                }
+                for r in runs
+                if r["stage"] == "opening"
+            ),
+            None,
+        ),
         "full_candidate": state.get("candidate"),
         "worker_notes": notes,
         "total_calls": calls,

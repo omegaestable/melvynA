@@ -54,8 +54,12 @@ class Journal:
         self.db.row_factory = sqlite3.Row
         self.manifest = self.get(self.db.execute("SELECT manifest FROM config").fetchone()[0])
         self.limits = self.manifest["limits"]
+        self.unbounded_time = self.limits.get("unbounded_time", False)
         self.deadline = (
-            self.db.execute("SELECT started FROM config").fetchone()[0] + self.limits["seconds"]
+            float("inf")
+            if self.unbounded_time
+            else self.db.execute("SELECT started FROM config").fetchone()[0]
+            + self.limits["seconds"]
         )
 
     @classmethod

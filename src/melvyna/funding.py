@@ -8,7 +8,7 @@ from .providers import PROFESSOR_MAX, SOL_OUTPUT
 PAID_INPUT = 96000
 
 
-def allocation(a):
+def allocation(a, *, opening=0):
     if not 1 <= a.professor_waves <= 100 or (a.professor_waves != 1 and not a.price_ceiling):
         raise ProblemError("Choose 1–100 campaign waves with Professor rates")
     if not a.allow_openai:
@@ -29,21 +29,22 @@ def allocation(a):
     for amount, price in ((a.sol_usd, s), (a.professor_usd, p)):
         if amount is not None and (not price or not math.isfinite(amount) or amount <= 0):
             raise ProblemError("Allocations require positive finite amounts and matching rates")
-    if (a.professor_usd or 0) + (a.sol_usd or 0) > a.usd:
+    exchange_cap = a.usd - opening
+    if (a.professor_usd or 0) + (a.sol_usd or 0) > exchange_cap:
         raise ProblemError("Combined allocations exceed --usd")
     requested = a.professor_waves if p else 0
     waves = requested
     while waves and (
-        waves * p > (a.professor_usd or (a.usd - (a.sol_usd or 0)))
-        or waves * 3 * s > (a.sol_usd or (a.usd - (a.professor_usd or waves * p)))
+        waves * p > (a.professor_usd or (exchange_cap - (a.sol_usd or 0)))
+        or waves * 3 * s > (a.sol_usd or (exchange_cap - (a.professor_usd or waves * p)))
     ):
         waves -= 1
-    if (p and not waves) or (not p and 2 * s > (a.sol_usd or a.usd)):
+    if (p and not waves) or (not p and 2 * s > (a.sol_usd or exchange_cap)):
         raise ProblemError(
             f"Insufficient allocation. One exchange needs USD {p + (3 if p else 2) * s:.6f}"
         )
     professor = a.professor_usd or waves * p
-    sol = (a.sol_usd or a.usd - professor) if s else 0
+    sol = (a.sol_usd or exchange_cap - professor) if s else 0
     return {
         "requested": requested,
         "waves": waves,

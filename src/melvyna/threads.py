@@ -290,9 +290,11 @@ def snapshot(state, log):
         stats["output"] += b or 0
         if a is None or b is None:
             stats["missing_usage"] += 1
-        if role not in ("sol", "professor"):
+        if role not in ("sol", "professor", "opening"):
             continue
         data["charges"][role] = data["charges"].get(role, 0) + row["reserve"]
+        if role == "opening":
+            data["opening_status"] = row["status"]
         size = (log.path / "objects" / row["request"]).stat().st_size
         preflight = log.result("context/" + row["slot"]) or {}
         data["context_bytes"][row["slot"]] = [

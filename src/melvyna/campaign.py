@@ -186,6 +186,7 @@ def freeze(
     campaign_seconds=25200,
     team=False,
     enhanced=True,
+    opening_only=False,
 ):
     if team and not enhanced:
         raise ProblemError("Expanded teams require the new handoff protocol")
@@ -197,7 +198,8 @@ def freeze(
         raise ProblemError("Expected positive time ceilings")
     if tuple(prices or ()) != RATES or FOLLOWUP != RESERVE:
         raise ProblemError("Confirm current Astra and Sol ceilings or replan before launch")
-    required = round(len(cases) * OPENING_COST + FOLLOWUP, 8)
+    continuation = 0 if opening_only else FOLLOWUP
+    required = round(len(cases) * OPENING_COST + continuation, 8)
     if not cases or not math.isfinite(usd) or usd < required:
         raise ProblemError(f"All openings and one continuation require USD {required}")
     for mid in ROSTER.values():
@@ -213,6 +215,8 @@ def freeze(
         rotation = (offset + i) % 2
         author, other = (ROSTER[ACTIVE[j]] for j in (rotation, 1 - rotation))
         tasks = assignments(author, other, team=team)
+        if opening_only:
+            tasks = {slot: task for slot, task in tasks.items() if slot.split("/")[0] == "opening"}
         req = opening_request(question)
         if not question.strip() or request_bytes(req) + 128 > 32000:
             raise ProblemError("Opening missing or oversized: " + key)
@@ -223,7 +227,7 @@ def freeze(
             draft_review_output=MAX_OUTPUT,
             parallel=4,
             author_seconds=180,
-            usd=round(OPENING_COST + FOLLOWUP, 8),
+            usd=round(OPENING_COST + continuation, 8),
         )
         plans[key] = {
             "opening_protocol": 1,
@@ -250,17 +254,17 @@ def freeze(
                 {"id": key, "problem": question, "sha256": digest(question), "rotation": rotation}
             ],
             "price_ceiling": {"input": 16, "output": 60},
-            "professor_waves": 1,
+            "professor_waves": int(not opening_only),
             "sol": {"model": SOL, "effort": "xhigh", "rates": [4, 15], "reserve": 0.984},
             "reservations": {
                 "openings": round(len(cases) * OPENING_COST, 8),
-                "continuation": FOLLOWUP,
+                "continuation": continuation,
                 "total": required,
                 "cap": usd,
             },
             "project_call_quota": quota,
             "review_schema": digest([Candidate.model_json_schema(), Report.model_json_schema()]),
-            "waves": [list(wave) for wave in TEAM_WAVES],
+            "waves": [] if opening_only else [list(wave) for wave in TEAM_WAVES],
             "shared_parallel": {ROSTER["glm"]: 1, ROSTER["kimi"]: 2},
             "worker_parallel": 4 if team else 2,
             **({"model_parallel": {author: 4}} if team else {}),
@@ -269,8 +273,8 @@ def freeze(
         }
     # Kimi's recheck is conditional on winning the single continuation.
     # Only the owner of the shared continuation can request these checks.
-    conditional = {"recheck"}
-    if team:
+    conditional = set() if opening_only else {"recheck"}
+    if team and not opening_only:
         conditional.update(
             {"integration/bridge", "integration/countermodel", "integration/postdoc"}
         )
@@ -634,7 +638,8 @@ class Attempt:
         self.log.checkpoint("reviews/" + slot, reviews)
         if len(reviews) == 2 and reviews[0]["report"]["verdict"] != reviews[1]["report"]["verdict"]:
             self.issues.append(slot + " reviewer disagreement")
-        excluded = {family(self.tasks["analyst"]["model"]), family(ROSTER["kimi"]), PROFESSOR, SOL}
+        author = ROSTER[ACTIVE[self.s.manifest["jobs"][0]["rotation"]]]
+        excluded = {family(author), family(ROSTER["kimi"]), PROFESSOR, SOL}
         if milestone(self.question, text, reviews, excluded):
             self.log.checkpoint("reviewed", {"slot": slot, "sha256": digest(text)})
             return True
@@ -714,9 +719,12 @@ class Attempt:
             if missing:
                 self.issues.append("No unique postdoc disposition for " + ", ".join(missing))
 
-    async def run(self):
+    async def open(self):
         await self.call("opening", paid=self.s.opening)
-        if await self.evaluate("opening"):
+        return await self.evaluate("opening")
+
+    async def run(self):
+        if await self.open():
             return
         for wave in self.s.manifest["waves"]:
             await asyncio.gather(*(self.call(role) for role in wave))

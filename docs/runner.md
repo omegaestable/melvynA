@@ -298,6 +298,18 @@ After the third incomplete draft, unused review capacity may check a self-contai
 
 Add `--ultramath-synthesis` to the six-hour command to allow one extra private Platform project and one direct reconstruction after a productive DeepSeek foreground pair with over 2,850 seconds left. Platform usage is outside the OpenAI ceiling. A pending marker prevents automatic replay. Both outputs must complete and fit. Only the confirmed DeepSeek answer can return as an unverified lead to that family on the same obligation. The separate Inkling reconstruction stays private to preserve the reviewer boundary.
 
+### Professor-first Erdős 200
+
+For a new continuous campaign, the following command previews a $100 OpenAI reservation plan. After authorizing the new run and checking rates and provider quota, append `--live`.
+
+```powershell
+.\.venv\Scripts\melvyna.exe autonomous --erdos-200 --continuous --professor-first --until-stopped --students 1200 --postdocs 60 --parallel 24 --blocker examples/erdos200/weighted.json --allow-openai --usd 100 --price-ceiling 16 60 --sol-price-ceiling 4 15 --professor-waves 7 --ultramath-synthesis
+```
+
+The first inference sends the exact Erdős 200 question to GPT-6.3 Astra at max effort with the standard solving instructions. Its $8.192 reservation is part of the campaign cap. Two blind referees check any complete candidate. If the question remains open, both teams receive an excerpt of the unverified opening and any objections. Later Professor exchanges require a separate Kimi-confirmed obstruction. An interrupted opening retains its reservation and is never dispatched again on resume.
+
+`--until-stopped` removes local campaign, stage and inference time limits, including the local Ultramath observation cutoff. Ultramath requests its maximum 60-minute swarm duration and remains subject to Platform limits. Provider limits and research stop conditions still apply. Ctrl+C pauses the campaign and leaves the journals available for inspection. Resume through the campaign ID with `--allow-openai --live` to reuse the saved settings.
+
 ### Public replay and native diagnostics
 
 After `melvyna bench fetch`, run these independently. Omitting `--live` still discovers models for the pilot. The synthesis preview only reads its source journal.

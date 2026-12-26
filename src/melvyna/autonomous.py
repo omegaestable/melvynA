@@ -1,5 +1,6 @@
 """Local, bounded research campaigns. The director never calls a model itself."""
 
+import asyncio
 import json
 import math
 import re
@@ -29,7 +30,11 @@ def register(sub):
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--erdos-200", action="store_true")
     mode.add_argument("--resume", metavar="CAMPAIGN")
-    p.add_argument("--hours", type=float, default=12)
+    duration = p.add_mutually_exclusive_group()
+    duration.add_argument("--hours", type=float, default=12)
+    duration.add_argument(
+        "--until-stopped", action="store_true", help="No local campaign or inference time limit"
+    )
     p.add_argument("--rounds", type=int, default=3, help="Maximum councils (default 3)")
     p.add_argument("--students-200", action="store_true")
     p.add_argument(
@@ -47,6 +52,11 @@ def register(sub):
     p.add_argument("--parallel", type=int, help="Maximum simultaneous council requests")
     p.add_argument("--blocker", type=Path)
     p.add_argument("--allow-openai", action="store_true")
+    p.add_argument(
+        "--professor-first",
+        action="store_true",
+        help="Open a new continuous campaign with one standard Astra attempt",
+    )
     p.add_argument("--usd", type=float, default=0)
     p.add_argument("--professor-usd", type=float)
     p.add_argument("--sol-usd", type=float)
@@ -68,6 +78,8 @@ def options(a):
         raise ProblemError("Custom rotations require --continuous")
     if a.continuous and a.students_200:
         raise ProblemError("Use --students with --continuous")
+    if a.until_stopped and not a.continuous:
+        raise ProblemError("--until-stopped requires --continuous")
     students = 500 if a.students is None else a.students
     panels = 20 if a.postdocs is None else a.postdocs
     parallel = 24 if a.parallel is None else a.parallel
@@ -109,14 +121,25 @@ def options(a):
         a.sol_usd is not None or a.professor_usd is not None or a.professor_waves > 4
     ):
         raise ProblemError("Campaign allocations and more than four waves require --continuous")
+    opening = 0
+    if a.professor_first:
+        from .campaign import OPENING_COST, RATES
+
+        if not a.continuous or not a.allow_openai:
+            raise ProblemError("--professor-first requires --continuous and --allow-openai")
+        if tuple((a.price_ceiling or []) + (a.sol_price_ceiling or [])) != RATES:
+            raise ProblemError("Confirm the standard Astra and Sol ceilings: 16 60 and 4 15")
+        opening = OPENING_COST
     return {
         "institution": a.continuous,
         "ultramath_synthesis": a.ultramath_synthesis,
         "diagnostics": a.students is not None,
-        "funding": funding.allocation(a) if a.continuous else {},
+        "funding": funding.allocation(a, opening=opening) if a.continuous else {},
         "rounds": a.rounds,
         "usd": a.usd,
         "hours": a.hours,
+        "until_stopped": a.until_stopped,
+        "opening_usd": opening,
         "expanded": a.students_200,
         "flags": flags,
         "gap": gap,
@@ -125,6 +148,10 @@ def options(a):
         "panels": panels,
         "parallel": parallel,
     }
+
+
+def deadline(state):
+    return math.inf if state["deadline"] is None else state["deadline"]
 
 
 def persist(path, state):
@@ -137,14 +164,18 @@ def persist(path, state):
     ]
     if state["config"].get("institution"):
         if candidate := state.get("candidate"):
-            link = f"../../runs/{candidate['run']}/report/{candidate['job']}.md"
+            page = (
+                "opening/evidence.md" if candidate["job"] == "opening" else candidate["job"] + ".md"
+            )
+            link = f"../../runs/{candidate['run']}/report/{page}"
             lines.append(f"[Full candidate for independent verification]({link})")
         else:
             lines.append("No full solution has passed both independent reviews.")
         lines.append("## Internal research record")
     for item in state["runs"]:
         rid = item["id"]
-        lines.append(f"## [{rid}](../../runs/{rid}/report/index.md)")
+        page = "opening/evidence.md" if item["stage"] == "opening" else "index.md"
+        lines.append(f"## [{rid}](../../runs/{rid}/report/{page})")
         lines.append(item["stage"] + " — " + item.get("summary", "in progress"))
         lines.extend(item.get("findings", []))
     if "archive" in state:
@@ -417,6 +448,8 @@ async def drive(path, state, client, models):
 
 async def launch(a):
     if a.resume:
+        if a.professor_first or a.until_stopped:
+            raise ProblemError("Resume uses the original opening and deadline settings")
         if not re.fullmatch("[a-f0-9]{16}", a.resume):
             raise ProblemError("Invalid campaign ID")
         path = ROOT / a.resume
@@ -436,14 +469,17 @@ async def launch(a):
         )
         if b := cfg["funding"]:
             print("Funded plan", json.dumps(b), "USD ceilings. Unfunded waves removed.")
+        if cfg["opening_usd"]:
+            print(f"First inference: GPT-6.3 Astra at max. USD {cfg['opening_usd']:.3f} reserved.")
         if not a.live:
             if cfg.get("ultramath_synthesis"):
                 print(
                     "One private Ultramath synthesis plus one direct check. Platform usage separately metered."
                 )
             if cfg["continuous"]:
+                duration = "no local time limits" if a.until_stopped else f"{a.hours:g} hours"
                 print(
-                    f"Offline continuous plan: {a.hours:g} hours, {cfg['students']} students, "
+                    f"Offline continuous plan: {duration}, {cfg['students']} students, "
                     f"{cfg['panels']} Kimi panels, {cfg['panels'] // 2} joint attempts per rotation, "
                     "up to three manuscript versions and six reviews per attempt, "
                     f"parallel ceiling {cfg['parallel']}, OpenAI cap USD {a.usd:g}, "
@@ -469,7 +505,7 @@ async def launch(a):
             {
                 "config": cfg,
                 "archive": archive,
-                "deadline": time.time() + 3600 * a.hours,
+                "deadline": None if a.until_stopped else time.time() + 3600 * a.hours,
                 "status": "running",
                 "runs": [],
                 "memory": {},
@@ -483,10 +519,20 @@ async def launch(a):
         except sqlite3.OperationalError as exc:
             raise ProblemError("Campaign already active") from exc
         state = json.loads((path / "state.json").read_text(encoding="utf8"))
-        if not a.live or state["status"] != "running":
+        if not a.live or state["status"] not in ("running", "paused"):
             print(state["status"], path / "report.md")
             return
         if state["config"]["flags"] and not a.allow_openai:
             raise ProblemError("Mixed resume requires --allow-openai. Original cap remains fixed.")
-        async with Client() as client:
-            await drive(path, state, client, await client.discover())
+        if state["status"] == "paused":
+            state["status"] = "running"
+            persist(path, state)
+        try:
+            client = Client(timeout=None) if state["deadline"] is None else Client()
+            async with client:
+                await drive(path, state, client, await client.discover())
+        except asyncio.CancelledError:
+            if state["status"] == "running":
+                state["status"] = "paused"
+                persist(path, state)
+            raise

@@ -1096,6 +1096,9 @@ async def dispatch(a):
 def main():
     try:
         asyncio.run(dispatch(parser().parse_args()))
+    except KeyboardInterrupt:
+        print("Stopped by operator.", file=sys.stderr)
+        raise SystemExit(130) from None
     except ProblemError as e:
         raise SystemExit(str(e)) from None
     except (OSError, ValueError, KeyError, TypeError, ValidationError, httpx.HTTPError) as e:

@@ -54,7 +54,7 @@ def bundle(log):
     ), {key: cards[key] for key in selected}
 
 
-async def run(source, live, *, members=8, minutes=10):
+async def run(source, live, *, members=8, minutes=10, until_done=False):
     with closing(Journal(source)) as log:
         packet, provenance = bundle(log)
     native_input = swarm_request(packet, members, minutes)
@@ -70,7 +70,8 @@ async def run(source, live, *, members=8, minutes=10):
     )
     if not live:
         return
-    async with Client() as client:
+    client = Client(timeout=None) if until_done else Client()
+    async with client:
         models = await client.discover()
         mid = ROSTER["inkling"]
         models[mid].options("low")
@@ -88,10 +89,19 @@ async def run(source, live, *, members=8, minutes=10):
             "packet": packet,
             "provenance": provenance,
         }
+        if until_done:
+            m["limits"]["unbounded_time"] = True
         with closing(Journal.create(m)) as check:
             print("Independent reconstruction", check.id, flush=True)
             native, reply = await asyncio.gather(
-                wave([packet], effort="high", members=members, minutes=minutes, trial=trial),
+                wave(
+                    [packet],
+                    effort="high",
+                    members=members,
+                    minutes=minutes,
+                    trial=trial,
+                    until_done=until_done,
+                ),
                 Scheduler(check, client).ask(
                     "reconstruction",
                     "checker",
