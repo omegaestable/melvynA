@@ -125,7 +125,7 @@ def squares_examples():
 def lean_source(header, body):
     """Construct the declaration from a trusted header rather than accept a replacement."""
     match = re.fullmatch(
-        r"(?:(?:import [\w.]+|open [\w. ]+)\n)*theorem ([A-Za-z]\w*) [^\n]+ :=\s*", header
+        r"(?:(?:import [\w.]+|open [\w. ]+)\r?\n)*theorem ([A-Za-z]\w*) [^\n]+ :=\s*", header
     )
     if not match or not re.match(r"^by\b", body.strip()):
         raise ProblemError("Expected fixed theorem header and proof body")

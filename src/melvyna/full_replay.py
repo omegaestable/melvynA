@@ -31,6 +31,9 @@ alternative_ready (boolean), hard_mathematics (boolean)."""
 
 
 def enable(m, windows, campaign_cap=365.04):
+    """Legacy synthesis uses DeepSeek. Validate planning without changing rotation."""
+    if any(m["pool"][job["rotation"] % 2] != ROSTER["deepseek"] for job in m["jobs"]):
+        raise ProblemError("Legacy native synthesis requires a single DeepSeek contributor")
     m["full_replay"] = {
         "windows": windows,
         "solution": policy(),
@@ -47,7 +50,7 @@ def enable(m, windows, campaign_cap=365.04):
             "to the conclusion or construct and verify a decisive counterexample."
         )
         m["corpus_sha256"] = digest(job["research_memory"])
-        job.update(rotation=m["pool"].index(ROSTER["deepseek"]), isolated=False)
+        job.update(isolated=False)
     m["joint_research"] = True
     m.pop("control", None)
     m["limits"].update(calls=39, review_seconds=0, author_seconds=0, integration_seconds=300)

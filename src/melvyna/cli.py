@@ -790,6 +790,9 @@ async def dispatch(a):
             a.resume = a.id
             return await launch(a)
         log = Journal(a.id)
+        if log.manifest.get("opening_protocol"):
+            log.close()
+            raise ProblemError("Use First Proof campaign resume, never a child journal")
         if log.manifest["mode"] == "scripted":
             return await run_log(log, Scripted())
         if log.manifest["kind"] in ("council100", "referee_screen") or any(

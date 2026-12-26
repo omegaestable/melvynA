@@ -23,7 +23,12 @@ def test_full_replay(tmp_path, monkeypatch, roster, complete, paid):
     for model in roster.values():
         model.supported_reasoning_efforts = ["low"]
     m = firstproof.plan(
-        roster, {}, "B1-prob-001", "An exact mathematical question for integration testing", 0
+        roster,
+        {},
+        "B1-prob-001",
+        "An exact mathematical question for integration testing",
+        0,
+        legacy_joint=True,
     )
     full_replay.enable(m, {})
 
@@ -122,7 +127,10 @@ def test_joint_campaign(tmp_path, monkeypatch, roster):
     monkeypatch.chdir(tmp_path)
     for model in roster.values():
         model.supported_reasoning_efforts = ["low"]
-    plans = {k: firstproof.plan(roster, data, k, q, i) for i, (k, q) in enumerate(cases.items())}
+    plans = {
+        k: firstproof.plan(roster, data, k, q, i, legacy_joint=True)
+        for i, (k, q) in enumerate(cases.items())
+    }
     for m in plans.values():
         full_replay.enable(m, {})
 

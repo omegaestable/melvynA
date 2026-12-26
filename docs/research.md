@@ -53,7 +53,7 @@ This adapts the method in a local runner. BMAD installation, persona simulation 
 | Lean translator, prover and checker | Target correspondence, tactic or term proof, clean verification with audit record | Statement drift, unapproved axioms or a successful build of an unrelated target |
 | Expositor and archivist | Short mechanism, readable manuscript, source and contribution index, strongest partial result, next step | Polishing changes mathematical content or conceals a gap |
 
-The **scheduler** handles permissions, state, accounting and routing in code. The lead proposes priorities. The **Professor** advises on one mathematical obstruction. Neither the lead nor the Professor can approve a proof.
+The **scheduler** handles permissions, state, accounting and routing in code. The lead proposes priorities. The **Professor** can open an authorized full campaign case or advise on a qualifying mathematical obstruction. Neither the lead nor the Professor can approve a proof.
 
 ## Double verification and version control
 
@@ -75,6 +75,8 @@ Keep **support**, **review** and **scope** separate. For example, a finite compu
 An argument can be publishable only after scholarly review, even when a formal statement has passed Lean. A blocked tool run and a mathematically open question carry different information.
 
 ## When the Professor enters
+
+The [full First Proof preset](runner.md#seven-hour-public-campaign) has one separately authorized initial attempt per selected problem. It receives the exact frozen question and solving instructions alone. Challenge any proposed route and subject the candidate to the same blind gate. The opening cannot qualify a consultation. Apply the following blocker rules to every later call and to standalone research.
 
 The gate combines operator-supplied mathematical evidence with deterministic checks on disclosure, scope, budget, time and prior dispatches. The operator must verify the substance of the following conditions.
 

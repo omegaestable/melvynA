@@ -2,6 +2,8 @@
 
 **Initiative — reproducible mathematical research.** A mathematician should be able to start with a question or manuscript, inspect the reasoning and evidence behind each retained claim, and resume from the strongest justified position. This document preserves the kickoff design and acceptance criteria. See [runner](runner.md) for the implemented commands and [validation](validation.md) for checks and limitations.
 
+See the [migration record](professor-first.md) for the implemented Professor-first exception. The following kickoff requirements and backlog are historical design goals. Check the runner for implemented limits.
+
 ## Decisions for the first build
 
 | Decision | Rationale |

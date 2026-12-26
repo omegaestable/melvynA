@@ -94,7 +94,7 @@ def select_cases(cases, count, seed):
     return {key: cases[key] for key in random.Random(seed).sample(sorted(cases), count)}
 
 
-def plan(models, data, key, question, index):
+def plan(models, data, key, question, index, *, legacy_joint=False):
     m = council.plan(models, data, hyperfield=True, expanded=True)
     swarm.configure(m, {"students": 40, "panels": 2, "parallel": 12}, index, {})
     shared = {
@@ -106,6 +106,10 @@ def plan(models, data, key, question, index):
     for j, aim in zip(
         m["jobs"], ("Prove or construct", "Disprove or expose an obstruction to"), strict=True
     ):
+        if legacy_joint:
+            from .providers import ROSTER
+
+            j["rotation"] = m["pool"].index(ROSTER["deepseek"])
         j.update(
             case=key,
             problem=question,
@@ -233,7 +237,27 @@ def solution_report(path, state):
         lines += [f"Random seed `{sample['seed']}`.", ""]
     if cap := state.get("openai_cap_usd"):
         claimed = state.get("openai_claimed_usd", 0)
-        lines += [f"OpenAI reservations total ${claimed:.3f} against a ${cap:.2f} cap.", ""]
+        if state.get("opening_protocol"):
+            lines += [f"Planned OpenAI maximum USD {claimed:.5f} against a USD {cap:.2f} cap.", ""]
+        else:
+            lines += [f"OpenAI reservations total ${claimed:.3f} against a ${cap:.2f} cap.", ""]
+    if state.get("opening_protocol"):
+        lines += [
+            "Planned maximum includes one conditional continuation. Actual costs unknown.",
+            "Human acceptance unrecorded. Lean unchecked.",
+            "",
+        ]
+        for key, item in cases.items():
+            output = path / key / "evidence.md"
+            status = item.get("arms", {}).get("collaborative", {}).get("status", "unfinished")
+            link = f"[{key}]({key}/evidence.md)" if output.exists() else key
+            stage = item.get("review_stage")
+            finding = (
+                f"reviewed {stage} | {item['candidate_digest']}"
+                if stage
+                else item.get("reason", "")
+            )
+            lines.append(f"- {link} | {status} | {finding} | journal {item.get('run', 'pending')}")
     lines += candidates
     write(path / "results.md", "\n".join(lines) + "\n")
 
@@ -380,7 +404,7 @@ async def main(args):
             return
         items = list(state["cases"].values())
         mixed = [i["mixed"] for i in items if "mixed" in i]
-        if mixed:
+        if mixed or state.get("opening_protocol"):
             arms = [
                 i["arms"]["collaborative"] for i in items if "collaborative" in i.get("arms", {})
             ]
@@ -395,16 +419,17 @@ async def main(args):
                 "blocked",
                 sum(a["status"] == "blocked" for a in arms),
             )
-            print(
-                "Sol",
-                sum(i.get("sol", 0) for i in mixed),
-                "Professor",
-                sum(i.get("professor", 0) for i in mixed),
-                "OpenAI reserved USD",
-                round(sum(i.get("reserved", 0) for i in mixed), 3),
-                "native answers",
-                sum(i.get("native") == "coordinator_answer" for i in mixed),
-            )
+            if mixed:
+                print(
+                    "Sol",
+                    sum(i.get("sol", 0) for i in mixed),
+                    "Professor",
+                    sum(i.get("professor", 0) for i in mixed),
+                    "OpenAI reserved USD",
+                    round(sum(i.get("reserved", 0) for i in mixed), 3),
+                    "native answers",
+                    sum(i.get("native") == "coordinator_answer" for i in mixed),
+                )
         if state.get("openai_cap_usd"):
             print(
                 "OpenAI claimed USD",
@@ -448,8 +473,37 @@ async def main(args):
     count = len(cases)
     async with Client() as client:
         models = await client.discover()
-        plans = {k: plan(models, data, k, q, i) for i, (k, q) in enumerate(cases.items())}
-        if args.full:
+        modern = args.full and (not args.resume or initial.get("opening_protocol") == 1)
+        if args.resume and bool(initial.get("openai_cap_usd")) != args.full:
+            raise ProblemError("Resume requires the original protocol")
+        if modern:
+            from . import campaign
+            from .providers import PROFESSOR, SOL
+
+            windows = await client.discover_paid([SOL, PROFESSOR])
+            routing = sample["seed"] if sample else 0
+            plans = campaign.freeze(
+                models, windows, cases, routing, args.usd, args.project_calls, args.confirm_prices
+            )
+            first = next(iter(plans.values()))
+            print(
+                "OpenAI USD",
+                first["reservations"],
+                "project calls",
+                first["worker_ceiling"],
+                "routing seed",
+                routing,
+            )
+            if args.live and not args.allow_openai:
+                raise ProblemError("Explicit OpenAI authorization required")
+        else:
+            plans = {
+                k: plan(models, data, k, q, i, legacy_joint=True)
+                if args.full
+                else plan(models, data, k, q, i)
+                for i, (k, q) in enumerate(cases.items())
+            }
+        if args.full and not modern:
             from .full_replay import RESERVE, enable
             from .platform import status
             from .providers import PROFESSOR, SOL
@@ -472,11 +526,13 @@ async def main(args):
                 f"{count} qualified Professor calls. Campaign OpenAI ceiling USD",
                 cap,
             )
-        elif args.allow_openai or args.usd:
+        elif not args.full and (args.allow_openai or args.usd):
             raise ProblemError("Paid replay requires --full")
         fingerprint = digest([sample, plans]) if sample else digest(plans)
         print(
-            f"{count} problems, {2 * count} collaborating teams, up to {count} double-reviewed candidates, 7-hour ceiling"
+            f"{count} problems, up to {count} double-reviewed candidates, 7-hour ceiling"
+            if modern
+            else f"{count} problems, {2 * count} collaborating teams, up to {count} double-reviewed candidates, 7-hour ceiling"
             if args.full
             else f"{count} problems, {2 * count} controls, {2 * count} panels, "
             f"{48 * count} requests, 7-hour ceiling",
@@ -506,7 +562,20 @@ async def main(args):
                 }
                 if sample:
                     state["sample"] = sample
-            await drive(path, state, plans, client)
+            if modern:
+                if not args.resume:
+                    state.update(
+                        opening_protocol=1,
+                        plan_digest=digest(plans),
+                        openai_claimed_usd=first["reservations"]["total"],
+                    )
+                elif digest(json.loads((path / "plans.json").read_text(encoding="utf8"))) != digest(
+                    plans
+                ):
+                    raise ProblemError("Stored plan changed")
+                await campaign.drive(path, state, plans, client, report=solution_report)
+            else:
+                await drive(path, state, plans, client)
 
 
 if __name__ == "__main__":
@@ -526,16 +595,31 @@ if __name__ == "__main__":
         "--full",
         action="store_true",
         default=True,
-        help="Full solutions only, with two independent passes (default)",
+        help="Professor-first, then same-family campaign if needed (default)",
     )
     mode.add_argument(
         "--direct", dest="full", action="store_false", help="Historical isolated comparison only"
     )
     parser.add_argument("--allow-openai", action="store_true")
-    parser.add_argument("--usd", type=float, default=0)
+    parser.add_argument(
+        "--usd",
+        type=float,
+        default=0,
+        help="Total OpenAI ceiling including openings and one continuation",
+    )
+    parser.add_argument(
+        "--project-calls", type=int, help="Confirmed separate Open Math OS request allowance"
+    )
+    parser.add_argument(
+        "--confirm-prices",
+        type=float,
+        nargs=4,
+        metavar=("ASTRA_IN", "ASTRA_OUT", "SOL_IN", "SOL_OUT"),
+        help="Confirm checked USD per million ceilings (16 60 4 15)",
+    )
     args = parser.parse_args()
     if args.live and args.full and (not args.allow_openai or args.usd <= 0):
         parser.error(
-            "Full research requires --allow-openai and a positive --usd cap (maximum 365.04). Use --direct only for the isolated comparison."
+            "Full research requires --allow-openai and a positive --usd cap. Use --direct only for the isolated comparison."
         )
     asyncio.run(main(args))

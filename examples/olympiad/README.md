@@ -2,6 +2,10 @@
 
 The first file restates [IMO 1988, problem 6](https://www.imo-official.org/assets/documents/problems/1988/1988_eng.pdf#page=2) as a decision question. The second changes only the additive constant in the denominator. Both inputs omit source, method and expected direction. Keep this page and the checker outside worker and reviewer prompts.
 
+## Offline protocol control
+
+Run `python -m pytest -q tests/test_campaign.py` for the scripted Professor-first branches, full reference arguments and witness checks. The historical live control below is worker-only. Its direction check cannot grade a proof.
+
 ## Run both authors
 
 From the repository root in PowerShell, preview a single case with `uv run melvyna solve examples/olympiad/imo1988-6.md`. The loop below performs four live solves, up to 52 project calls. It uses no OpenAI funds.
