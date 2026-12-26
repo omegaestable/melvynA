@@ -1,6 +1,6 @@
 # How a research session works
 
-**Design and current scope.** Give each problem a durable mathematical record. Each agent receives only the part of that record it needs. The [runner](runner.md) implements a bounded version of this workflow with two initial routes, one author, two independent referees and an optional revision. This page also describes the broader research practice, including human checks and future extensions. The software cannot judge novelty or certify arbitrary proofs.
+**Design and current scope.** Give each problem a durable mathematical record. Each agent receives only the part of that record it needs. The [runner](runner.md) implements a bounded version of this workflow with two initial routes, one author, a fresh attempt at each unresolved step, up to two rewrites and two independent referees per complete version. This page also describes the broader research practice, including human checks and future extensions. The software cannot judge novelty or certify arbitrary proofs.
 
 ## Choose the smallest useful workflow
 
@@ -12,7 +12,7 @@
 | Check a proof | Two isolated referees inspect the submitted version, then reconcile findings | Two reports, defect list with locations, strongest valid subclaim |
 | Compute | Experimentalist specifies the experiment, programmer runs it, checker reproduces it | Reproducible script, data, bounds or explicit witness, limitations |
 | Formalize | Translator states the target, independent reader audits it, prover iterates with Lean | Source, exact target, environment, checker transcript, remaining holes |
-| Attack an open problem | Full workflow below, escalating only a hard mathematical block | Research note, evidence and open obligations, optional manuscript and formalization |
+| Attack an open problem | Full workflow below, escalating only a hard mathematical block | Full proof or disproof candidate, or an explicit unsolved outcome with private evidence |
 
 Direct tasks stop at their deliverable. The user can request a combination. A tool or citation failure goes back to the responsible role. It cannot trigger an OpenAI call.
 

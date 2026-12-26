@@ -108,6 +108,14 @@ def parser():
     q = sub.add_parser("check", help="Run a tool in a pinned, networkless container")
     q.add_argument("kind", choices=["python", "tex", "lean"])
     q.add_argument("file", type=Path)
+    solve = sub.add_parser("solve", help="Solve one exact problem with blind verification")
+    solve.add_argument("problem", type=Path)
+    solve.add_argument("--author", choices=TEAM, default="deepseek")
+    solve.add_argument("--effort", default="high")
+    solve.add_argument("--blocker", type=Path, help="Qualified hard obstruction for Kimi")
+    solve.add_argument(
+        "--live", action="store_true", help="Dispatch the previewed research workflow"
+    )
     q = sub.add_parser("run")
     q.add_argument("task", choices=TASKS)
     question = q.add_mutually_exclusive_group(required=True)
@@ -632,6 +640,10 @@ def research_manifest(args, models):
         from .domain import qualify
 
         qualify(blocker, m, m["limits"]["calls"], m["limits"]["seconds"])
+    if args.task == "research" and not args.quick and not (parent or council or args.blocker):
+        from .solution import configure
+
+        configure(m)
     return safe_input(m)
 
 
@@ -847,6 +859,35 @@ async def dispatch(a):
                 await run_log(Journal.create(m), c)
         elif a.command == "calibrate":
             await calibrate(c, models)
+        elif a.command == "solve":
+            flags = [
+                "run",
+                "research",
+                "--problem",
+                str(a.problem),
+                "--author",
+                a.author,
+                "--effort",
+                a.effort,
+                "--live",
+            ]
+            if a.blocker:
+                flags.extend(["--blocker", str(a.blocker)])
+            manifest = research_manifest(parser().parse_args(flags), models)
+            from .solution import configure
+
+            configure(manifest)
+            manifest["explain"] = False
+            manifest["limits"]["calls"] -= 1
+            print(
+                "Solve",
+                manifest["jobs"][0]["sha256"],
+                manifest["jobs"][0]["seats"],
+                manifest["limits"],
+                flush=True,
+            )
+            if a.live:
+                await run_log(Journal.create(manifest), c)
         elif a.command == "run":
             manifest = research_manifest(a, models)
             if manifest.get("sol"):

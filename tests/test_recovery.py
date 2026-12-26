@@ -174,7 +174,7 @@ def test_research_literature_handoff_and_blindness(roster, tmp_path, monkeypatch
     try:
         asyncio.run(execute(Scheduler(log, Reader())))
         assert log.result("literature/research")["status"] == "matched"
-        assert len(log.rows()) == m["limits"]["calls"] == 10
+        assert len(log.rows()) == 11 and m["limits"]["calls"] == 15
         for row in log.rows():
             body = log.get(row["request"])["messages"][-1]["content"]
             if row["role"] in ("strategy", "skeptic", "author", "repair"):
@@ -207,7 +207,7 @@ def test_failed_search_and_truncated_author_keep_partial_work(roster, tmp_path, 
         result = log.result("result/research")
         assert result["status"] == "partial" and not result["closed"]
         assert "Fragment" in result["text"] and "Independent observations" in result["text"]
-        assert len(result["review"]) == 2
+        assert not result["review"] and log.call("research/1/repair")
         assert "private details" not in json.dumps(log.results())
     finally:
         log.close()
@@ -269,7 +269,7 @@ def test_large_research_notes_fit_without_cutting_input(roster, tmp_path):
     class LongNotes(Script):
         async def generate(self, payload, **kwargs):
             system = payload["messages"][0]["content"]
-            if "Develop an original route" in system:
+            if system in (m["solution"]["strategy"], m["solution"]["skeptic"]):
                 return Receipt(status="ok", text="Start" + ("λ" * 15000) + "End")
             return await super().generate(payload, **kwargs)
 

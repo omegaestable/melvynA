@@ -13,7 +13,7 @@ from .storage import Journal, digest
 async def during_exchange(path, state, models, graph, client, primary, *, poll=5):
     from .autonomous import persist
     from .cli import run_log
-    from .director import prepare
+    from .director import prepare, record_candidate
     from .scheduler import snapshot
 
     runs = state["runs"]
@@ -69,14 +69,9 @@ async def during_exchange(path, state, models, graph, client, primary, *, poll=5
             swarm.observe(done, state)
             record["done"] = True
             record["summary"] = (
-                f"Concurrent panel, {len(done.rows())} requests, {record['contributions']} new candidate contributions"
+                f"Concurrent panel, {len(done.rows())} requests, {record['contributions']} internal notes"
             )
-            if any(
-                (done.result("result/" + j["id"]) or {}).get("status")
-                in ("candidate_proof", "candidate_disproof")
-                for j in done.manifest["jobs"]
-            ):
-                state["status"] = "Candidate ready for human verification"
+            record_candidate(state, done)
         persist(path, state)
         if len(runs) >= 4 and all(
             p.get("during") == item["id"] and not p["contributions"] for p in runs[-4:-1]

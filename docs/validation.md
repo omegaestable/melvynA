@@ -1,10 +1,31 @@
 # Implementation checks · 25 December 2026
 
-## Collaborative First Proof campaign
+## General solver · live project controls
+
+On 25 December the direct project catalog listed Inkling 2 Small, DeepSeek V4.1 Flash, GLM 5.4 and Kimi K3.1 Pro, plus two unassigned models. GLM 5.3 was absent. The project owner confirmed 5.4 for blind review. The [reference](https://os.openmathmodel.org/v1/doc) and OpenAPI paths for models and chat completions were checked. These controls used text at high effort. No new worker was added.
+
+The [paired control](../examples/olympiad/README.md) exercised the general solver. The first two attempts used extended research with a final explanation. The swapped pair used the shorter solve entry point after a typesetting prompt change. Thus this checks behavior, without establishing a controlled model ranking.
+
+| Question | Author | Journal | Outcome |
+| --- | --- | --- | --- |
+| IMO 1988 P6 | DeepSeek | `9ef5b764824f4469` | Descent, two passes |
+| Shifted | Inkling | `8a30b63ece7b4f86` | Counterexample, two passes |
+| IMO 1988 P6 | Inkling | `834ab3987484409d` | Descent, two passes |
+| Shifted | DeepSeek | `53cee8e481754d6d` | Counterexample, two passes |
+
+The local checker verified four distinct cells, the expected directions and identical blind packets. Inspection confirmed both descents preserve a positive integer pair with smaller sum, and both shifted answers give quotient two. All four succeeded on draft one. The live data therefore say nothing about repair effectiveness. The problem is public and recall is possible. These are model-reviewed arguments with a separate assistant check. No human grades or Lean certificates were obtained. Raw TeX included undeclared environments or wrappers in several runs. Compilation was not tested.
+
+The 22 completed project calls reported 19,405 input tokens and 65,398 output tokens. No OpenAI or Platform calls were made for the controls. Project billing is unknown.
+
+## Earlier campaigns and scope
+
+The previous Erdős 200 campaign `77e3473ccb424ba2` recorded 1,762 requests across 29 journals, 46 author calls and zero repair calls. Its 49 job records comprised 46 partial and three blocked results. The previous live collaborative First Proof run `7abc9b7c3f5d4213` recorded two candidate proofs, 22 partial, three disputed and three blocked. These runs predate the shared solver. Neither supplies a human correctness score. No new live long campaign was launched.
+
+## Historical collaborative First Proof rehearsal
 
 Live read-only discovery found the direct workers, DeepSeek Ultramath guidance, GPT-6.2 Sol and GPT-6.3 Astra. The seven-hour preview verified all 30 statements. The scripted full rehearsal used those inputs in three concurrent queues with temporary journals. It checked that each case produced one manuscript with two independent reports, both teams entered the common synthesis, and resuming did not repeat the 30 simulated Professor consultations. The fixture deliberately supplied qualifying blockers for all cases. Real escalation frequency is unknown.
 
-A separate integration fixture traced the native synthesis into drafting, Sol findings into the Professor request, and identical anonymous manuscript packets into both reviews. These were simulated provider responses. The live pilot below predates the collaborative workflow. No live seven-hour trial or mathematical score is claimed.
+A separate integration fixture traced the native synthesis into drafting, Sol findings into the Professor request, and identical anonymous manuscript packets into both reviews. These were simulated provider responses. In the current rehearsal the scripted writers deliberately return partial work. The expected result is 30 blanks and zero submitted papers. A separate joint council fixture exercises a partial draft, a rejected full draft and a corrected revision with fresh reviews.
 
 ## First Proof replay and native synthesis
 

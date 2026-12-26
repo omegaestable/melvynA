@@ -352,6 +352,31 @@ def export(log):
         "The reports below are workflow outcomes. Human mathematical assessment is separate.",
         "",
     ]
+    if m.get("solution"):
+        from .solution import eligible
+
+        job = m["jobs"][0]
+        res = results.get("result/" + job["id"], {})
+        ready = eligible(res, job["problem"])
+        if ready:
+            outcome = f"[Full {res['intent']} candidate]({job['id']}.md). Two independent passes. Mathematical verification pending."
+        elif not res:
+            outcome = "Unfinished. No reviewed solution yet."
+        elif res.get("interruption") or res.get("status") == "blocked":
+            outcome = "Blocked before a full solution could be verified."
+        else:
+            outcome = "Unsolved. No complete argument passed both reviews."
+        lines[2:2] = [
+            "## Original question",
+            "",
+            job["problem"],
+            "",
+            outcome,
+            "",
+            "## Run details",
+            "",
+        ]
+        summary["full_candidate"] = res.get("sha256") if ready else None
     notes = [entry for key, entry in results.items() if key.startswith("memory/")]
     if notes:
         assignments = {
@@ -676,16 +701,13 @@ def export(log):
         res = results.get("worker-recovery/" + name) or results.get(
             "result/" + name, {"status": "pending"}
         )
-        if m.get("solution"):
-            from .full_replay import eligible
-
-            if not eligible(res):
-                status = res["status"]
-                if status not in ("pending", "blocked"):
-                    status = "blocked" if res.get("interruption") else "blank"
-                summary["jobs"][name] = {"status": status}
-                lines.extend(["## " + name, "", f"Disposition **{status}**", "", j["problem"], ""])
-                continue
+        if m.get("solution") and not eligible(res, j["problem"]):
+            status = res["status"]
+            if status not in ("pending", "blocked"):
+                status = "blocked" if res.get("interruption") else "blank"
+            summary["jobs"][name] = {"status": status}
+            lines.extend(["## " + name, "", f"Disposition **{status}**", "", j["problem"], ""])
+            continue
         text = res.get("text", "")
         code = digest([log.id, name])[:12]
         entry = {

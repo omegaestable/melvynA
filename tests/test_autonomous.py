@@ -163,8 +163,8 @@ def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
             raise InterruptedError
         if len(state["runs"]) == 1:
             # Two teams of 21 specialists, Kimi and two follow-ups each.
-            # One shared author and one pair of blind reviews.
-            assert log.limits["calls"] == 2 * (21 + 3) + 3
+            # One author, up to two attacks and rewrites, three pairs of blind reviews.
+            assert log.limits["calls"] == 2 * (21 + 3) + 11
             assert log.limits["parallel"] == 24
         await orig(log, client)
 
@@ -177,7 +177,8 @@ def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
         log = Journal(item["id"])
         if item["stage"] == "council":
             assert sum(r["role"] == "author" for r in log.rows()) == 1
-            assert sum(r["role"].startswith("referee_") for r in log.rows()) == 2
+            assert not any(r["role"].startswith("referee_") for r in log.rows())
+            assert log.call(log.manifest["jobs"][0]["id"] + "/1/repair")
         for row in log.rows():
             req = log.get(row["request"])
             role = row["role"]
@@ -188,7 +189,7 @@ def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
                 assert "research_memory" in str(req), role
                 assert "0.525" in str(req)
         log.close()
-    assert {"analyst", "postdoc", "sol", "professor", "referee_a", "referee_b"} <= observed
+    assert {"analyst", "postdoc", "sol", "professor", "repair"} <= observed
     assert 0 < state["runs"][1]["reserved"] <= 30
     assert state["runs"][2]["stage"] == "council"
     later = auto.remaining_plan(cfg, [{"stage": "exchange", "reserved": 26}])

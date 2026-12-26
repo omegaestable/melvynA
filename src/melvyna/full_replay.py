@@ -12,8 +12,8 @@ from .credentials import ProblemError
 from .domain import Blocker, hard_obstruction
 from .packets import shared_cards
 from .providers import PROFESSOR, ROSTER, SOL
-from .roles import BASE_POLICY
 from .scheduler import Scheduler
+from .solution import configure, eligible, policy
 from .storage import HOME, Journal, digest, save, write
 from .workflows import excerpt, execute
 
@@ -30,45 +30,10 @@ including your own attempted derivation), routine_dependencies (list of strings)
 alternative_ready (boolean), hard_mathematics (boolean)."""
 
 
-SOLVE = (
-    BASE_POLICY
-    + """
-Solve the entire original problem. Check every quantifier, boundary case and requested
-construction. Reconstruct the decisive inference independently. Attack the weakest
-step, replace any false lemma, and try a different route if necessary. A failed route
-does not refute the target. Only a counterexample satisfying every hypothesis counts.
-First line exactly STATUS: PROOF or STATUS: DISPROOF for a complete resolution.
-Follow with a self-contained LaTeX article proving every nonstandard step.
-If still stuck use STATUS: PARTIAL for private working notes only. Identify the exact
-missing inference and a genuinely different approach for the next attempt. Never bluff."""
-)
-REVISE = (
-    SOLVE
-    + """
-Rebuild the full manuscript. Test each objection independently and resolve it explicitly.
-If the previous route stalls, change methods or attack the opposite direction. Include
-all retained arguments in full. The referees will see only the new manuscript."""
-)
-
-
-def eligible(result):
-    intent = result.get("intent")
-    return (
-        intent in ("proof", "disproof")
-        and result.get("status") == "candidate_" + intent
-        and result.get("closed") is True
-        and result.get("independent_pair") is True
-        and result.get("review_scope") == "completeness"
-        and [r.get("verdict") for r in result.get("review", [])] == ["pass", "pass"]
-        and bool(result.get("text", "").strip())
-        and result.get("sha256") == digest(result["text"])
-    )
-
-
 def enable(m, windows, campaign_cap=365.04):
     m["full_replay"] = {
         "windows": windows,
-        "solution": {"author": SOLVE, "repair": REVISE, "versions": 3},
+        "solution": policy(),
         "reserve": RESERVE,
         "campaign_cap_usd": campaign_cap,
         "diagnose": DIAGNOSE,
@@ -183,6 +148,7 @@ async def continuation(log, client, folder, item, deadline, campaign=None, persi
             "15",
         ]
     child = research_manifest(parser().parse_args(args), s.models)
+    configure(child)
     child.update(
         adaptive_context=True,
         paid_windows=cfg["windows"],
@@ -198,7 +164,6 @@ async def continuation(log, client, folder, item, deadline, campaign=None, persi
         input=96000,
         parallel=2,
     )
-    cap["calls"] += 3
     if blocker:
         cap["calls"] += 7
         child["sol"]["reserve"] = 0.984
@@ -238,7 +203,7 @@ async def continuation(log, client, folder, item, deadline, campaign=None, persi
             "reviews": [v["verdict"] for v in result.get("review", []) if isinstance(v, dict)],
             "independent": result.get("independent_pair", False),
         }
-        if eligible(result):
+        if eligible(result, job["problem"]):
             text = result["text"]
             code = digest([research.id, "assisted"])[:20]
             body = job["problem"] + "\n\n" + text

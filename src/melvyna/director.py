@@ -10,6 +10,7 @@ from . import council, funding, packets, reconciliation, swarm, threads
 from .credentials import ProblemError
 from .providers import PROFESSOR, ROSTER, SOL
 from .research_memory import SEED
+from .solution import configure, policy
 from .storage import Journal, digest, save, write
 from .theory import Theory, duplicate
 
@@ -84,6 +85,7 @@ def prepare(path, state, models, graph):
                 except ProblemError as exc:
                     last["skip"] = str(exc)
                     continue
+                configure(m)
                 m.update(
                     adaptive_context=True,
                     paid_windows=state.get("paid_windows", {}),
@@ -131,12 +133,13 @@ def prepare(path, state, models, graph):
     if not packets.freeze(m, state, graph):
         return None, "exhausted"
     m["joint_research"] = True
+    m["solution"] = policy()
     m["policy"] = "Both teams share evidence. Rotate their common author family across cycles."
     for job in m["jobs"]:
         job["rotation"] = m["swarm"]["index"]
     m["swarm"]["diagnostics"] = False
-    m["limits"]["calls"] = sum(len(j["specialist_roles"]) + 3 for j in m["jobs"]) + 3
-    m["limits"].update(integration_seconds=480, author_seconds=300, export_seconds=30)
+    m["limits"]["calls"] = sum(len(j["specialist_roles"]) + 3 for j in m["jobs"]) + 11
+    m["limits"].update(input=96000, integration_seconds=480, author_seconds=300, export_seconds=30)
     return m, "council"
 
 
@@ -241,15 +244,10 @@ async def direct(path, state, client, models):
                 swarm.observe(done, state)
                 item["done"] = True
                 item["summary"] = (
-                    f"{len(done.rows())} requests, {item['contributions']} new candidate contributions, USD {item['reserved']:.4f} reserved"
+                    f"{len(done.rows())} requests, {item['contributions']} internal notes, USD {item['reserved']:.4f} reserved"
                 )
-                results = [done.result("result/" + j["id"]) or {} for j in done.manifest["jobs"]]
-                if any(
-                    r.get("closed") or r.get("status") in ("candidate_proof", "candidate_disproof")
-                    for r in results
-                ):
-                    state["status"] = "Candidate ready for human verification"
-                if item["stage"] == "council":
+                record_candidate(state, done)
+                if item["stage"] == "council" and state["status"] == "running":
                     state["stale"] = 0 if item["contributions"] else state.get("stale", 0) + 1
                     if state["stale"] >= 5:
                         state["status"] = "Five councils without new developments"
@@ -285,6 +283,23 @@ async def direct(path, state, client, models):
     print(state["status"], path / "report.md")
 
 
+def record_candidate(state, log):
+    from .solution import eligible
+
+    for job in log.manifest["jobs"]:
+        result = log.result("result/" + job["id"]) or {}
+        if job["problem"] != council.ERDOS_200:
+            continue
+        if log.manifest.get("solution"):
+            if not eligible(result, job["problem"]):
+                continue
+        elif result.get("status") not in ("candidate_proof", "candidate_disproof"):
+            continue
+        state["candidate"] = {"run": log.id, "job": job["id"], "digest": digest(result["text"])}
+        state["status"] = "Candidate ready for human verification"
+        return
+
+
 def report(graph, path, state):
     summary = graph.summary()
     save(path / "theory.json", summary)
@@ -315,7 +330,7 @@ def dashboard(state):
         for model, data in r.get("models", {}).items():
             providers.setdefault(model, Counter()).update(data)
     calls = sum(v["calls"] for v in providers.values())
-    useful = sum(r.get("contributions", 0) for r in runs)
+    notes = sum(r.get("contributions", 0) for r in runs)
     reserved = sum(r.get("reserved", 0) for r in runs)
     last = max((r.get("last_success", 0) for r in runs), default=0)
     tasks = state.get("tasks", {})
@@ -333,9 +348,9 @@ def dashboard(state):
         "paid_stop": state.get("paid_stop"),
         "paid_unavailable": state.get("paid_unavailable"),
         "paid_windows": state.get("paid_windows", {}),
-        "candidate_contributions": useful,
-        "per_100_calls": 100 * useful / calls if calls else None,
-        "per_reserved_usd": useful / reserved if reserved else None,
+        "full_candidate": state.get("candidate"),
+        "worker_notes": notes,
+        "total_calls": calls,
         "qualifying": sum(bool(r.get("qualified")) for r in runs),
         "planned": sum(bool(r.get("planned")) for r in runs),
         "dispatched": sum(r.get("professor_calls", 0) for r in runs),

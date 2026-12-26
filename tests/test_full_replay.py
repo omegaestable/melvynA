@@ -82,7 +82,7 @@ def test_full_replay(tmp_path, monkeypatch, roster, complete, paid):
             )
         )
         assert (item["sol"], item["professor"]) == ((3, 1) if paid else (0, 0)), item
-        assert result["independent"] and len(result["reviews"]) == 2
+        assert result["independent"] == complete and len(result["reviews"]) == 2 * complete
         with closing(Journal(item["run"])) as child:
             assert sum(r["role"] == "author" for r in child.rows()) == 1
             reviews = [
@@ -90,11 +90,15 @@ def test_full_replay(tmp_path, monkeypatch, roster, complete, paid):
                 for r in child.rows()
                 if r["role"].startswith("referee_")
             ]
-            assert len(reviews) == (6 if paid is None else 4)
-            assert reviews[0] == reviews[1] and reviews[2] == reviews[3]
-            assert reviews[0]["manuscript"] == "invalid"
-            assert reviews[-2] == reviews[-1]
-            assert reviews[-1]["manuscript"] == "repaired"
+            assert child.call("research/1/attack") and child.call("research/1/repair")
+            if paid is None:
+                assert child.call("research/2/attack") and child.call("research/2/repair")
+            if complete:
+                assert len(reviews) == 2 and reviews[0] == reviews[1]
+                assert reviews[0]["manuscript"] == "repaired"
+                assert "research_memory" not in reviews[0]
+            else:
+                assert reviews == []
             assert result["status"] == ("candidate_proof" if complete else "blank")
             assert ("code" in result) == complete
             assert len(list(tmp_path.rglob("blind/*.md"))) == int(complete)
@@ -105,7 +109,6 @@ def test_full_replay(tmp_path, monkeypatch, roster, complete, paid):
             summary = (tmp_path / "results.md").read_text(encoding="utf8")
             assert f"**{int(complete)} of 1**" in summary
             assert "partial" not in summary.lower()
-            assert "research_memory" not in reviews[0]
             expected = "KIMI ARGUMENT" if paid is None else "NATIVE LEMMA"
             assert expected in str(child.get(child.call("research/author")["request"]))
             if paid:
@@ -158,7 +161,7 @@ def test_joint_campaign(tmp_path, monkeypatch, roster):
     assert grades["blanks"] == grades["denominator"] == 30
     for key, item in state["cases"].items():
         assert item["mixed"]["sol"] == 3
-        assert item["arms"]["collaborative"]["independent"]
+        assert item["arms"]["collaborative"]["reviews"] == []
         with closing(Journal(item["mixed"]["run"])) as child:
             child.verify()
             assert child.manifest["jobs"][0]["problem"] == cases[key]

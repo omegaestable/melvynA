@@ -16,44 +16,52 @@ UA = (
     "S=prod_{p<=m}(p-1)/p^2 prod_{m<p<=m^A}(p-1)(p-m+1)/p^2 over primes. "
     "U_A conjectures count <= exp(o_A(m)) N^2 S/(2m) uniformly as m grows, m log m=O(N)."
 )
+# The elementary reductions are inputs. See docs/erdos-200-target.md for proofs.
+BRIDGE = (
+    "Fix C>1 and let N<=exp(Cm), m large. In an (m+1)-term prime progression "
+    "each prime p<=m/2 divides d, else two terms are multiples of p. Hence "
+    "d>=exp((1/2+o(1))m)>m by PNT. Now any prime p<=m not dividing d must "
+    "occur as a term, necessarily first since d>m. Index p then gives a "
+    "composite. Thus all p<=m divide d and d>=exp((1+o(1))m) by PNT. "
+    "Drop the first term to get m primes above m^A for every fixed A. "
+    "The local product satisfies log S<=-(1+log A+o(1))m by PNT and Mertens. "
+    "Choose log A>2C. U_A would give fewer than one survivor. The unresolved "
+    "step is a bound on the finite region, not the local product or CRT average. "
+    "A counterexample to U_A alone does not disprove the prime statement."
+)
 BACKLOG = (
     (
         "finite-region",
         UA,
-        "Bound the discrepancy on the actual triangle, or exhibit a family violating U_A. A full-period mean alone fails.",
-        "analyst",
+        (
+            "Prove the uniform upper bound in the range N<=exp(Cm), with A chosen "
+            "after C, or replace it by a weaker bound still forcing zero survivors."
+        ),
+        f"{RUN}/panel10/analyst#13a94376d97736cfdc7c754e01ba556dcbf71e9cf2d29269b0c3df31c18e9f0a",
     ),
     (
-        "crt",
+        "pointwise-hit",
         UA,
-        "Derive the local densities independently and log S to o(m) for fixed A. Identify the exact exponent needed for exclusion.",
-        "analyst",
+        (
+            "Bypass counting. Prove some p in (m,m^A] hits a term for every admissible "
+            "pair in this range, or prove a composite by another mechanism. Explain "
+            "how the argument controls even one exceptional pair."
+        ),
+        "docs/erdos-200-target.md",
     ),
     (
-        "boundary",
-        "Prime progression of length k with start a and positive step d. Q is the product of primes <=k.",
-        "Prove Q divides d for a>k. Classify exceptions for a<=k and justify any shortening quantitatively.",
-        "postdoc",
-    ),
-    (
-        "two-prime",
-        "Distinct primes p,q<=k both fail to divide d in a prime progression.",
-        "Derive d dividing q-p or refute it. Give the extra lower bound on d needed for exclusion and prove its range.",
-        "specialist_6",
-    ),
-    (
-        "valuation",
-        "Proposed strengthening v_p(d)>=floor(log_p k) for every prime p<=k.",
-        "Check k=4, a=5, d=6, p=2 by hand before extending. Identify the faulty congruence step and prove a valid replacement.",
-        "strategist",
+        "prime-construction",
+        (
+            "Seek a fixed C and infinitely many m with an m-term progression of "
+            "actual primes ending below exp(Cm)."
+        ),
+        (
+            "Verify primality and growth together. Rough composites, a heuristic and "
+            "arbitrarily long progressions with no size bound do not suffice."
+        ),
+        "docs/erdos-200-target.md",
     ),
 )
-SOURCES = {
-    "analyst": ("panel10", "13a94376d97736cfdc7c754e01ba556dcbf71e9cf2d29269b0c3df31c18e9f0a"),
-    "postdoc": ("panel09", "b3af0085b114372e417d51ae6459c6647a05cbf0eab96fb1f77117cddfbeb63e"),
-    "specialist_6": ("panel09", "a1ffd1b9ab100ffdb8d52a2ab2da93be3a9e9178cc7bb1983949e7f7364fb5fd"),
-    "strategist": ("panel09", "8743a52d1f4567a9066ae79c6a401813823e1cd159cfb1236d4fd794d711e5c9"),
-}
 
 
 def extract(text, run, slot, receipt):
@@ -138,11 +146,9 @@ def freeze(m, state, graph):
             and not ledger.get(b[0], {}).get("candidate")
         ]
         if options and (any(b[0] not in ledger for b in options) or index % 4 == 0):
-            key, context, test, role = min(
+            key, context, test, source = min(
                 options, key=lambda b: ledger.get(b[0], {}).get("visits", 0)
             )
-            panel, receipt = SOURCES[role]
-            source = f"{RUN}/{panel}/{role}#{receipt}"
         else:
             available = [
                 r
@@ -151,9 +157,7 @@ def freeze(m, state, graph):
                 and ledger.get(r["id"], {}).get("stale", 0) < 2
             ]
             if not available and options:
-                key, context, test, role = options[0]
-                panel, receipt = SOURCES[role]
-                source = f"{RUN}/{panel}/{role}#{receipt}"
+                key, context, test, source = options[0]
             elif not available:
                 return False
             else:
@@ -170,6 +174,7 @@ def freeze(m, state, graph):
     shared.update(
         instructions=SEED["instructions"],
         slice=SEED["slice"],
+        target_bridge=BRIDGE,
         obligation={
             "id": key,
             "definitions": context,
@@ -177,6 +182,7 @@ def freeze(m, state, graph):
             "source": source,
             "previous_gaps": ledger.get(key, {}).get("gaps", {}),
             "prior_cards": ledger.get(key, {}).get("cards", {}),
+            "previous_attempt": ledger.get(key, {}).get("previous_attempt", {}),
         },
     )
     if tid:
@@ -210,6 +216,17 @@ def record(state, log):
     for j in log.manifest["jobs"]:
         name = j["id"]
         result = log.result("result/" + name) or {}
+        if result.get("text") and log.manifest.get("solution"):
+            from .workflows import excerpt
+
+            item["previous_attempt"] = {
+                "run": log.id,
+                "sha256": digest(result["text"]),
+                "unverified_excerpt": excerpt(result["text"], 2600),
+                "objections": [
+                    excerpt(r["finding"], 700) for r in result["review"] if r["verdict"] != "pass"
+                ],
+            }
         if result.get("standalone_pass") and result.get("independent_pair"):
             item["candidate"] = digest(result["text"])
         for role in (
@@ -252,6 +269,7 @@ def shared_cards(log, specialists_only=False):
             row = log.call(slot)
             if row and row["status"] == "ok" and slot not in selected[job["team"]]:
                 text = log.get(row["receipt"])["text"]
-                if len(text.encode()) <= 6000:
-                    selected[job["team"]][slot] = {"note": text, "source": digest(text)}
+                from .workflows import excerpt
+
+                selected[job["team"]][slot] = {"note": excerpt(text, 6000), "source": digest(text)}
     return selected

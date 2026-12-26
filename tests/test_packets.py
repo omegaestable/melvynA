@@ -74,7 +74,7 @@ def test_runway_and_shared_question(tmp_path, roster):
         with closing(Journal.create(m, tmp_path)) as log:
             packets.record(state, log)
         assert state["obligations"]["finite-region"]["stale"] == 2
-        assert prepare(tmp_path, state, roster, graph)[0]["obligation"] == "crt"
+        assert prepare(tmp_path, state, roster, graph)[0]["obligation"] == "pointwise-hit"
 
 
 def test_native_ack_is_not_completion(tmp_path):
@@ -127,3 +127,87 @@ def test_native_ack_is_not_completion(tmp_path):
     )
     assert result == ["stop_requested"]
     assert routes.count("chat_say") == 1 and routes[-2:] == ["chat_stop", "session_history"]
+
+
+def test_joint_solver_reopens_gap_and_reviews_exact_revision(tmp_path, roster):
+    from test_swarm import Agents
+    from test_workflows import GAP, PASS
+
+    from melvyna import council
+    from melvyna.director import record_candidate
+    from melvyna.providers import Receipt
+    from melvyna.report import export
+    from melvyna.solution import eligible
+
+    cfg = {
+        "institution": True,
+        "continuous": True,
+        "expanded": True,
+        "gap": None,
+        "students": 40,
+        "panels": 2,
+        "parallel": 4,
+    }
+    state = {"config": cfg, "runs": [], "tasks": {}}
+    for model in roster.values():
+        model.supported_reasoning_efforts = ["low"]
+    with closing(Theory(tmp_path)) as graph:
+        graph.inherit()
+        m, _ = prepare(tmp_path, state, roster, graph)
+    policy = m["solution"]
+
+    class Repair(Agents):
+        async def generate(self, payload, **kwargs):
+            system, user = [v["content"] for v in payload["messages"]]
+            packet = json.loads(user)
+            if system == policy["author"]:
+                assert set(packet["notes"]) == {"constructive", "adversarial"}
+                text = "STATUS: PARTIAL\nMissing the uniform bound"
+            elif system == policy["breakthrough"]:
+                assert "target_bridge" in packet["research_memory"]
+                text = "fresh argument"
+            elif system == policy["repair"]:
+                assert packet["unverified_new_argument"] == "fresh argument"
+                text = "STATUS: PROOF\n" + ("revised" if packet["objections"] else "first")
+            elif "VERDICT:" in system:
+                assert set(packet) == {"original", "manuscript"}
+                assert packet["original"] == council.ERDOS_200
+                text = GAP if packet["manuscript"] == "first" else PASS
+            else:
+                return await super().generate(payload, **kwargs)
+            return Receipt(status="ok", actual=payload["model"], text=text)
+
+    with closing(Journal.create(m, tmp_path)) as log:
+        asyncio.run(council.run(Scheduler(log, Repair())))
+        log.verify()
+        name = m["jobs"][0]["id"]
+        result = log.result("result/" + name)
+        assert result["version"] == 3 and result["text"] == "revised"
+        assert eligible(result, council.ERDOS_200)
+        assert not eligible(result, "a weaker target")
+        assert not eligible({**result, "text": "edited"}, council.ERDOS_200)
+        assert not log.call(name + "/1/referee_a")
+        assert len(log.rows()) == m["limits"]["calls"] - 2
+        record_candidate(state, log)
+        assert state["candidate"]["digest"] == digest("revised")
+        assert (export(log).parent / (name + ".md")).read_text() == "revised"
+        before = len(log.rows())
+        asyncio.run(council.run(Scheduler(log, Repair())))
+        assert len(log.rows()) == before
+
+
+def test_two_stage_primorial_reduction():
+    # For each nonzero step residue, at least two multiples are forced
+    # through half the length. Beyond that use the size of the step.
+    for m in range(2, 51):
+        primes = [p for p in range(2, m + 1) if all(p % q for q in range(2, isqrt(p) + 1))]
+        for p in primes:
+            for residue in range(p):
+                hits = list(range(residue, m + 1, p))
+                assert hits
+                if 2 * p <= m or residue == 0:
+                    assert len(hits) >= 2
+                else:
+                    # With d>m, even the earliest such term exceeds p.
+                    assert 2 + hits[0] * (m + 1) > p
+    assert "p<=m/2" in packets.BRIDGE and "d>m" in packets.BRIDGE

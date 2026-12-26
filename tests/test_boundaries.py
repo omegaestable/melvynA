@@ -118,7 +118,7 @@ def test_explanation_is_non_authoritative(roster, tmp_path):
         script = Script()
         asyncio.run(execute(Scheduler(log, script)))
         result = log.result("result/research")
-        assert len(script.sent) == 9 and result["version"] == 2
+        assert len(script.sent) == 10 and log.call("research/1/attack") and result["version"] == 2
         assert "explanation" in result and result["text"] == "repaired"
         assert result["sha256"] == log.result("candidate/research/2")["sha256"]
         assert result["status"] == "candidate_proof" and result["closed"]

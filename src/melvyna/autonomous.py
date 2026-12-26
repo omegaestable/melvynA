@@ -135,6 +135,13 @@ def persist(path, state):
         "Status — " + state["status"],
         "Model findings remain unverified. Dollar figures are reservations.",
     ]
+    if state["config"].get("institution"):
+        if candidate := state.get("candidate"):
+            link = f"../../runs/{candidate['run']}/report/{candidate['job']}.md"
+            lines.append(f"[Full candidate for independent verification]({link})")
+        else:
+            lines.append("No full solution has passed both independent reviews.")
+        lines.append("## Internal research record")
     for item in state["runs"]:
         rid = item["id"]
         lines.append(f"## [{rid}](../../runs/{rid}/report/index.md)")
@@ -437,7 +444,8 @@ async def launch(a):
             if cfg["continuous"]:
                 print(
                     f"Offline continuous plan: {a.hours:g} hours, {cfg['students']} students, "
-                    f"{cfg['panels']} Kimi panels and {cfg['panels']} reviews per rotation, "
+                    f"{cfg['panels']} Kimi panels, {cfg['panels'] // 2} joint attempts per rotation, "
+                    "up to three manuscript versions and six reviews per attempt, "
                     f"parallel ceiling {cfg['parallel']}, OpenAI cap USD {a.usd:g}, "
                     f"Professor waves {cfg['funding'].get('waves', 0)}"
                 )

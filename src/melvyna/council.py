@@ -13,7 +13,15 @@ from .roles import EXTRACT, POLICY, QUICK, card
 from .scheduler import limits, snapshot, worker_messages, worker_request
 from .storage import digest, encode, safe_input
 from .tooling import literature_search
-from .workflows import excerpt, family, lead, manuscript, professor_task_list
+from .workflows import (
+    excerpt,
+    family,
+    finish,
+    latest_assessment,
+    lead,
+    manuscript,
+    professor_task_list,
+)
 
 SPECIALISTS = {
     "analyst": "Formalize the quantifiers and show one exact equivalent reduction.",
@@ -569,11 +577,13 @@ async def run(s):
                     "\nOnly if the manuscript directly answers the priority assignment, "
                     "include its opaque ID " + m["assignment"] + " in the body."
                 )
+        if m.get("solution"):
+            system = m["solution"]["author"]
         packet = note_packet(s, system, j, "notes", notes, board, "author")
         if joint:
             packet["notes"] = shared_cards(s.log)
             packet["focus"] = (
-                "Resolve the shared obligation using both teams. Evaluate both directions impartially."
+                "Resolve the original question using both teams. The assigned obligation is an intermediate step. Derive the bridge to the full conclusion or bypass that route."
             )
         draft = await ask(j, "author", seats["author"], system, packet)
         if draft.status == "ok":
@@ -595,6 +605,28 @@ async def run(s):
                 body = "Unverified working notes. No complete draft.\n\n" + "\n\n".join(
                     f"{k}\n{v}" for k, v in details.items()
                 )
+
+        if m.get("solution"):
+            if not body:
+                intent = "partial"
+                body = lead(draft) or encode(packet["notes"])
+            contributors = {family(seats["author"]), family(m["postdoc"])}
+            try:
+                result = await finish(
+                    s,
+                    {**j, "seats": seats},
+                    contributors,
+                    intent,
+                    body,
+                    packet,
+                    draft_ok=draft.status == "ok",
+                )
+            except ProblemError as exc:
+                result = {**latest_assessment(s, name), "interruption": str(exc)}
+            s.log.checkpoint(
+                "result/" + name, {**result, "focus": j["focus"], "notes_used": list(notes)}
+            )
+            return
 
         scope = swarm.scope(intent, body) if adaptive else "completeness"
 

@@ -2,6 +2,14 @@
 
 Use the [quick start](../README.md) from the repository root. All examples below assume the virtual environment is active. Alternatively prefix each command with `uv run --locked`. The CLI writes UTF-8 artifacts to `.melvyn/`. They include the supplied text, drafts and worker replies. Treat this directory as private research data.
 
+## Solve a question
+
+`melvyna solve question.md` discovers the catalog and previews the question hash, seats and limits. Append `--live` to send the question to project models. The default uses DeepSeek at high effort. Use `--author inkling` to swap the writing and reconstructing families. GLM 5.4 independently tries to refute the manuscript. A qualified `--blocker gap.json` enables a Kimi attempt. This entry point has no OpenAI dispatch.
+
+Two independent calls within the author family try construction and falsification. A single author must join the strongest arguments into a complete answer. Incomplete work goes directly to a fresh attempt on the missing step. Objections to a full draft go to the same repair process. Up to two fresh attempts and rewrites are available. Each complete revision requires two new independent reports on identical bytes. A repeated unchanged draft stops the cycle. The maximum is 13 project calls, or 14 with Kimi. Time and context limits may stop work earlier.
+
+Open `.melvyn/runs/ID/report/index.md`. A candidate links to the exact reviewed body. Unsolved attempts remain in the private evidence journal. Use the [control pair](../examples/olympiad/README.md) before increasing the budget.
+
 ## Choose the shortest path
 
 | Command | Work and maximum requests |
@@ -13,13 +21,13 @@ Use the [quick start](../README.md) from the repository root. All examples below
 | `run literature`, `notation`, `compute`, `explain` | One specialist and one separate checker. The outcome is a proposal. |
 | `run formalize` | Two requests. With a trusted header, allow one extra proof-body revision on a failed diagnostic. |
 | `run research --quick` | One focused draft and two blind reviews. Three calls maximum before optional retries. No Professor, repair, search or separate exposition. |
-| `run research` | Two initial routes, a draft, two blind reviews, at most one repair with two fresh reviews, and an explanation. Nine calls maximum. Add one for literature when sources or a query are supplied, one for a hard blocker with Kimi, up to four per authorized Professor wave and any explicit HTTP retry allowance. |
+| `run research` | Plain research uses the solve loop with an additional explanation on success, up to 14 calls. Explicit consultation and workshop protocols have separate budgets. Add one for literature when sources or a query are supplied, one for a hard blocker with Kimi, up to four per authorized Professor wave and any explicit HTTP retry allowance. |
 
 Commands under `run` require `--problem FILE --live`. Use small UTF-8 inputs and repeat `--source FILE` for exact supporting material. The CLI sends those texts to the selected project models. Check permission to disclose them first. Do not include identifying information in a manuscript intended for blind review. Anonymization removes routing metadata. It cannot recognize every self-identification in prose.
 
-Inkling is the default author. Select `--author deepseek` to rotate the writing role. The other family reconstructs the proof and GLM 5.4 tries to refute it. A standalone audit defaults to DeepSeek and Inkling. Declare prior contributors with `--author-family` using each provider ID prefix. The planner excludes those families before any generation. Repeat `--referee` to request eligible reviewers. The planner always requires two independent families and reserves GLM for blind review. The older `three-family` option is a compatibility alias. Use `report` for historical runs.
+For `run research`, Inkling is the default author. Select `--author deepseek` to rotate the writing role. The other family reconstructs the proof and GLM 5.4 tries to refute it. A standalone audit defaults to DeepSeek and Inkling. Declare prior contributors with `--author-family` using each provider ID prefix. The planner excludes those families before any generation. Repeat `--referee` to request eligible reviewers. The planner always requires two independent families and reserves GLM for blind review. The older `three-family` option is a compatibility alias. Use `report` for historical runs.
 
-New research and routine jobs use low reasoning effort when supported by the assigned workers. Select `--effort provider` for provider defaults, or a supported common level such as `--effort high` for a specific investigation. The Professor always uses maximum effort. For a fast, focused lemma, try the first command below.
+The extended `run` commands use low reasoning effort when supported by the assigned workers. Select `--effort provider` for provider defaults, or a supported common level such as `--effort high` for a specific investigation. The Professor always uses maximum effort. For a fast, focused lemma, try the first command below.
 
 ```sh
 melvyna run research --quick --problem lemma.md --profile three-family --live
@@ -274,16 +282,16 @@ Read `.melvyn/campaigns/ID/report.md` for findings, reservations and links. Afte
 Run `.\erdos-six-hours.cmd` from this checkout for a credential-free preview. Add `--live` only after checking the account's rates and Open Math OS quota. This is a native Python process that can run without Codex. Leave the terminal running. The equivalent command is
 
 ```powershell
-.\.venv\Scripts\melvyna.exe autonomous --erdos-200 --continuous --hours 6 --students 1500 --postdocs 60 --parallel 48 --blocker examples/erdos200/weighted.json --allow-openai --usd 50 --professor-usd 38 --sol-usd 12 --price-ceiling 16 60 --sol-price-ceiling 4 15 --professor-waves 4 --live
+.\.venv\Scripts\melvyna.exe autonomous --erdos-200 --continuous --hours 6 --students 1200 --postdocs 60 --parallel 24 --blocker examples/erdos200/weighted.json --allow-openai --usd 50 --professor-usd 38 --sol-usd 12 --price-ceiling 16 60 --sol-price-ceiling 4 15 --professor-waves 4 --live
 ```
 
 The rates are example ceilings in USD per million input and output tokens. The runner reserves 96,000 input units for each paid request and up to 128,000 Astra or 40,000 Sol output tokens. At these rates a Professor slot reserves $9.216 and a Sol slot $0.984. Four full exchanges with three Sol calls each reserve $48.672. Six would need $73.008. The preview reports how many full waves fit and rejects a plan that cannot fund even one. Sol and Professor reservations stay in separate allocations. A failed development can consume Sol funds and reduce the remaining number of complete exchanges. Unused estimates never replenish the cap. Open Math OS quota is separate. Wall time, discovery, rate limits, incomplete dossiers and mathematical gates all affect actual capacity.
 
-A full rotation comprises 30 matched pairs with 25 student assignments on each side. The two sides share evidence before Kimi and draft one joint manuscript per pair. Each rotation includes 60 Kimi postdocs and 60 blind reviews. The historical student allocation is a sizing parameter. With 21 initial specialists and two follow-ups per side, the ceiling is 1,530 worker calls before exchanges. Choose even populations with 2–100 postdocs, 20–200 students per postdoc on average, at most 3,000 students and parallelism 1–64. Actual concurrency grows or falls with measured completions, latency and provider errors. GLM has one review lane. During a long paid dispatch with at least four configured slots, further worker pairs can use all but two slots. They feed the graph and do not initiate paid calls. The next exchange waits for the foreground work and any current pair. A deadline, candidate for human review or five foreground councils without new contributions can end the campaign.
+A rotation comprises 30 pairs. Each side has 16 specialists, one Kimi postdoc and two follow-ups. Both sides feed one shared attempt. At most 11 more calls cover the author, two attempts at the remaining gap, two rewrites and six blind reviews. This gives at most 49 calls per pair and 1,470 per rotation before exchanges. The student count sizes the pairs. The deadline can span multiple rotations. Choose even populations with 2–100 postdocs, 20–200 students per postdoc on average, at most 3,000 students and parallelism 1–64. Actual concurrency grows or falls with measured completions, latency and provider errors. GLM has one review lane. During a long paid dispatch with at least four configured slots, further worker pairs can use all but two slots. They feed the graph and do not initiate paid calls. The next exchange waits for the foreground work and any current pair. A deadline, candidate for human review or five foreground councils without new contributions can end the campaign.
 
 ### Completion and shared evidence
 
-Each pair gets the exact target, an obligation with a source locator and acceptance test, and a hashed common packet. The initial queue covers finite-region discrepancy, CRT density, the start-term boundary, two exceptional primes and a valuation countertest. Odd-indexed pairs prioritize outstanding Professor tasks. Weighted group labels describe the teams. The obligation queue determines the actual mathematical focus.
+Each pair gets the exact target, an obligation with a source locator and acceptance test, and a hashed common packet. The [target reduction](erdos-200-target.md) puts elementary boundary and density arguments into the common packet. The queue attacks finite-region exclusion, pointwise hits and constructions of genuine prime progressions. Odd-indexed pairs prioritize outstanding Professor tasks. Weighted group labels describe the teams. The obligation queue determines the actual mathematical focus.
 
 The campaign writes `obligations.json` beside `mathematics.md`. Follow each source run to the `card/` checkpoints for original receipt hashes and half-open Unicode character offsets. A new derivation hash is a scheduling signal only. Two consecutive visits without one retire the item in this campaign. Rephrasing can still fool this heuristic. The shared packet carries both sides' latest gaps and a bounded selection of prior evidence. The full responses stay in the local journal.
 
@@ -315,7 +323,7 @@ melvyna usage
 melvyna resume CAMPAIGN --allow-openai --live
 ```
 
-The two status verbs show the same local dashboard, including pending journal rows. `usage` aggregates the local live journals. The campaign folder holds `state.json`, `progress.json`, `theory.db`, `frontier.json`, `theory.json`, `mathematics.md` and a linked `report.md`. Snapshots refresh after stages. A successful intervention means a parsed task-bearing answer. Productivity counts distinct candidate developments with a gap and derivation, per 100 calls and per reserved OpenAI dollar. Neither metric certifies a theorem. Known charges come from operator evidence. Usage-based estimates use the configured ceilings. Unknown charges retain their full reservation.
+The two status verbs show the same local dashboard, including pending journal rows. `usage` aggregates the local live journals. The campaign folder holds `state.json`, `progress.json`, `theory.db`, `frontier.json`, `theory.json`, `mathematics.md` and a linked `report.md`. Snapshots refresh after stages. A successful intervention means a parsed task-bearing answer. The dashboard records a full candidate separately from worker notes and call volume. Only a reviewed resolution of the root question can stop a campaign as a candidate. Known charges come from operator evidence. Usage-based estimates use the configured ceilings. Unknown charges retain their full reservation.
 
 Resume the campaign ID, never a child journal. A crash with a pending dispatch quarantines that stage. Unknown paid outcomes block further spending on that assignment while independent research continues. After checking the provider account, record the actual charge for a finished stage with a non-secret reference, for example
 

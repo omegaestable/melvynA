@@ -159,7 +159,12 @@ def candidate(log, author):
         if seats["author"] != author:
             continue
         for role in ("postdoc", "postdoc_builder", "postdoc_tester", "author"):
-            row = log.call(name + "/" + role)
+            slot = name + "/" + role
+            if role == "author" and log.manifest.get("solution"):
+                version = (log.result("result/" + name) or {}).get("version", 1)
+                if version > 1:
+                    slot = f"{name}/{version - 1}/repair"
+            row = log.call(slot)
             if not row or row["status"] != "ok":
                 continue
             reply = log.get(row["receipt"])

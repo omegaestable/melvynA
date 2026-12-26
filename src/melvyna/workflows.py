@@ -823,6 +823,7 @@ async def solve(s, job):
     if m["kind"] not in ("pilot", "research", "audit"):
         return await routine(s, job, m["kind"])
     if m["kind"] == "audit":
+        packet = {"original": problem}
         candidate = job["proof"]
         disposition = job.get("intent", "submitted")
         contributors = set(job.get("author_families", []))
@@ -862,13 +863,16 @@ async def solve(s, job):
             else:
 
                 async def attempt(role):
-                    system = card(role)
+                    system = m["solution"][role] if m.get("solution") else card(role)
                     if m.get("blocker"):
                         system += "\n" + MEMORY
                     if is_workshop:
                         system += "\n" + WORKSHOP["route"]
                     elif (
-                        role == "strategy" and not job.get("sources") and not job.get("arxiv_query")
+                        not m.get("solution")
+                        and role == "strategy"
+                        and not job.get("sources")
+                        and not job.get("arxiv_query")
                     ):
                         system += "\n" + SEARCH_PLAN
                     context = packet
@@ -970,6 +974,22 @@ async def solve(s, job):
         else:
             raise ProblemError("author failed: " + (draft.error or draft.status))
 
+    return await finish(
+        s,
+        job,
+        contributors,
+        disposition,
+        candidate,
+        packet,
+        draft_ok=m["kind"] == "audit" or m.get("quick") or draft.status == "ok",
+    )
+
+
+async def finish(s, job, contributors, disposition, candidate, packet, *, draft_ok):
+    """The council and direct solver use the same exact-target review and repair cycle."""
+    name, problem, seats = job["id"], job["problem"], job["seats"]
+    m = s.manifest
+    is_workshop = m.get("suite") == "firstproof-workshop"
     solution = m.get("solution")
     versions = solution["versions"] if solution else 2
     for version in range(1, versions + 1):
@@ -980,7 +1000,9 @@ async def solve(s, job):
             "candidate/" + base,
             {"text": candidate, "sha256": digest(candidate), "intent": disposition},
         )
-        reports = await reviews(s, job, candidate, version, contributors)
+        # Explicitly incomplete work needs a mathematician, not two votes on a known gap.
+        working = solution and disposition not in ("proof", "disproof")
+        reports = [] if working else await reviews(s, job, candidate, version, contributors)
         passed = gate(problem, candidate, reports, contributors)
         accepted = passed and disposition in ("proof", "disproof", "submitted")
         status = "partial" if disposition == "partial" else "disputed"
@@ -1021,10 +1043,7 @@ async def solve(s, job):
                 independent_pair=len(reports) == 2
                 and len({r.family for r in reports} - contributors) == 2,
                 review_scope=(s.log.result("scope/" + base + "/referee_a") or {}).get("scope"),
-                standalone_pass=not solution
-                and passed
-                and disposition == "partial"
-                and draft.status == "ok",
+                standalone_pass=not solution and passed and disposition == "partial" and draft_ok,
             )
         if disposition == "partial" and m.get("adaptive_context"):
             result["standalone_review"] = {
@@ -1036,7 +1055,7 @@ async def solve(s, job):
                 else "disputed",
                 "sha256": digest(candidate),
             }
-        if len(reports) < 2:
+        if len(reports) < 2 and not working:
             missing = [
                 f"{role} ({error['error']})"
                 for role in ("referee_a", "referee_b")
@@ -1067,24 +1086,41 @@ async def solve(s, job):
             s.log.remaining() < 3 or s.log.deadline - time.time() <= s.cap["review_seconds"]
         ):
             return result
+        feedback = [{"crux": r.crux, "finding": r.finding, "test": r.test} for r in reports]
+        revision = {**packet, "manuscript": candidate, "objections": feedback}
+        if solution and (
+            s.log.call(base + "/attack")
+            or (s.log.remaining() >= 4 and s._stop("strategy") - time.time() > 60)
+        ):
+            attempt = await s.ask(
+                base + "/attack",
+                "strategy",
+                seats["author"],
+                solution["breakthrough"],
+                revision,
+            )
+            if note := lead(attempt, 8000):
+                revision["unverified_new_argument"] = note
         text = await require(
             s,
             repair_slot,
             "repair",
             seats["author"],
             solution["repair"] if solution else card("repair"),
-            {
-                **packet,
-                "manuscript": candidate,
-                "objections": [
-                    {"crux": r.crux, "finding": r.finding, "test": r.test} for r in reports
-                ],
-            },
+            revision,
         )
         new_status, repaired = manuscript(text)
-        if not repaired or repaired == candidate:
+        if not repaired or (repaired == candidate and new_status == disposition):
             return result
         disposition, candidate = new_status, repaired
+
+
+def latest_assessment(s, name):
+    versions = s.manifest.get("solution", {}).get("versions", 2)
+    for version in range(versions, 0, -1):
+        if result := s.log.result(f"assessed/{name}/{version}"):
+            return result
+    return {"status": "blocked"}
 
 
 async def execute(s):
@@ -1119,10 +1155,12 @@ async def execute(s):
                 s.manifest["kind"] == "research"
                 and not s.manifest.get("quick")
                 and not s.manifest.get("source_council")
+                and s.manifest.get("explain", True)
+                and (not s.manifest.get("solution") or result.get("closed"))
             ):
                 result = await explain_result(s, job, result)
         except ProblemError as e:
-            result = s.log.result("assessed/" + name + "/1") or {"status": "blocked"}
+            result = latest_assessment(s, name)
             result = {**result, "interruption": str(e)}
             if not result.get("text"):
                 prior = (
