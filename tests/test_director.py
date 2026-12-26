@@ -130,7 +130,14 @@ def test_erdos_professor_opening(tmp_path, monkeypatch, roster, outcome):
             requests.append(request)
             model = request["model"]
             if len(requests) == 1:
-                assert kwargs["professor"] and request == campaign.opening_request(question)
+                body = json.loads(request["input"])
+                research = body["research_memory"]
+                assert kwargs["professor"] and request == campaign.opening_request(
+                    question, research
+                )
+                assert "Elsholtz" in str(research["bibliography"])
+                assert research["background"]["theory"]["claims"]
+                assert len(request["input"].encode()) < 32000
                 if outcome == "interrupted":
                     raise asyncio.CancelledError
                 return Receipt(status="ok", actual=model, text=manuscript)

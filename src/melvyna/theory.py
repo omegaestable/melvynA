@@ -459,6 +459,11 @@ class Theory:
                 experiment=field(text, "TEST") or field(text, "NEXT"),
                 review_scope=body.get("review_scope"),
                 reviews=body.get("review", []),
+                **(
+                    {"obligation": log.manifest["obligation"]}
+                    if log.manifest.get("informed") and log.manifest.get("obligation")
+                    else {}
+                ),
             )
             lemma = results.get("lemma/" + name)
             if (
@@ -554,6 +559,78 @@ class Theory:
                 }
             )
         return sorted(ranked, key=lambda row: -row["score"])
+
+    def prior_visits(self):
+        """Count distinct source journals, never individual replies or inherited copies."""
+        visits = defaultdict(set)
+        for r in self._records.values():
+            if (key := r["metadata"].get("obligation")) and r["status"] not in INACTIVE:
+                visits[key].add(r["source"].split("/")[0])
+        return {key: sorted(ids) for key, ids in visits.items()}
+
+    def followups(self, author):
+        """Family-local, source-addressed Kimi tests, including inherited attempts."""
+        from .providers import ROSTER
+
+        used = {r["metadata"].get("obligation") for r in self._records.values()}
+        tests = {}
+        for r in reversed(self._records.values()):
+            meta = r["metadata"]
+            if (
+                r["owner"] != author
+                or meta.get("model") != ROSTER["kimi"]
+                or r["status"] in INACTIVE
+                or r["duplicate_of"]
+                or r["kind"] != "candidate"
+                or not meta.get("experiment")
+                or not field(r["derivation"], "CLAIM")
+                or not 25 <= len(r["gap"]) <= 1600
+                or len(r["derivation"].encode()) > 8000
+            ):
+                continue
+            key = "test-" + digest([author, " ".join(r["gap"].split())])[:20]
+            if key in used or key in tests:
+                continue
+            tests[key] = {
+                "claim": r["id"],
+                "parent": meta.get("obligation"),
+                "source": r["source"],
+                "gap": r["gap"],
+                "test": meta["experiment"],
+                "owner": author,
+            }
+        return tests
+
+    def recent(self, *, limit=5000, author=None):
+        """Reserve space for recent open work even when the older library fills the packet."""
+        from .providers import PROFESSOR, ROSTER, SOL
+
+        leads = {}
+        seen = set()
+        for r in reversed(self._records.values()):
+            if r["status"] in INACTIVE or r["duplicate_of"] or not r["gap"]:
+                continue
+            model = r["metadata"].get("model")
+            if author and r["owner"] not in ("", author):
+                continue
+            if model not in (PROFESSOR, SOL, ROSTER["kimi"]) and (
+                not author or r["owner"] != author
+            ):
+                continue
+            if r["kind"] not in ("candidate", "lemma", "reduction", "proof"):
+                continue
+            slot = (model, r["source"].split("/")[0])
+            if slot in seen:
+                continue
+            note = {k: r[k] for k in ("source", "hypotheses", "gap", "status", "dependencies")}
+            note["claim"] = field(r["derivation"], "CLAIM") or r["statement"]
+            note["test"] = r["metadata"].get("experiment", "")
+            if len(encode({**leads, r["id"]: note}).encode()) <= limit:
+                leads[r["id"]] = note
+                seen.add(slot)
+            if len(leads) >= 6:
+                break
+        return safe_input(leads)
 
     def packet(self, author, limit=12000):
         """Fit complete claim cards and their premise closure. Omitted proofs stay local."""

@@ -21,13 +21,18 @@ AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 MAX_OUTPUT = 65536
 
 
-def arxiv_search(query, count=5):
+def arxiv_search(query, count=5, *, newest=False):
     """Metadata only. A retrieved title cannot discharge a proof obligation."""
     if not 1 <= count <= 20 or not 1 <= len(query) <= 300:
         raise ProblemError("Invalid literature query")
     result = httpx.get(
         "https://export.arxiv.org/api/query",
-        params={"search_query": safe_input(query), "max_results": count, "start": 0},
+        params={
+            "search_query": safe_input(query),
+            "max_results": count,
+            "start": 0,
+            **({"sortBy": "submittedDate", "sortOrder": "descending"} if newest else {}),
+        },
         headers={"User-Agent": USER_AGENT + " (mathematical bibliography)"},
         timeout=30,
         trust_env=False,
@@ -56,10 +61,10 @@ def arxiv_search(query, count=5):
     ]
 
 
-def literature_search(query):
+def literature_search(query, *, newest=False):
     """Only public operator-provided query text may cross the search boundary."""
     try:
-        leads = safe_input(arxiv_search(query, count=3))
+        leads = safe_input(arxiv_search(query, count=3, **({"newest": True} if newest else {})))
     except httpx.HTTPStatusError as exc:
         return {"status": "unavailable", "error": f"http_{exc.response.status_code}", "leads": []}
     except (ProblemError, httpx.HTTPError, ValueError):

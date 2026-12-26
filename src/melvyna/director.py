@@ -6,7 +6,7 @@ import time
 from collections import Counter
 from contextlib import closing
 
-from . import council, funding, packets, reconciliation, swarm, threads
+from . import council, erdos_brief, funding, packets, reconciliation, swarm, threads
 from .credentials import ProblemError
 from .providers import PROFESSOR, ROSTER, SOL
 from .research_memory import SEED
@@ -53,7 +53,8 @@ def prepare(path, state, models, graph):
                 changed = len(gap) >= 20 and not any(
                     duplicate(gap, q) for q in [original["question"], *prior]
                 )
-                if prior and not changed:
+                repeat = bool(prior and not changed)
+                if repeat and not (cfg.get("informed") and len(gap) >= 20):
                     last["skip"] = "No distinct narrower Kimi gap"
                     continue
                 student_texts = [v["text"] for v in notes.values()]
@@ -64,14 +65,17 @@ def prepare(path, state, models, graph):
                 ):
                     last["skip"] = "Student findings repeat an earlier paid dossier"
                     continue
-                budget = funding.plan(cfg, runs) if not blocked else None
+                budget = funding.plan(cfg, runs, eligible=not repeat) if not blocked else None
+                if repeat and not budget:
+                    last["skip"] = blocked or "No distinct Kimi gap or spare Sol allocation"
+                    continue
                 if budget is None:
                     last["skip"] = blocked or "No funded exchange remaining"
                     if not tid:
                         break
                     # Kimi can still assess a specialist pair after the paid cap closes.
                     budget = {**cfg, "flags": []}
-                if changed:
+                if changed or repeat:
                     original["independent_diagnosis"] += (
                         "\nOriginal obligation: "
                         + original["question"]
@@ -93,6 +97,8 @@ def prepare(path, state, models, graph):
                     assignment=tid,
                 )
                 m["limits"]["input"] = funding.PAID_INPUT
+                if cfg.get("request_seconds"):
+                    m["limits"]["until_stopped_request_seconds"] = cfg["request_seconds"]
                 m["limits"]["parallel"] = min(2, cfg["parallel"])
                 m["limits"]["calls"] += 7
                 if m.get("sol"):
@@ -100,7 +106,8 @@ def prepare(path, state, models, graph):
                 job = m["jobs"][0]
                 job["research_memory"] = memory(state, graph, mid, tid)
                 if parent.manifest.get("joint_research"):
-                    job["research_memory"]["team_findings"] = packets.shared_cards(parent)
+                    if not cfg.get("informed"):
+                        job["research_memory"]["team_findings"] = packets.shared_cards(parent)
                     joint = state.get("synthesis", {})
                     if (
                         joint.get("source") == parent.id
@@ -111,6 +118,18 @@ def prepare(path, state, models, graph):
                 job["research_memory"]["student_developments"] = {
                     k: v["text"] for k, v in notes.items()
                 }
+                if cfg.get("informed"):
+                    m["informed"] = True
+                    research = job["research_memory"]
+                    frozen = parent.manifest["jobs"][0]["research_memory"]
+                    research["obligation"] = {
+                        k: frozen["obligation"][k]
+                        for k in ("id", "definitions", "acceptance", "source")
+                    }
+                    research["literature"] = frozen["literature"]
+                    research["slab_controls"] = frozen["slab_controls"]
+                    if "unverified_parent" in frozen:
+                        research["unverified_parent"] = frozen["unverified_parent"]
                 if tid:
                     entry = next(
                         e
@@ -127,6 +146,10 @@ def prepare(path, state, models, graph):
                 return m, "exchange"
             last.setdefault("skip", "No usable Kimi and student evidence")
     m = next_council(models, state)
+    if cfg.get("informed"):
+        m["informed"] = True
+        if "high" in models[ROSTER["kimi"]].supported_reasoning_efforts:
+            m["postdoc_effort"] = "high"
     for job in m["jobs"]:
         job["isolated"] = False
     # Each author family gets both kinds of work in every four-pair cycle.
@@ -143,13 +166,16 @@ def prepare(path, state, models, graph):
     m["swarm"]["diagnostics"] = False
     m["limits"]["calls"] = sum(len(j["specialist_roles"]) + 3 for j in m["jobs"]) + 11
     m["limits"].update(input=96000, integration_seconds=480, author_seconds=300, export_seconds=30)
+    if cfg.get("request_seconds"):
+        m["limits"]["until_stopped_request_seconds"] = cfg["request_seconds"]
     return m, "council"
 
 
-async def lead(path, state, client, models):
+async def lead(path, state, client, models, graph):
     """Run the standard opening before planning any council inference."""
     from .autonomous import deadline, persist
-    from .campaign import RATES, Attempt, freeze
+    from .campaign import RATES, Attempt, freeze, opening_request
+    from .context import request_bytes
     from .scheduler import Scheduler, snapshot
     from .workflows import excerpt
 
@@ -173,6 +199,24 @@ async def lead(path, state, client, models):
             case_seconds=2460,
             opening_only=True,
         )["erdos-200"]
+        if cfg.get("request_seconds"):
+            plan["limits"]["until_stopped_request_seconds"] = cfg["request_seconds"]
+        if cfg.get("informed"):
+            research = erdos_brief.opening(graph, state["bibliography"])
+            req = opening_request(council.ERDOS_200, research)
+            if request_bytes(req) + 128 > plan["opening_input"]:
+                # Drop only refresh metadata before touching mathematical evidence.
+                research["bibliography"] = {
+                    k: v for k, v in state["bibliography"].items() if k != "search"
+                }
+                research["search_omitted"] = (
+                    "Opening byte ceiling. Full snapshot in research-memory.json."
+                )
+                req = opening_request(council.ERDOS_200, research)
+            if request_bytes(req) + 128 > plan["opening_input"]:
+                raise ProblemError("Erdős opening exceeds the authorized input")
+            plan.update(opening_research=research, opening_digest=digest(req))
+            save(path / "opening-research.json", research)
         if not packets.admit(plan, deadline(state) - time.time()):
             raise ProblemError("Insufficient time for the Professor opening")
         with closing(Journal.create(plan)) as log:
@@ -205,6 +249,18 @@ async def lead(path, state, client, models):
             }
             state["status"] = "Candidate ready for human verification"
         elif text := attempt.notes["opening"]:
+            if cfg.get("informed") and attempt.best:
+                _, body = attempt.best
+                graph.add(
+                    "candidate",
+                    body.best,
+                    gap=body.gap,
+                    experiment=body.test,
+                    derivation=body.manuscript,
+                    model=PROFESSOR,
+                    role="opening",
+                    source=f"{log.id}/opening#{row['receipt']}",
+                )
             state["opening_evidence"] = {
                 "run": log.id,
                 "receipt": row["receipt"],
@@ -239,13 +295,17 @@ async def direct(path, state, client, models):
 
     if b:
         await discover()
-    await lead(path, state, client, models)
     with closing(Theory(path)) as graph:
         if not state.get("seeded"):
             graph.inherit()
+            if cfg.get("informed"):
+                state["prior_visits"] = graph.prior_visits()
+            if cfg.get("informed") and "bibliography" not in state:
+                state["bibliography"] = erdos_brief.bibliography()
             state["seeded"] = True
             threads.register(state, graph)
             persist(path, state)
+        await lead(path, state, client, models, graph)
         while state["status"] == "running":
             left = deadline(state) - time.time()
             if left <= 0 and (not runs or runs[-1].get("done")):
@@ -390,6 +450,11 @@ def report(graph, path, state):
     frontier = graph.frontier()
     save(path / "frontier.json", frontier)
     save(path / "obligations.json", state.get("obligations", {}))
+    if state["config"].get("informed"):
+        save(
+            path / "followups.json",
+            {**graph.followups(ROSTER["inkling"]), **graph.followups(ROSTER["deepseek"])},
+        )
     lines = [
         "# Mathematical progress",
         council.ERDOS_200,
@@ -398,6 +463,16 @@ def report(graph, path, state):
     ]
     for r in summary["supported"]:
         lines.append(f"- {r['statement']} {r['hypotheses']} ({r['status']}, {r['source']})")
+    if state["config"].get("informed"):
+        lines.append("## Attempts and outstanding tests")
+        lines.append(
+            "[Visit history and unreturned seats](obligations.json) · [Untried Kimi tests](followups.json)"
+        )
+        for key, item in state.get("obligations", {}).items():
+            lines.append(f"- {key} · {item['visits']} visits · {item.get('acceptance', '')}")
+            for branch in item.get("by_author", {}).values():
+                for side, gap in branch.get("gaps", {}).items():
+                    lines.append(f"  - {branch['run']} · {side} · {gap}")
     lines.append("## Next obligations")
     for r in frontier[:8]:
         lines.append(f"- {r['id']} · {r['statement']} — {r.get('gap', '')}")

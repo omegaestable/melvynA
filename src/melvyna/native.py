@@ -182,7 +182,13 @@ async def wave(
     minutes=10,
     startup_seconds=0,
     until_done=False,
+    numerical=False,
 ):
+    if numerical:
+        from .endpoint_scan import PROBE
+
+        if packets != [PROBE] or members is not None or until_done or not 0 < seconds <= 180:
+            raise ProblemError("Expected one bounded numerical control")
     if not 1 <= len(packets) <= 4:
         raise ProblemError("Pilot admits one to four branches")
     if startup_allowance(startup_seconds) and members is None:
@@ -254,8 +260,8 @@ async def wave(
         }
         save(path / "catalog.json", snapshot)
         if (
-            MODEL not in catalog["swarm_models"]
-            or MODEL in catalog["busy_swarm_models"]
+            (not numerical and MODEL not in catalog["swarm_models"])
+            or (not numerical and MODEL in catalog["busy_swarm_models"])
             or effort not in ("high", "max")
             or not any(m["id"] == MODEL and effort in m["reasoning"] for m in catalog["models"])
             or type(catalog["max_subagents"]) is not int
@@ -299,8 +305,8 @@ async def wave(
                 "start": start,
                 "input": digest(packet),
                 "model": MODEL,
-                "subagent_model": MODEL,
-                "reasoning_mode": "ultramath",
+                "subagent_model": None if numerical else MODEL,
+                "reasoning_mode": "standard" if numerical else "ultramath",
                 "reasoning_effort": effort,
                 "requested_members": members,
                 "records": [],
@@ -317,8 +323,8 @@ async def wave(
                     "chat_say",
                     **session,
                     model=MODEL,
-                    subagent_model=MODEL,
-                    reasoning_mode="ultramath",
+                    **({} if numerical else {"subagent_model": MODEL}),
+                    reasoning_mode=row["reasoning_mode"],
                     reasoning_effort=effort,
                     text=encode(packet),
                 )
@@ -384,7 +390,7 @@ async def wave(
 
         statuses = await asyncio.gather(*(branch(i, p) for i, p in enumerate(packets)))
         lines = [
-            "# Private Ultramath trial",
+            "# Private numerical control" if numerical else "# Private Ultramath trial",
             "",
             "Exploratory work only. No independent verdict or formal check.",
             "",

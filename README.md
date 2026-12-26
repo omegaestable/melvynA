@@ -40,7 +40,7 @@ Start with the [paired olympiad control](examples/olympiad/README.md). One const
 | Audit a supplied proof, add sources or run a tool | [Runner guide](docs/runner.md#choose-the-shortest-path) |
 | Inspect an interrupted run | [Status and recovery](docs/runner.md#read-resume-and-assess) |
 | Compare the team with standalone Ultramath or measure changes from an Astra opening | [Matched screens, historical ProofCouncil scores and blind grading](docs/evaluation.md#matched-comparisons-with-ultramath-and-astra) |
-| Work on the unresolved prime progression problem | [Exact target and reduction](docs/erdos-200-target.md) and [six-hour preset](docs/runner.md#six-hour-continuous-preset) |
+| Work on the unresolved prime progression problem | [Mathematical audit](docs/erdos-200-campaign-audit.md), [continuous launcher](docs/runner.md#professor-first-erd?s-200) and [six-hour preset](docs/runner.md#six-hour-continuous-preset) |
 | Evaluate on 30 public research questions | [First Proof campaign](docs/runner.md#seven-hour-public-campaign) and [grading protocol](docs/evaluation.md) |
 | Understand the research process or earlier experiments | [Research workflow](docs/research.md) and [historical comparisons](docs/comparison.md) |
 

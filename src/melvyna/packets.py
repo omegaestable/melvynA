@@ -137,22 +137,42 @@ def freeze(m, state, graph):
     index = m["swarm"]["index"]
     ledger = state.setdefault("obligations", {})
     tid = m.get("assignment")
+    author = m["pool"][index % 2]
+
+    def visits(key):
+        return ledger.get(key, {}).get("visits", 0) + len(
+            state.get("prior_visits", {}).get(key, [])
+        )
+
+    child = None
+    if m.get("informed") and not tid and index % 8 in (3, 4):
+        pending = graph.followups(author)
+        remaining = [k for k in pending if k not in ledger]
+        if remaining:
+            # Alternate fresh and old tests so a stream of new gaps cannot starve the queue.
+            key = remaining[-1 if index // 8 % 2 else 0]
+            child = pending[key]
     if tid:
         task = state["tasks"][tid]
         t = task["task"]
         key, context, test = tid, t["question"], t["expected_evidence"]
         source = task["thread"]
+    elif child:
+        context, test, source = child["gap"], child["test"], child["source"]
     else:
+        backlog = BACKLOG
+        if m.get("informed"):
+            from .erdos_brief import SLAB
+
+            backlog = (SLAB, *BACKLOG)
         options = [
             b
-            for b in BACKLOG
+            for b in backlog
             if ledger.get(b[0], {}).get("stale", 0) < 2
             and not ledger.get(b[0], {}).get("candidate")
         ]
         if options and (any(b[0] not in ledger for b in options) or index % 4 == 0):
-            key, context, test, source = min(
-                options, key=lambda b: ledger.get(b[0], {}).get("visits", 0)
-            )
+            key, context, test, source = min(options, key=lambda b: visits(b[0]))
         else:
             available = [
                 r
@@ -165,11 +185,20 @@ def freeze(m, state, graph):
             elif not available:
                 return False
             else:
-                node = min(available, key=lambda r: ledger.get(r["id"], {}).get("visits", 0))
+                node = min(available, key=lambda r: visits(r["id"]))
                 key, context, test = node["id"], node["statement"], node["gap"]
                 source = graph.get(key)["source"]
-    author = m["pool"][index % 2]
     shared = graph.packet(author, limit=12000)
+    if child:
+        shared["unverified_parent"] = {**child, "argument": graph.get(child["claim"])["derivation"]}
+        m["parent_test"] = child
+    if m.get("informed"):
+        from .endpoint_scan import controls
+        from .erdos_brief import bibliography
+
+        shared["literature"] = state.get("bibliography") or bibliography()
+        shared["recent_leads"] = graph.recent(author=author)
+        shared["slab_controls"] = controls(index)
     previous = ledger.get(key, {}).get("by_author", {}).get(author, {})
     comparison = state.get("synthesis", {})
     if (
@@ -207,6 +236,18 @@ def freeze(m, state, graph):
             "Resolve the acceptance test first. A failed route is not a disproof. "
             "If blocked, prove a reusable scoped lemma and name its first missing dependency.",
         )
+        if m.get("informed"):
+            job["focus"] = (
+                (
+                    "Derive the assigned implication. Isolate its weakest sufficient premise. "
+                    if direction == "prove"
+                    else "Try to refute the assigned implication under every stated hypothesis. "
+                    "If a witness fails, derive the missing constraint and try to repair the implication. "
+                )
+                + f"Work on {key}. Use the acceptance test, not the team label. "
+                "State how success transfers to the original problem. Give a narrower GAP "
+                "and a falsifiable TEST. Avoid rederiving supplied reductions."
+            )
     return True
 
 
@@ -217,13 +258,15 @@ def record(state, log):
     item = state.setdefault("obligations", {}).setdefault(
         key, {"visits": 0, "stale": 0, "evidence": []}
     )
-    if item.get("run") == log.id:
+    if item.get("run") == log.id or log.id in item.get("history", {}):
         return
     item.update(visits=item["visits"] + 1, run=log.id)
     if log.manifest.get("joint_research"):
         author = log.manifest["pool"][log.manifest["jobs"][0]["rotation"] % 2]
         branch = item.setdefault("by_author", {}).setdefault(author, {})
         branch["run"] = log.id
+        if log.manifest.get("informed"):
+            branch["gaps"] = {}
     else:
         branch = item
     fresh = False
@@ -269,6 +312,24 @@ def record(state, log):
     if cards:
         branch["cards"] = balanced(cards, 8000)
     item["stale"] = 0 if fresh else item["stale"] + 1
+    if log.manifest.get("informed"):
+        obligation = log.manifest["jobs"][0]["research_memory"]["obligation"]
+        item.update({k: obligation[k] for k in ("definitions", "acceptance", "source")})
+        if log.manifest.get("parent_test"):
+            item["parent_test"] = log.manifest["parent_test"]
+        item.setdefault("history", {})[log.id] = {
+            "author": author,
+            "corpus": log.manifest["corpus_sha256"],
+            "gaps": dict(branch.get("gaps", {})),
+            "new_derivations": len(cards),
+            "outcomes": {r["slot"]: r["status"] for r in log.rows()},
+            "unreturned": [
+                j["id"] + "/" + role
+                for j in log.manifest["jobs"]
+                for role in (*j["specialist_roles"], "postdoc", "postdoc_builder", "postdoc_tester")
+                if not log.call(j["id"] + "/" + role)
+            ],
+        }
 
 
 def shared_cards(log, specialists_only=False):
@@ -288,7 +349,9 @@ def shared_cards(log, specialists_only=False):
             def worth(key, cards=cards):
                 labels = {f["label"] for f in cards[key]["fields"]}
                 return (
-                    key.endswith(("/postdoc", "/postdoc_tester", "/postdoc_builder")),
+                    key.endswith(
+                        ("/postdoc", "/postdoc_seed", "/postdoc_tester", "/postdoc_builder")
+                    ),
                     {"CLAIM", "HYPOTHESES", "DERIVATION", "TEST"} <= labels,
                     "FAILURE" in labels,
                 )

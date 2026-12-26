@@ -190,10 +190,13 @@ class Scheduler:
             )
         ):
             raise ProblemError("Kimi is reserved for hard mathematical obstructions")
-        if self.manifest.get("effort") is not None:
-            if effort is not None and effort != self.manifest["effort"]:
+        frozen_effort = self.manifest.get("effort")
+        if role == "postdoc":
+            frozen_effort = self.manifest.get("postdoc_effort", frozen_effort)
+        if frozen_effort is not None:
+            if effort is not None and effort != frozen_effort:
                 raise ProblemError("Cannot change frozen effort")
-            effort = self.manifest["effort"]
+            effort = frozen_effort
         output = self.cap["output"]
         if role in ("author", "referee_a", "referee_b"):
             output = self.cap.get("draft_review_output", output)
@@ -390,7 +393,7 @@ class Scheduler:
             ):
                 duration = min(600, duration)
             if self.log.unbounded_time:
-                duration = None
+                duration = self.cap.get("until_stopped_request_seconds")
             async with asyncio.timeout(duration):
                 if role == "sol":
                     receipt = await self.client.generate(req, sol=True)
@@ -447,7 +450,7 @@ class Scheduler:
             and m["kind"] == "research"
         ):
             raise ProblemError("Opening outside authorized campaign")
-        req = opening_request(m["jobs"][0]["problem"])
+        req = opening_request(m["jobs"][0]["problem"], m.get("opening_research"))
         if digest(req) != m["opening_digest"] or not self.preflight(
             "opening", req, min(32000, paid_limit(self, PROFESSOR, MAX_OUTPUT))
         ):

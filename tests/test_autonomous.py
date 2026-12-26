@@ -74,6 +74,7 @@ def test_campaign(tmp_path, monkeypatch, roster):
         return json.loads((path / "state.json").read_text(encoding="utf8"))
 
     first = read()["runs"][0]["id"]
+    assert "Elsholtz" in str(read()["archive"]["seed"]["literature"])
     monkeypatch.setattr(cli, "run_log", normal)
     run("--resume", path.name, "--live")
     state = read()
@@ -162,9 +163,9 @@ def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
             log.close()
             raise InterruptedError
         if len(state["runs"]) == 1:
-            # Two teams of 21 specialists, Kimi and two follow-ups each.
+            # Two teams of four specialists, two Kimi and two follow-ups each.
             # One author, up to two attacks and rewrites, three pairs of blind reviews.
-            assert log.limits["calls"] == 2 * (21 + 3) + 11
+            assert log.limits["calls"] == 2 * 8 + 11
             assert log.limits["parallel"] == 24
         await orig(log, client)
 
@@ -176,6 +177,8 @@ def test_continuous_pair_and_cap(tmp_path, monkeypatch, roster):
     for item in state["runs"][:2]:
         log = Journal(item["id"])
         if item["stage"] == "council":
+            assert sum(r["role"] == "postdoc" for r in log.rows()) == 4
+            assert sum(r["role"] == "experimentalist" for r in log.rows()) == 2
             assert sum(r["role"] == "author" for r in log.rows()) == 1
             assert not any(r["role"].startswith("referee_") for r in log.rows())
             assert log.call(log.manifest["jobs"][0]["id"] + "/1/repair")

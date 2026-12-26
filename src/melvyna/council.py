@@ -329,6 +329,8 @@ def assignments(m):
         if len(result) % 2:
             reviewers.reverse()
         seats.update(postdoc=m["postdoc"], referee_a=reviewers[0], referee_b=reviewers[1])
+        if m.get("focused"):
+            seats["postdoc_seed"] = m["postdoc"]
         result[job["id"]] = seats
     return result
 
@@ -425,7 +427,7 @@ async def run(s):
             *local.get("prior_panel", {}),
             *packet.get("shared_findings", {}),
         ]
-        if m.get("joint_research") and role in ("postdoc", "author"):
+        if m.get("joint_research") and role in ("postdoc", "author") and not diagnostic:
             supplied[slot] = [ref for team in local.values() for ref in team]
         if "reassignment" in packet:
             s.log.checkpoint("reassignment/" + slot, packet["reassignment"])
@@ -472,6 +474,8 @@ async def run(s):
                 for item in search["leads"]
             ]
         packet = note_packet(s, system, j, "notes", notes, board, role, extra)
+        if role == "postdoc_seed" and m.get("focused"):
+            return await ask(j, "postdoc", mid, system, packet, diagnostic=role)
         return await ask(j, role, mid, system, packet)
 
     roster = assignments(m)
@@ -580,6 +584,12 @@ async def run(s):
                 )
         if m.get("solution"):
             system = m["solution"]["author"]
+            if m.get("assignment") and m.get("informed"):
+                system += (
+                    "\nInclude assignment ID "
+                    + m["assignment"]
+                    + " only if you directly answer it."
+                )
         packet = note_packet(s, system, j, "notes", notes, board, "author")
         if joint:
             packet["notes"] = shared_cards(s.log)

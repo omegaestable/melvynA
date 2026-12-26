@@ -1,6 +1,6 @@
 # Erdős 200 research notes
 
-Start with the [exact target](erdos-200-target.md), [weighted program](erdos-200-weighted-program.md) and [session record](erdos-200-session-2026-12-23.md). Each note retains its original provenance and scope. Titles below describe investigations and do not imply acceptance.
+Start with the [campaign audit](erdos-200-campaign-audit.md), [uniform covering estimate](erdos-200-slab.md), [exact target](erdos-200-target.md), [weighted program](erdos-200-weighted-program.md) and [session record](erdos-200-session-2026-12-23.md). Each note retains its original provenance and scope. Titles below describe investigations and do not imply acceptance.
 
 - [Exact high-prime correlations on the actual endpoint interval](erdos-200-affine-high-prime-correlation.md)
 - [Almost-prime progressions and the growing-dimension range](erdos-200-almost-prime-literature.md)

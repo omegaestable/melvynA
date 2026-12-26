@@ -75,7 +75,12 @@ def plan(cfg, runs, *, eligible=True):
         and available + 1e-9 >= 3 * s
         and remaining + 1e-9 >= p + 3 * s
     )
-    if not paid and (not s or available + 1e-9 < (2 + 3 * n) * s or remaining < 2 * s):
+    # Protect every still-affordable complete wave. A partly consumed Sol
+    # allocation may leave fewer than three slots for the last intended wave.
+    protected = n
+    if cfg.get("informed") and s:
+        protected = min(n, int((available + 1e-9) / (3 * s)))
+    if not paid and (not s or available + 1e-9 < (2 + 3 * protected) * s or remaining < 2 * s):
         return None
     flags = ["--allow-openai", "--usd", str(remaining)]
     for key, enabled in (("--price-ceiling", paid), ("--sol-price-ceiling", s)):

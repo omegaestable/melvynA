@@ -14,6 +14,16 @@ See the [dated validation archive](validation-2026-12-25.md) for previous live c
 
 ## 26 December 2026 · working tree
 
+### Erdős 200 improvement session
+
+Read the [mathematical audit and handoff replay](erdos-200-campaign-audit.md) for the strongest claim, the two scoped reports, a qualification to one report and the unresolved endpoint exception. The [continuous preset](runner.md#professor-first-erdős-200) was previewed only. The paired olympiad protocol control passed before live checks. A rehearsal against the local graph and three dated arXiv leads loaded 14 Professor assignments and a 26,309-byte opening request. Input size depends on the snapshot. No OpenAI inference, campaign launch or billing reconciliation was performed.
+
+Direct discovery showed the same four assigned models and two unassigned Mistral entries. DeepSeek, GLM and Kimi offered low/high/max, Inkling low/medium/high/xhigh. All four offered text and image input with high default effort. Both paid IDs were listed without window sizes. [Standard rates](https://developers.openai.com/api/docs/pricing) matched the launchers' long-context ceilings before any account premiums.
+
+Four live project calls were attempted across two isolated checks. In 7d8a3b4f79ad4a35 DeepSeek completed the numerical countertest and Kimi high reached the 260-second local cutoff with no answer and unknown usage. In 0d1127da3c7a4977 both blind lemma reviews completed. The three completed calls reported 4,332 input and 19,111 completion tokens. Project dollar cost is unconfirmed. The team usage window reset during the checks. Do not infer a per-run charge from its change. The private CPU trial 14e7d81c459346ed received HTTP 409 private_projects_cap before chat creation. The numerical runner was tested locally and with a simulated Platform response. Remote CPU execution remains unverified.
+
+The full offline run with both rehearsals enabled passed 246 tests. Additional targeted checks after that run cover rotating finite slabs, cited dependencies, frozen inputs, timeouts, family scope, branch selection, funding and review separation. No live matched speed or correctness comparison, human grade, TeX compilation or Lean verification follows from these checks.
+
 The combined author rotation and native import rerun passed 230 tests with both 30-case rehearsal fixtures enabled. The four existing olympiad journals reproduced the expected directions and blind pairs across 22 historical requests. See the [handoff](operations.md). Docker, Lean, Lake and pinned execution images were unavailable. No mathematical certification follows from these tests.
 
 Read-only checks covered Open Math OS reference 0.73.0, both catalogs, the two-case ProverBench preview and the expanded ten-case First Proof preview. The latter reserved a hypothetical $94.088 at the configured price ceilings with up to 514 direct calls. The preview involved no generation or price verification.

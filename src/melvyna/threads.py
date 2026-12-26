@@ -48,7 +48,7 @@ def assign(state, graph, m):
         if graph.get(claim)["status"] in INACTIVE:
             t["status"] = "stale"
         if t["status"] in ("open", "review required"):
-            queue.append((len(t["attempts"]), i))
+            queue.append((len(t["attempts"]) + len(state.get("prior_visits", {}).get(i, [])), i))
     if not queue:
         return
     _, tid = min(queue)
@@ -92,9 +92,29 @@ def account(state, item, log):
     tid = item.get("assignment")
     if tid and item["stage"] == "council":
         task = state["tasks"][tid]
+        if log.id in task["attempts"]:
+            return
         task["attempts"].append(log.id)
         for job in log.manifest["jobs"]:
             result = log.result("result/" + job["id"]) or {}
+            lemma = log.result("lemma/" + job["id"]) or {}
+            if (
+                log.manifest.get("informed")
+                and lemma.get("standalone_pass")
+                and lemma.get("independent_pair")
+                and lemma.get("parent") == result.get("sha256")
+                and lemma.get("sha256") == digest(lemma["text"])
+                and tid in lemma["text"]
+            ):
+                task.setdefault("local_reviews", []).append(
+                    {
+                        "run": log.id,
+                        "job": job["id"],
+                        "version": lemma["sha256"],
+                        "gap": lemma["gap"],
+                        "scope": "lemma",
+                    }
+                )
             if (
                 result.get("standalone_pass")
                 and result.get("independent_pair")
@@ -172,12 +192,16 @@ def candidate(log, author):
                 continue
             text = reply["text"].strip()
             if role == "postdoc":
-                gap = field(text, "GAP")
-                if not gap and log.manifest.get("obligation"):
+                candidate_gap = field(text, "GAP")
+                if (not candidate_gap or log.manifest.get("informed")) and log.manifest.get(
+                    "obligation"
+                ):
                     card = log.result("card/" + row["slot"]) or {}
                     gaps = [f["value"] for f in card.get("fields", []) if f["label"] == "GAP"]
                     if len(gaps) == 1 and len(gaps[0]) <= 2000:
-                        gap = gaps[0]
+                        candidate_gap = gaps[0]
+                if candidate_gap or not log.manifest.get("informed"):
+                    gap = candidate_gap
             elif text and not field(text, "REPEATS"):
                 notes[row["slot"]] = {"text": text, "receipt": row["receipt"]}
     return gap, notes
@@ -260,10 +284,12 @@ def snapshot(state, log):
         "uncertain": [],
     }
     for label, artifact in log.db.execute(
-        "SELECT label,artifact FROM checkpoints WHERE label LIKE 'context/%'"
+        "SELECT label,artifact FROM checkpoints WHERE label LIKE 'context/%' OR label LIKE 'sol_error/%'"
     ):
         check = log.get(artifact)
-        if not check["fits"]:
+        if label.startswith("sol_error/"):
+            data["errors"].append([label, "Sol step incomplete", check])
+        elif not check["fits"]:
             data["errors"].append([label, "preflight overflow", check])
     for row in rows:
         role = row["role"]

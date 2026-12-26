@@ -32,9 +32,8 @@ def register(sub):
     mode.add_argument("--resume", metavar="CAMPAIGN")
     duration = p.add_mutually_exclusive_group()
     duration.add_argument("--hours", type=float, default=12)
-    duration.add_argument(
-        "--until-stopped", action="store_true", help="No local campaign or inference time limit"
-    )
+    duration.add_argument("--until-stopped", action="store_true", help="No local campaign deadline")
+    p.add_argument("--request-seconds", type=int, help="Timeout per request for --until-stopped")
     p.add_argument("--rounds", type=int, default=3, help="Maximum councils (default 3)")
     p.add_argument("--students-200", action="store_true")
     p.add_argument(
@@ -42,7 +41,11 @@ def register(sub):
         action="store_true",
         help="Interleave panel pairs and exchanges until deadline",
     )
-    p.add_argument("--students", type=int, help="Student assignments per full rotation")
+    p.add_argument(
+        "--students",
+        type=int,
+        help="Explicit wide rotation (20–200 per panel). Omit for focused pairs.",
+    )
     p.add_argument("--postdocs", type=int, help="Even number of panels per rotation")
     p.add_argument(
         "--ultramath-synthesis",
@@ -80,13 +83,18 @@ def options(a):
         raise ProblemError("Use --students with --continuous")
     if a.until_stopped and not a.continuous:
         raise ProblemError("--until-stopped requires --continuous")
-    students = 500 if a.students is None else a.students
+    if a.request_seconds is not None and (
+        not a.until_stopped or not 60 <= a.request_seconds <= 14400
+    ):
+        raise ProblemError("Use --request-seconds 60–14400 with --until-stopped")
     panels = 20 if a.postdocs is None else a.postdocs
+    focused = a.continuous and a.students is None
+    students = 8 * panels if focused else (500 if a.students is None else a.students)
     parallel = 24 if a.parallel is None else a.parallel
     if not (
         2 <= panels <= 100
         and panels % 2 == 0
-        and 20 * panels <= students <= min(3000, 200 * panels)
+        and (focused or 20 * panels <= students <= min(3000, 200 * panels))
         and students % 2 == 0
         and 1 <= parallel <= 64
     ):
@@ -132,6 +140,8 @@ def options(a):
         opening = OPENING_COST
     return {
         "institution": a.continuous,
+        "informed": a.continuous,
+        "focused": focused,
         "ultramath_synthesis": a.ultramath_synthesis,
         "diagnostics": a.students is not None,
         "funding": funding.allocation(a, opening=opening) if a.continuous else {},
@@ -139,6 +149,7 @@ def options(a):
         "usd": a.usd,
         "hours": a.hours,
         "until_stopped": a.until_stopped,
+        "request_seconds": a.request_seconds,
         "opening_usd": opening,
         "expanded": a.students_200,
         "flags": flags,
@@ -178,7 +189,7 @@ def persist(path, state):
         lines.append(f"## [{rid}](../../runs/{rid}/report/{page})")
         lines.append(item["stage"] + " — " + item.get("summary", "in progress"))
         lines.extend(item.get("findings", []))
-    if "archive" in state:
+    if "archive" in state or "bibliography" in state:
         lines.append("[Frozen cross-session mathematical memory](research-memory.json)")
     if state["config"].get("institution"):
         lines.extend(
@@ -448,7 +459,7 @@ async def drive(path, state, client, models):
 
 async def launch(a):
     if a.resume:
-        if a.professor_first or a.until_stopped:
+        if a.professor_first or a.until_stopped or a.request_seconds is not None:
             raise ProblemError("Resume uses the original opening and deadline settings")
         if not re.fullmatch("[a-f0-9]{16}", a.resume):
             raise ProblemError("Invalid campaign ID")
@@ -457,18 +468,40 @@ async def launch(a):
             raise ProblemError("Unknown campaign")
     else:
         cfg = options(a)
-        archive = collect(ROOT)
-        print(
-            "Research memory:",
-            digest(archive)[:12],
-            "curated brief plus",
-            sum(map(len, archive["notes"].values())),
-            "prior excerpts,",
-            len(archive["skipped"]),
-            "skipped journals",
-        )
+        if cfg["informed"]:
+            from .erdos_brief import bibliography
+
+            archive = bibliography(
+                council.literature_search(council.ERDOS_QUERY, newest=True) if a.live else None
+            )
+            print(
+                "Research memory:",
+                digest(archive)[:12],
+                "curated literature, exact scan and local theory graph",
+            )
+            if cfg["focused"]:
+                print(
+                    "Focused pair: 4 Kimi attempts, 12 other development calls, up to 11 manuscript and review calls."
+                )
+        else:
+            from .erdos_brief import bibliography
+
+            archive = collect(ROOT)
+            archive["seed"] = {**archive["seed"], "literature": bibliography()}
+            print(
+                "Research memory:",
+                digest(archive)[:12],
+                sum(map(len, archive["notes"].values())),
+                "prior excerpts,",
+                len(archive["skipped"]),
+                "skipped journals",
+            )
         if b := cfg["funding"]:
-            print("Funded plan", json.dumps(b), "USD ceilings. Unfunded waves removed.")
+            print(
+                "Funded plan",
+                json.dumps({k: round(v, 8) for k, v in b.items()}),
+                "USD ceilings. Unfunded waves removed.",
+            )
         if cfg["opening_usd"]:
             print(f"First inference: GPT-6.3 Astra at max. USD {cfg['opening_usd']:.3f} reserved.")
         if not a.live:
@@ -477,9 +510,11 @@ async def launch(a):
                     "One private Ultramath synthesis plus one direct check. Platform usage separately metered."
                 )
             if cfg["continuous"]:
-                duration = "no local time limits" if a.until_stopped else f"{a.hours:g} hours"
+                duration = "no campaign deadline" if a.until_stopped else f"{a.hours:g} hours"
+                if a.request_seconds:
+                    duration += f", {a.request_seconds}s per request"
                 print(
-                    f"Offline continuous plan: {duration}, {cfg['students']} students, "
+                    f"Offline continuous plan: {duration}, {cfg['students']} rotation slots, "
                     f"{cfg['panels']} Kimi panels, {cfg['panels'] // 2} joint attempts per rotation, "
                     "up to three manuscript versions and six reviews per attempt, "
                     f"parallel ceiling {cfg['parallel']}, OpenAI cap USD {a.usd:g}, "
@@ -504,7 +539,7 @@ async def launch(a):
             path,
             {
                 "config": cfg,
-                "archive": archive,
+                **({"bibliography": archive} if cfg["informed"] else {"archive": archive}),
                 "deadline": None if a.until_stopped else time.time() + 3600 * a.hours,
                 "status": "running",
                 "runs": [],

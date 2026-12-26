@@ -101,6 +101,10 @@ def parser():
         action="store_true",
         help="Check VM and private project limits without waking or changing them",
     )
+    numerical = sub.add_parser(
+        "endpoint-scan", help="Exact Erdős 200 count and optional private CPU comparison"
+    )
+    numerical.add_argument("--live", action="store_true", help="One private standard Platform chat")
     doctor = sub.add_parser("doctor", help="Check local prerequisites without reading keys")
     doctor.add_argument("--offline", action="store_true")
     sub.add_parser("demo", help="Offline proof audit with two scripted controls")
@@ -775,6 +779,13 @@ async def run_log(log, client):
 
 
 async def dispatch(a):
+    if a.command == "endpoint-scan":
+        from .endpoint_scan import evidence, probe
+
+        print(json.dumps(evidence()))
+        if a.live:
+            print(json.dumps(await probe()))
+        return
     if a.command == "recheck":
         from contextlib import closing
 

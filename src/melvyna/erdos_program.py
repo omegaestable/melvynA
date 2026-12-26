@@ -17,6 +17,16 @@ AUDITS = {
 
 def seed(graph):
     graph.add("conjecture", ERDOS_200, source="https://www.erdosproblems.com/200", status="open")
+    graph.add(
+        "lemma",
+        "For Q=primorial through k, X=(k-1)Q and J=[aX,(a+0.8)X], at most "
+        "Q exp(-(1/2-o(1)) k loglog k/log k) units mod Q have no representative "
+        "uw in J with 2<=u<=k^8 and w>=2 integers.",
+        hypotheses="Uniform for 0.15<=a<=1.15 as k tends to infinity. Exceptions remain.",
+        source="docs/erdos-200-slab.md#0d1127da3c7a4977",
+        manuscript_sha256="cc13938e7ea09b8f0708a6ecb160855d5c4a043b41982d11c5ef148f7ce3189f",
+        status="blind-reviewed",
+    )
     endpoint = "docs/erdos-200-prime-endpoint.md"
     scope = graph.add("definition", SEED["slice"], source=endpoint)
     graph.add(

@@ -182,6 +182,14 @@ def configure(m, cfg, index, state):
             specialist_roles=(roles + list(extra))[: counts[i] - 4],
             focus=question + " " + LENSES[index % len(LENSES)],
         )
+        if cfg.get("focused"):
+            job["specialist_roles"] = [
+                "postdoc_seed",
+                "analyst",
+                "experimentalist",
+                "literature",
+                "lemma_prover" if i == 0 else "hypothesis_auditor",
+            ]
     m.update(
         students=sum(counts),
         additional_roles=extra,
@@ -196,6 +204,20 @@ def configure(m, cfg, index, state):
         policy="Independent family pipelines, followed by Kimi and two blind correctness reviews.",
     )
     m["limits"].update(calls=sum(counts) + (10 if diagnostics else 6), parallel=parallel)
+    if cfg.get("focused"):
+        m["focused"] = True
+        m["model_parallel"][ROSTER["kimi"]] = 2
+        m["additional_roles"] = {
+            "postdoc_seed": "Independently attack the hardest implication of the assigned test. "
+            "Try a new proof, a rigorous obstruction, or a counterfamily. State the first "
+            "failure and a strictly smaller, checkable subproblem. At most 450 words.",
+            "experimentalist": "Numerics only. For the constructive side compare slab_controls "
+            "and explain a change or invariant. For the adversarial side use "
+            "literature.numerical_control to challenge an inference from the slab counts. "
+            "Check a witness by arithmetic, identify a pattern or anomaly relevant to this "
+            "obligation and specify a disconfirming finite test with bounds. No extrapolation. "
+            "Do not claim execution or invent observations.",
+        }
     for mid in m["pool"][:2]:
         m["model_parallel"][mid] = (parallel + 1) // 2
 

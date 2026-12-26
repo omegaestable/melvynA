@@ -482,6 +482,13 @@ class Exchange:
             self.log.checkpoint("postdoc_error" + phase, {"error": reply.error or reply.status})
         return finding
 
+    def paid_memory(self, memory, evidence):
+        if self.m.get("informed"):
+            from .erdos_brief import compact_for_paid
+
+            return compact_for_paid(memory, evidence)
+        return focused_memory(memory, evidence)
+
     async def sol(self, phase, base, assignment, required):
         def packet(notes):
             return {**base, "assignment": assignment, "findings": notes}
@@ -496,7 +503,7 @@ class Exchange:
             if not fits(minimum) and base.get("research_memory"):
                 base = {
                     **base,
-                    "research_memory": focused_memory(
+                    "research_memory": self.paid_memory(
                         base["research_memory"], [self.board.notes, base.get("task_list")]
                     ),
                 }
@@ -566,7 +573,7 @@ class Exchange:
                 break
             except HandoffFull:
                 if self.m.get("adaptive_context") and memory:
-                    smaller = focused_memory(memory, [self.board.notes, rounds, extra])
+                    smaller = self.paid_memory(memory, [self.board.notes, rounds, extra])
                     if request_bytes(smaller) < request_bytes(memory):
                         memory = smaller
                         continue

@@ -53,7 +53,10 @@ Otherwise give your derivation or return {}."""
 )
 
 
-def opening_request(question):
+def opening_request(question, research=None):
+    data = {"original": question}
+    if research is not None:
+        data["research_memory"] = safe_input(research)
     return {
         "model": PROFESSOR,
         "reasoning": {"effort": "max"},
@@ -61,7 +64,7 @@ def opening_request(question):
         "stream": True,
         "max_output_tokens": MAX_OUTPUT,
         "instructions": SOLVE,
-        "input": encode({"original": question}),
+        "input": encode(data),
     }
 
 
