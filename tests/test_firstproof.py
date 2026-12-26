@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 import json
 import os
@@ -8,7 +9,71 @@ import pytest
 from test_swarm import Agents
 
 from melvyna import firstproof as fp
-from melvyna.storage import Journal, digest
+from melvyna.storage import Journal, digest, save
+
+
+def test_sample_is_frozen_on_resume(tmp_path, monkeypatch):
+    cases = {f"B{b}-prob-{i:03}": f"Question {b}/{i}" for b in range(1, 4) for i in range(1, 11)}
+    monkeypatch.setattr(fp, "ROOT", tmp_path)
+    monkeypatch.setattr(fp, "inputs", lambda fetch: ({}, cases))
+    monkeypatch.setattr(fp, "plan", lambda models, data, key, q, i: {"question": q, "index": i})
+    seen = []
+
+    async def discover(self):
+        return {}
+
+    async def drive(path, state, plans, client):
+        save(path / "state.json", state)
+        seen.append((path.name, state["sample"], list(plans)))
+
+    monkeypatch.setattr(fp.Client, "discover", discover)
+    monkeypatch.setattr(fp, "drive", drive)
+    args = {
+        "grades": None,
+        "live": True,
+        "resume": None,
+        "sample_size": 10,
+        "seed": 42,
+        "fetch": False,
+        "full": False,
+        "allow_openai": False,
+        "usd": 0,
+    }
+    asyncio.run(fp.main(argparse.Namespace(**args)))
+    run, sample, ordering = seen[0]
+    assert len(ordering) == len(set(ordering)) == 10
+    assert list(fp.select_cases(dict(reversed(list(cases.items()))), 10, 42)) == ordering
+    state = json.loads((tmp_path / run / "state.json").read_text(encoding="utf8"))
+    assert state["sample"] == sample == {"seed": 42, "cases": ordering}
+    args.update(resume=run, seed=None, sample_size=None)
+    asyncio.run(fp.main(argparse.Namespace(**args)))
+    assert seen == [(run, sample, ordering)] * 2
+
+
+def test_sample_queues_follow_draw_order(tmp_path, monkeypatch):
+    keys = [f"B2-prob-{i:03}" for i in (4, 8, 2, 1, 9, 3, 6, 5, 10, 7)]
+    plans = {key: {"limits": {"seconds": 2460}, "case": key} for key in sorted(keys)}
+    state = {
+        "deadline": time.time() + 25200,
+        "sample": {"seed": 42, "cases": keys},
+        "cases": {key: {} for key in keys},
+    }
+    starts = []
+    original_create = Journal.create
+
+    def create(m):
+        starts.append(m["case"])
+        return original_create(m, tmp_path)
+
+    async def execute_case(log, client):
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(Journal, "create", create)
+    monkeypatch.setattr(fp, "execute_case", execute_case)
+    monkeypatch.setattr(fp, "collect", lambda log, path, key: {"arms": {}})
+    asyncio.run(fp.drive(tmp_path, state, plans, Agents()))
+    assert starts == keys
+    assert all(item["done"] for item in state["cases"].values())
 
 
 def test_three_queues(tmp_path, monkeypatch, roster):
