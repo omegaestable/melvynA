@@ -3,7 +3,9 @@
 import argparse
 import asyncio
 import json
+import random
 import re
+import secrets
 import sqlite3
 import time
 import uuid
@@ -84,6 +86,12 @@ def inputs(fetch=False):
     ):
         raise ProblemError("Expected three complete distinct batches")
     return data, {k: cases[k] for k in keys}
+
+
+def select_cases(cases, count, seed):
+    if not 1 <= count <= len(cases):
+        raise ProblemError(f"Sample size must be between 1 and {len(cases)}")
+    return {key: cases[key] for key in random.Random(seed).sample(sorted(cases), count)}
 
 
 def plan(models, data, key, question, index):
@@ -220,8 +228,13 @@ def solution_report(path, state):
         "",
         "Human grading determines correctness. Blank answers score zero.",
         "",
-        *candidates,
     ]
+    if sample := state.get("sample"):
+        lines += [f"Random seed `{sample['seed']}`.", ""]
+    if cap := state.get("openai_cap_usd"):
+        claimed = state.get("openai_claimed_usd", 0)
+        lines += [f"OpenAI reservations total ${claimed:.3f} against a ${cap:.2f} cap.", ""]
+    lines += candidates
     write(path / "results.md", "\n".join(lines) + "\n")
 
 
@@ -240,10 +253,9 @@ async def drive(path, state, plans, client):
             },
         )
 
-    async def lane(batch):
-        for key, m in plans.items():
-            if not key.startswith(batch):
-                continue
+    async def lane(keys):
+        for key in keys:
+            m = plans[key]
             item = state["cases"][key]
             if item.get("done"):
                 continue
@@ -305,9 +317,14 @@ async def drive(path, state, plans, client):
                 persist()
 
     persist()
+    if state.get("sample"):
+        order = state["sample"]["cases"]
+        queues = [order[i::3] for i in range(3)]
+    else:
+        queues = [[key for key in plans if key.startswith(b)] for b in ("B1", "B2", "B3")]
     async with asyncio.TaskGroup() as group:
-        for b in ("B1", "B2", "B3"):
-            group.create_task(lane(b))
+        for keys in queues:
+            group.create_task(lane(keys))
     if any(m.get("full_replay", {}).get("solution") for m in plans.values()):
         solution_report(path, state)
     print(state.get("halt", "Finished, awaiting human grading"), path)
@@ -346,6 +363,10 @@ async def main(args):
         raise ProblemError("Grade offline with --resume ID --grades FILE")
     if args.resume and not re.fullmatch("[0-9a-f]{16}", args.resume):
         raise ProblemError("Invalid campaign ID")
+    if args.resume and (args.sample_size is not None or args.seed is not None):
+        raise ProblemError("Resume uses the original sample and seed")
+    if args.seed is not None and args.sample_size is None:
+        raise ProblemError("--seed requires --sample-size")
     path = ROOT / (args.resume or uuid.uuid4().hex[:16])
     if args.resume and not args.live:
         state = json.loads((path / "state.json").read_text(encoding="utf8"))
@@ -384,6 +405,14 @@ async def main(args):
                 "native answers",
                 sum(i.get("native") == "coordinator_answer" for i in mixed),
             )
+        if state.get("openai_cap_usd"):
+            print(
+                "OpenAI claimed USD",
+                state.get("openai_claimed_usd", 0),
+                "of",
+                state["openai_cap_usd"],
+                "(includes in-flight reservations)",
+            )
         print(
             "Attempts",
             sum(i.get("attempts", 0) for i in items + mixed),
@@ -396,12 +425,27 @@ async def main(args):
         )
         print(
             sum(bool(v.get("done")) for v in state["cases"].values()),
-            "/30 processed",
+            f"/{len(items)} processed",
             state.get("halt", ""),
             path,
         )
         return
     data, cases = inputs(args.fetch)
+    sample = None
+    if args.resume:
+        initial = json.loads((path / "state.json").read_text(encoding="utf8"))
+        sample = initial.get("sample")
+        if sample:
+            cases = select_cases(cases, len(sample["cases"]), sample["seed"])
+            if list(cases) != sample["cases"] or set(cases) != set(initial["cases"]):
+                raise ProblemError("Frozen sample changed")
+    elif args.sample_size is not None:
+        seed = args.seed if args.seed is not None else secrets.randbits(64)
+        cases = select_cases(cases, args.sample_size, seed)
+        sample = {"seed": seed, "cases": list(cases)}
+    if sample:
+        print("Sample seed", sample["seed"], "cases", ", ".join(cases), flush=True)
+    count = len(cases)
     async with Client() as client:
         models = await client.discover()
         plans = {k: plan(models, data, k, q, i) for i, (k, q) in enumerate(cases.items())}
@@ -410,8 +454,8 @@ async def main(args):
             from .platform import status
             from .providers import PROFESSOR, SOL
 
-            maximum = round(30 * RESERVE, 3)
-            if args.live and (
+            maximum = round(count * RESERVE, 3)
+            if (args.live or args.allow_openai or args.usd) and (
                 not args.allow_openai or not 0 < args.usd <= maximum or args.usd == float("inf")
             ):
                 raise ProblemError(
@@ -420,19 +464,22 @@ async def main(args):
             windows = await client.discover_paid([SOL, PROFESSOR])
             if (await status())["ultramath_swarm"]["deepseek"] != "offered":
                 raise ProblemError("DeepSeek Ultramath unavailable")
+            cap = args.usd or maximum
             for m in plans.values():
-                enable(m, windows, args.usd if args.live else maximum)
+                enable(m, windows, cap)
             print(
-                "Full replay: 30 private Platform trials, up to 90 Sol and 30 qualified Professor calls. OpenAI ceiling USD",
-                maximum,
+                f"Full replay: up to {count} private Platform trials, {3 * count} Sol calls and "
+                f"{count} qualified Professor calls. Campaign OpenAI ceiling USD",
+                cap,
             )
         elif args.allow_openai or args.usd:
             raise ProblemError("Paid replay requires --full")
-        fingerprint = digest(plans)
+        fingerprint = digest([sample, plans]) if sample else digest(plans)
         print(
-            "30 problems, 60 collaborating teams, up to 30 double-reviewed candidates, 7 hours"
+            f"{count} problems, {2 * count} collaborating teams, up to {count} double-reviewed candidates, 7-hour ceiling"
             if args.full
-            else "30 problems, 60 controls, 60 panels, 1440 requests, 7 hours",
+            else f"{count} problems, {2 * count} controls, {2 * count} panels, "
+            f"{48 * count} requests, 7-hour ceiling",
             fingerprint,
         )
         if not args.live:
@@ -457,6 +504,8 @@ async def main(args):
                     "openai_cap_usd": args.usd,
                     "openai_claimed_usd": 0,
                 }
+                if sample:
+                    state["sample"] = sample
             await drive(path, state, plans, client)
 
 
@@ -465,6 +514,12 @@ if __name__ == "__main__":
     parser.add_argument("--fetch", action="store_true")
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--resume")
+    parser.add_argument(
+        "--sample-size", type=int, help="Sample without replacement from all 30 questions"
+    )
+    parser.add_argument(
+        "--seed", type=int, help="Reproduce a sample. Defaults to a fresh random seed."
+    )
     parser.add_argument("--grades", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(

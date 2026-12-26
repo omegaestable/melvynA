@@ -141,6 +141,8 @@ For a $30 campaign-wide OpenAI cap, use:
 .\firstproof-seven-hours.cmd --full --allow-openai --usd 30 --live
 ```
 
+Add `--sample-size 10` to draw ten distinct questions across the three batches. The runner prints and saves the draw order and seed. Supply `--seed NUMBER` to reproduce a preview on launch. Sampled campaigns divide that order among the three queues. Resume with the original spending flags and campaign ID. The saved sample is reused automatically.
+
 Keep the terminal open and prevent sleep. Copy the printed campaign ID. Monitor, resume after interruption, or grade offline with the corresponding command.
 
 ```powershell
