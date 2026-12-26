@@ -4,10 +4,11 @@ import time
 from email.utils import parsedate_to_datetime
 
 from .collaboration import MEMORY, SOL_BRIEF
-from .context import paid_limit, request_bytes, worker_limit
+from .context import paid_limit, request_bytes, worker_limit, worker_output
 from .credentials import ProblemError
 from .providers import (
     COUNCIL,
+    MAX_OUTPUT,
     PROFESSOR,
     PROFESSOR_MAX,
     REFEREE,
@@ -36,7 +37,7 @@ def worker_request(s, model, system, packet, *, output=None, effort=None):
         "model": model,
         "messages": worker_messages(system, packet),
         "stream": False,
-        "max_tokens": s.cap["output"] if output is None else output,
+        "max_tokens": worker_output(s, model, output),
         **s.models[model].options(s.manifest.get("effort") if effort is None else effort),
     }
 
@@ -45,7 +46,7 @@ def snapshot(models):
     return {k: v.model_dump() for k, v in models.items()}
 
 
-def limits(calls, seconds=5400, output=8192, reserve=900):
+def limits(calls, seconds=5400, output=MAX_OUTPUT, reserve=900):
     return {
         "calls": calls,
         "seconds": seconds,
@@ -375,11 +376,18 @@ class Scheduler:
         try:
             duration = stop - time.time()
             if self.manifest.get("opening_protocol"):
-                duration = min(
-                    duration,
-                    self.manifest["opening_seconds" if role == "opening" else "request_seconds"],
-                )
-            if role not in ("professor", "sol", "opening"):
+                if role == "opening" and self.manifest.get("opening_seconds") is None:
+                    duration = None
+                else:
+                    bound = (
+                        self.manifest["opening_seconds"]
+                        if role == "opening"
+                        else self.manifest["request_seconds"]
+                    )
+                    duration = min(duration, bound)
+            if role not in ("professor", "sol", "opening") and not self.manifest.get(
+                "opening_protocol"
+            ):
                 duration = min(600, duration)
             async with asyncio.timeout(duration):
                 if role == "sol":
@@ -439,7 +447,7 @@ class Scheduler:
             raise ProblemError("Opening outside authorized campaign")
         req = opening_request(m["jobs"][0]["problem"])
         if digest(req) != m["opening_digest"] or not self.preflight(
-            "opening", req, min(32000, paid_limit(self, PROFESSOR, 16384))
+            "opening", req, min(32000, paid_limit(self, PROFESSOR, MAX_OUTPUT))
         ):
             raise ProblemError("Opening differs from frozen plan")
         async with self.sem:

@@ -364,6 +364,7 @@ def export(log):
     if m.get("solution"):
         from .solution import eligible
 
+    if m.get("solution") and m["kind"] != "pilot":
         job = m["jobs"][0]
         res = results.get("result/" + job["id"], {})
         ready = eligible(res, job["problem"])
@@ -702,20 +703,127 @@ def export(log):
                 "",
             ]
         )
+    if lead := m.get("native_lead"):
+        lines += [
+            "## Unverified Ultramath contribution",
+            "",
+            f"Trial {lead['trial']} · {lead['reported_members']} reported members · receipt {lead['receipt']}",
+            "",
+            "Offered to the synthesis team for testing. Platform activity is outside the direct call count.",
+            "",
+        ]
     grading = []
     for j in m.get("jobs", []):
+        if m.get("joint_research") and m.get("solution") and j is not m["jobs"][0]:
+            continue
         name = j["id"]
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", name):
             raise ProblemError("Invalid job ID")
         res = results.get("worker-recovery/" + name) or results.get(
             "result/" + name, {"status": "pending"}
         )
+        if edition := results.get("edition/" + name):
+            lines += [
+                "### Editorial comparison",
+                "",
+                edition["decision"],
+                "",
+                edition["reason"],
+                "",
+            ]
+        if lemma := results.get("lemma/" + name):
+            state = "two passes" if lemma["standalone_pass"] else "disputed or incomplete"
+            lines += [
+                f"### Local lemma only · {state}",
+                "",
+                lemma["statement"],
+                "",
+                "Remaining implication",
+                "",
+                lemma["gap"],
+                "",
+                "Next test",
+                "",
+                lemma["test"],
+                "",
+            ]
+            save(root / (name + "-lemma.json"), lemma)
+            lines += [f"[Exact derivation and reports]({name}-lemma.json)", ""]
+        if synthesis := results.get("synthesis/" + name):
+            write(root / (name + "-synthesis.md"), synthesis["note"] or "Synthesis unavailable.")
+            lines += [
+                (
+                    f"[Unverified synthesis]({name}-synthesis.md) · "
+                    f"{len(synthesis['included'])} supplied notes, {len(synthesis['omitted'])} omitted."
+                ),
+                "",
+            ]
         if m.get("solution") and not eligible(res, j["problem"]):
             status = res["status"]
             if status not in ("pending", "blocked"):
-                status = "blocked" if res.get("interruption") else "blank"
-            summary["jobs"][name] = {"status": status}
-            lines.extend(["## " + name, "", f"Disposition **{status}**", "", j["problem"], ""])
+                status = "blocked" if res.get("interruption") or status == "unreviewed" else "blank"
+            summary["jobs"][name] = {
+                "status": status,
+                "case": j["case"],
+                "arm": j["arm"],
+                "anonymous_id": None,
+                "outcome": res["status"],
+                "interruption": res.get("interruption"),
+            }
+            lines.extend(
+                [
+                    "## " + name,
+                    "",
+                    f"Unsolved · **{res['status']}** ({status})",
+                    "",
+                    j["problem"],
+                    "",
+                ]
+            )
+            if res.get("interruption"):
+                lines.extend([res["interruption"], ""])
+            if res.get("intent") == "partial":
+                from .solution import partial_fields
+
+                if fields := partial_fields(res.get("text", "")):
+                    lines += [
+                        "### Best claim offered for inspection",
+                        "",
+                        fields["BEST"],
+                        "",
+                        "### Missing implication",
+                        "",
+                        fields["GAP"],
+                        "",
+                        "### Next test",
+                        "",
+                        fields["TEST"],
+                        "",
+                    ]
+            if res.get("text"):
+                private = name + "-working.md"
+                lines.extend([f"[Unverified attempt and open objections]({private})", ""])
+                attempts = ["# Unverified work", "", "No approved manuscript.", ""]
+                for i in range(1, m["solution"]["versions"] + 1):
+                    assessment = results.get(f"assessed/{name}/{i}")
+                    if not assessment:
+                        continue
+                    attempts += [
+                        f"## Version {i} · {assessment['status']}",
+                        "",
+                        assessment["text"],
+                        "",
+                    ]
+                    for r in assessment["review"]:
+                        attempts += [r["verdict"], r["finding"], r["test"], ""]
+                if not results.get(f"assessed/{name}/1"):
+                    attempts.append(res["text"])
+                write(root / private, "\n".join(attempts))
+            elif recovered := working_notes(log, name):
+                write(root / (name + "-working.md"), recovered)
+                lines.extend([f"[Unreviewed notes]({name}-working.md)", ""])
+            if m.get("blocker"):
+                lines.extend(exchange_report(log, root, name, results, summary["jobs"][name]))
             continue
         text = res.get("text", "")
         code = digest([log.id, name])[:12]
@@ -899,13 +1007,16 @@ def export(log):
         pending = any(j["status"] == "pending" for j in summary["jobs"].values())
         state = "in_progress" if pending else "awaiting_grading" if grading else "no_manuscripts"
         grades = root / "human-grades.json"
-        if grading and not pending and grades.is_file():
+        ladder = m.get("suite") == "proverbench"
+        if not pending and (ladder or (grading and grades.is_file())):
             from .evaluation import grade
 
-            submitted = json.loads(grades.read_bytes())
+            submitted = json.loads(grades.read_bytes()) if grades.is_file() else grading
             scores = {r["id"]: r["scores"] for r in submitted}
             if len(scores) != len(submitted) or set(scores) != {r["id"] for r in grading}:
                 raise ProblemError("Submitted grades no longer match the blind bundle")
+            if ladder and any(not isinstance(v, list) or len(v) == 1 for v in scores.values()):
+                raise ProblemError("Expected two human grades per manuscript or an empty list")
             results_by_arm = grade(
                 [
                     {**job, "scores": scores.get(job["anonymous_id"], [])}
@@ -917,6 +1028,19 @@ def export(log):
             save(root / "human-scores.json", results_by_arm)
             summary["human_scores"] = results_by_arm
             lines.extend(["[Human scores and denominators](human-scores.json)", ""])
+            if ladder:
+                from .ladder import comparison
+
+                paired = comparison(summary["jobs"], results_by_arm, usage["calls"])
+                summary["paired"] = paired
+                save(root / "paired.json", paired)
+                lines += [
+                    (
+                        f"[Matched results and usage](paired.json) · {paired['scored_pairs']} of "
+                        f"{paired['assigned_pairs']} pairs scored. Blanks count as zero."
+                    ),
+                    "",
+                ]
         summary["grading"] = state
         lines.extend(
             [
@@ -927,7 +1051,7 @@ def export(log):
             ]
         )
         template = root / "blind" / "grading-template.json"
-        if grading and not pending and not template.exists():
+        if (grading or ladder) and not pending and not template.exists():
             save(template, sorted(grading, key=lambda a: a["id"]))
     save(root / "summary.json", summary)
     save(root / "evidence.json", results)

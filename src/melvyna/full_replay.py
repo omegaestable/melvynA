@@ -36,7 +36,7 @@ def enable(m, windows, campaign_cap=365.04):
         raise ProblemError("Legacy native synthesis requires a single DeepSeek contributor")
     m["full_replay"] = {
         "windows": windows,
-        "solution": policy(),
+        "solution": policy(legacy=True),
         "reserve": RESERVE,
         "campaign_cap_usd": campaign_cap,
         "diagnose": DIAGNOSE,
@@ -165,6 +165,7 @@ async def continuation(log, client, folder, item, deadline, campaign=None, persi
         review_seconds=300,
         author_seconds=180,
         input=96000,
+        output=24576,
         parallel=2,
     )
     if blocker:

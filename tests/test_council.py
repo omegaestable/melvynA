@@ -260,7 +260,7 @@ def test_rotation(roster, dataset, tmp_path, available, recover, monkeypatch):
         def packet(slot):
             return json.loads(slots[slot]["messages"][-1]["content"])
 
-        assert slots["panel01/analyst"]["max_tokens"] == 24576
+        assert slots["panel01/analyst"]["max_tokens"] == 128000
         assert packet("panel01/skeptic")["notes"] == {"analyst": "A lemma", "strategist": "A lemma"}
         assert "skeptic" in packet("panel01/lemma_prover")["notes"]
         assert "prior_panel" in packet("panel05/skeptic")["notes"]

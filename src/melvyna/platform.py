@@ -1,4 +1,4 @@
-"""Read-only Platform discovery. No inference, VM operations or project contents."""
+"""Read-only Platform discovery. No inference, VM wake or project contents."""
 
 import httpx
 
@@ -14,6 +14,7 @@ async def status(
     transport=None,
     key_loader=load_key,
     usage=False,
+    capacity=False,
 ):
     if not team_name.strip() or not project_name.strip():
         raise ProblemError("A team and project name are required")
@@ -48,6 +49,17 @@ async def status(
         try:
             team = await find("orgs", "orgs", team_name)
             await find("org_projects", "projects", project_name, team=team)
+            if capacity:
+                vm = await read("open", {"team": team, "wake": False, "ticket": False})
+                account = (await read("account", {}))["id"]
+                private = await read("private_projects", {"team": team})
+                # This owner view does not attribute projects to individual members.
+                return {
+                    "team": team_name,
+                    "vm_state": vm["state"],
+                    "account_private_cap": private["caps"].get(account),
+                    "team_private_projects": len(private["projects"]),
+                }
             if usage:
                 data = await read("org_model_usage", {"team": team})
                 return {
@@ -64,6 +76,7 @@ async def status(
             return {
                 "team": team_name,
                 "project": project_name,
+                "max_subagents": catalog.get("max_subagents"),
                 "ultramath_swarm": {
                     name: "busy" if mid in busy else "offered" if mid in offered else "unlisted"
                     for name, mid in ROSTER.items()

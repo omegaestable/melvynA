@@ -326,9 +326,9 @@ def make_plan(
     reviews = 1 if version == 3 else 2
     council_calls = 3 + reviews + (0 if compact else 1 + reviews)
     count = sum(1 if j["arm"].startswith("S-") else council_calls for j in jobs)
-    budget = limits(count, 3600) if compact else limits(count)
+    budget = limits(count, 3600 if compact else 5400, 8192)
     if extra:
-        budget = limits(count, 2100)
+        budget = limits(count, 2100, 8192)
     if quick:
         extra["quick"] = True
         budget = limits((1 + reviews) * len(jobs), 1200, 8192, 300)

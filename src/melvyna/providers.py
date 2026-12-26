@@ -16,6 +16,7 @@ OM = "https://os.openmathmodel.org/v1"
 OA = "https://api.openai.com/v1"
 PROFESSOR = "gpt-6.3-astra"
 PROFESSOR_MAX = 128000
+MAX_OUTPUT = 128000
 SOL = "gpt-6.2-sol"
 SOL_OUTPUT = 40000
 REFEREE = "glm"

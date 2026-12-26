@@ -6,6 +6,62 @@ For new collaborative First Proof campaigns, record outcomes for every selected 
 
 This is the evaluation protocol. The [first pilot record](validation.md) identifies the exact profiles and outcomes. [First Proof](https://1stproof.org/) has released answers to the material below. Replays can expose defects and compare workflows. They cannot establish that a model solved an unseen research problem or that this system beats a historical entrant.
 
+## Matched benchmark ladder
+
+After the olympiad control, try the [AdvancedMathBench ProverBench subset](https://github.com/InternLM/AdvancedMathBench/blob/main/data/README.md). It supplies 200 undergraduate and 45 qualifying-exam questions. The host verifies a pinned [source revision](https://huggingface.co/datasets/debouter/AdvancedMathBench/tree/80abe34097edf2531e3d5b07337c4cc0710bfb24), strips reference answers in memory and caches statements, IDs and levels privately. Check [source licensing](https://huggingface.co/datasets/debouter/AdvancedMathBench/blob/main/LICENSE_STATUS.md) before redistribution.
+
+~~~powershell
+melvyna bench ladder --fetch --level qe --split screen --count 2 --seed 42 --out .melvyn/qe-screen.json
+~~~
+
+This freezes a preview. Use a fresh output path. The two pairs allow 68 direct calls without OpenAI. Each case gets the same author in both arms. Authors and arm order alternate. An authorized launch uses `melvyna bench run --manifest .melvyn/qe-screen.json --live`. Give human graders only the anonymous files in `report/blind/`. Run `melvyna bench score ID --grades FILE` with two independent C/E/A ratings per manuscript or empty arrays for missing grades. Inspect `report/paired.json` for differences, missing or blocked pairs and per-arm resource use. Blanks count as zero. The arms have different call ceilings.
+
+Use `--level ugd` if both arms stall. Freeze settings before using `--split holdout`. Membership is disjoint by statement hash regardless of seed. These are public replays. For harder follow-ups consider the literature problems in [LP-Bench](https://github.com/lp-bench/lp-bench) and the analysis questions in [MA-ProofBench](https://github.com/OpenBMB/MA-ProofBench). Neither is integrated into the runner.
+
+## Matched comparisons with Ultramath and Astra
+
+Use `bench match` offline to prepare the exact inputs and build an evaluator-only report. Keep the host report, grades, objections, historical scores and other manuscripts out of every generation. Each comparison lives under `.melvyn/matches/`. The first directory identifies the questions and native settings. The second identifies a particular set of results.
+
+### ProverBench screen
+
+The first live screen used version 9. Its editor was told to keep a status line that was absent from the supplied body. Its reviewer parser treated a standalone `NONE.` as an uncertain finding on a pass. Version 10 explicitly specifies the editor's first line and permits a single final period on the no-finding token. Extra text still fails that check. The underlying review and exact manuscript remain in the journal. Reconstruct old blocks with their original manifest. Keep new blocks separate.
+
+~~~powershell
+melvyna bench match --manifest .melvyn/qe-screen.json --members 8 --minutes 10
+melvyna platform --capacity
+melvyna platform --usage
+~~~
+
+The first command reconstructs the frozen plan using its saved catalog and pinned statements. It rejects the holdout. Use the numbered files in the printed `questions` directory for the independent [Ultramath procedure](operations.md#use-ultramath-on-one-question). Each file contains exactly one statement. Use the unchanged manifest for the direct run. Freeze the order and allowances before dispatch. Record every trial ID, including failed starts. Never select the best reply from repeated attempts. A refused project creation without a dispatch can be investigated separately. An uncertain dispatch requires reconciliation.
+
+After the run, supply the ladder journal and both native trial IDs in either order.
+
+~~~powershell
+melvyna bench match --manifest .melvyn/qe-screen.json --run RUN --native TRIAL1 TRIAL2
+~~~
+
+The matcher checks the original question and requested settings for each trial. A duplicate or unrelated trial fails the check. A coordinator-only answer or a stop request is blocked. A submission requires a recorded swarm with named members, matching completion, confirmed routing and a final coordinator reply. Keep requested and observed membership separate. The native paper receives no direct repair or editorial pass. Never use `--from-ultramath` in this comparison.
+
+### First Proof Batch 3
+
+~~~powershell
+melvyna bench match --batch3
+~~~
+
+This prepares the ten corrected questions offline. For a separately authorized [full campaign](runner.md#seven-hour-public-campaign), use `--batch3` in place of `--sample-size 10 --seed 42`. A random draw across three batches would measure something different. Resume with the original parent ID alone and its original spending options. After completion run `melvyna bench match --batch3 --run PARENT`. Add `--native` and the corresponding trial IDs only when separately collected.
+
+The baseline is the exact first stateless GPT-6.3 Astra max response to each question. Extract its manuscript even when the internal reviewers rejected it. Preserve unstructured responses for human inspection and distinguish missing or truncated responses. The campaign may reuse the opening or revise it. Score an identical manuscript once and apply the same ratings to both arms. This paired comparison measures the added value of selection and repair conditional on that opening. Its resource total already includes the baseline call. A worker-only team and a campaign with an Astra opening answer different questions.
+
+The host report includes the published problem-level [Table 2](https://hexagonmath.org/pdf/2610.00244v1#page=26) for context only. Historical GPT-6 Astra and ProofCouncil both had web access. Their problems are now public, model versions and budgets differ, and the new ratings come from different reviewers. A higher replay count cannot establish a head-to-head win. A prospective comparison needs fresh problems, identical information access, frozen competing systems and a common resource policy.
+
+### Human ratings and interpretation
+
+Give two independent mathematicians separate copies of only `blind/`. Check for self-identification in prose before distribution. The matcher removes the native participation paragraph headed “Swarm report” starting with “The swarm finished with” from the grading copy. The original stays in the trial. Inspect the recorded span and hash in `omitted_disclosure` to ensure the omission changes no mathematical claim. All later paragraphs remain.
+
+Each grader records a distinct pseudonym in `grader` and replaces each rated paper's `null` with a [rubric](#grading) object such as `{"C":0.5,"E":0,"A":1}`. Leave missing ratings null. Keep the original template and papers unchanged. Save the two responses outside the blind directory. Repeat the same match command with `--grades FIRST.json SECOND.json`.
+
+Inspect the private Markdown and JSON reports. Both ratings are required for each submitted paper. Grader IDs cannot prove independence. The primary comparison is the within-question change in mean C. Report gains and losses across the 0.5 threshold, incorrect full claims, blanks, blocked assignments, missing ratings, calls, known tokens and missing usage. Blanks receive zero. Paired means omit blocked or ungraded pairs and remain undefined with no scored pair. Report availability on the entire assigned set alongside correctness. The team and native systems have different budgets and tool access. Two public questions test feasibility only.
+
 ## Why these checks exist
 
 | Evidence | Consequence for melvynA |

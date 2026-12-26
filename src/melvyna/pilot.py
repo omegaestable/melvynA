@@ -41,7 +41,7 @@ def paired(models):
             group="Hyperfield",
         )
     m.update(students=12, policy="Public replay, two matched roles per side, no external tools.")
-    m["limits"].update(calls=18, seconds=2700, output=12288, draft_review_output=16384)
+    m["limits"].update(calls=18, seconds=2700, output=128000, draft_review_output=128000)
     return m
 
 
@@ -65,7 +65,7 @@ async def run(arm, live):
                 prompt=PROMPT,
                 policy="Sample one is the one-shot baseline. No best-of selection.",
             )
-            m["limits"].update(calls=4, output=16384)
+            m["limits"].update(calls=4, output=128000)
             with closing(Journal.create(m)) as log:
                 print("Samples", log.id, flush=True)
                 s = Scheduler(log, client)

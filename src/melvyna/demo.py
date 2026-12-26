@@ -23,7 +23,7 @@ def demo_manifest():
             name=name,
             owned_by=mid.split("/")[0],
             input_modalities=["text"],
-            context_window=100000,
+            context_window=262144,
         )
         for name, mid in ROSTER.items()
     }

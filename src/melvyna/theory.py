@@ -431,11 +431,20 @@ class Theory:
             ]
             if active:
                 deps.append(active["claim"])
-            body = results.get("result/" + name, {}) if role == "author" else {}
+            # The initial author and each repair are distinct proofs. Never attach
+            # the final votes (or the revised statement) to the first receipt.
+            body = {}
+            if role in ("author", "repair"):
+                from .workflows import manuscript
+
+                _, content = manuscript(text)
+                final = results.get("result/" + name, {})
+                if content == final.get("text") and digest(content) == final.get("sha256"):
+                    body = final
             status = self._review(body, author)
             statement = body.get("text") or field(text, "CLAIM") or text
             aliases[slot] = self._add(
-                "candidate" if role != "author" else "proof",
+                "proof" if role in ("author", "repair") else "candidate",
                 statement,
                 owner=author,
                 dependencies=deps,
@@ -451,6 +460,32 @@ class Theory:
                 review_scope=body.get("review_scope"),
                 reviews=body.get("review", []),
             )
+            lemma = results.get("lemma/" + name)
+            if (
+                body
+                and lemma
+                and lemma.get("scope") == "lemma"
+                and lemma["parent"] == body["sha256"]
+                and lemma["sha256"] == digest(lemma["text"])
+                and lemma["text"] == lemma["statement"] + "\n\n" + lemma["derivation"]
+                and lemma["statement"] in body["text"]
+                and lemma["derivation"] in body["text"]
+            ):
+                self._add(
+                    "lemma",
+                    lemma["statement"],
+                    source=source,
+                    owner=author,
+                    status=self._review(lemma, author),
+                    dependencies=deps,
+                    derivation=lemma["derivation"],
+                    gap=lemma["gap"],
+                    experiment=lemma["test"],
+                    review_scope="lemma",
+                    reviews=lemma["review"],
+                    role=role,
+                    model=row["model"],
+                )
         for thread in threads:
             self.db.execute(
                 "INSERT OR REPLACE INTO interventions VALUES (?,?)",
@@ -492,9 +527,14 @@ class Theory:
             children = len(self._children[node["id"]])
             cost = 1 + len(node["derivation"].encode()) / 12000
             score = (
-                {"assignment": 10, "obligation": 8, "question": 7, "reduction": 8, "proof": 5}.get(
-                    node["kind"], 3
-                )
+                {
+                    "assignment": 10,
+                    "obligation": 8,
+                    "question": 7,
+                    "reduction": 8,
+                    "proof": 5,
+                    "lemma": 7,
+                }.get(node["kind"], 3)
                 + min(children, 6)
                 + 2 * (node["status"] in SUPPORTED)
                 + bool(node["metadata"].get("failure"))
@@ -559,6 +599,8 @@ class Theory:
             for name in ("failure", "experiment"):
                 if item["metadata"].get(name):
                     trial[key][name] = item["metadata"][name]
+            if item["kind"] == "lemma" and item["status"] in SUPPORTED and item["derivation"]:
+                trial[key]["derivation"] = item["derivation"]
             return True
 
         order = [

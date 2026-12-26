@@ -193,7 +193,14 @@ async def reviews(s, job, candidate, version, contributors):
         if r.status != "ok":
             s.log.checkpoint("missing/" + slot, {"error": r.error or r.status})
             return None
-        report = parse_review(r.text, problem, candidate, role, family(seats[role]))
+        report = parse_review(
+            r.text,
+            problem,
+            candidate,
+            role,
+            family(seats[role]),
+            review_format=s.manifest.get("review_format", 1),
+        )
         s.log.checkpoint("review/" + slot, report.model_dump())
         return report
 
@@ -848,7 +855,7 @@ async def solve(s, job):
         if exchange and exchange.latest:
             packet["task_list"] = exchange.latest
         supplied = {}
-        if m["kind"] == "research" or is_workshop:
+        if m["kind"] == "research" or is_workshop or m.get("solution"):
             if "literature" in seats:
                 contributors.add(family(seats["literature"]))
                 study = await research_literature(s, job)
@@ -920,7 +927,7 @@ async def solve(s, job):
         if workshop_fallback:
             routes = await workshop(s, job, packet, routes, have_postdoc=True)
         system = card("author")
-        if m["kind"] == "research" or is_workshop:
+        if m["kind"] == "research" or is_workshop or m.get("solution"):
             system += "\n" + SYNTHESIS
             if is_workshop and m["version"] == 8:
                 system += "\n" + WORKSHOP_DRAFT
@@ -932,7 +939,16 @@ async def solve(s, job):
                     "counterexample on the second line. Isolate a standalone claim for review."
                 )
             context = {**packet, "task_list": latest_brief} if latest_brief else packet
-            if m.get("blocker") and not workshop_fallback:
+            if m.get("team") and job.get("expanded", True):
+                from .team import develop
+
+                evidence = (
+                    {k: v["text"] for k, v in reversed(exchange.board.notes.items())}
+                    if exchange
+                    else dict(zip(("strategy", "skeptic"), routes, strict=True))
+                )
+                draft_packet = await develop(s, job, context, evidence, system)
+            elif m.get("blocker") and not workshop_fallback:
                 try:
                     draft_packet = exchange.worker_packet(system, context, key="proposed_routes")
                 except HandoffFull as exc:
@@ -945,6 +961,21 @@ async def solve(s, job):
                         },
                         key="proposed_routes",
                     )
+            elif m.get("solution", {}).get("protocol") == 2:
+                from .team import pack
+
+                draft_packet, omitted = pack(
+                    s,
+                    seats["author"],
+                    system,
+                    context,
+                    dict(zip(("strategy", "skeptic"), routes, strict=True)),
+                )
+                selected = draft_packet.pop("evidence")
+                draft_packet["proposed_routes"] = [
+                    selected.get(role, "") for role in ("strategy", "skeptic")
+                ]
+                s.log.checkpoint("omitted/" + name + "/author", omitted)
             else:
                 draft_packet = handoff(s, system, context, "proposed_routes", routes)
         else:
@@ -964,7 +995,9 @@ async def solve(s, job):
             )
         if draft.status == "ok":
             disposition, candidate = manuscript(draft.text)
-        elif (m["kind"] == "research" or is_workshop) and (any(routes) or lead(draft, 3200)):
+        elif (m["kind"] == "research" or is_workshop or m.get("solution")) and (
+            any(routes) or lead(draft, 3200)
+        ):
             # Keep productive routes open to criticism without inventing a manuscript.
             notes = [excerpt(note, 2800) for note in routes if note]
             if fragment := lead(draft, 3200):
@@ -974,6 +1007,15 @@ async def solve(s, job):
         else:
             raise ProblemError("author failed: " + (draft.error or draft.status))
 
+    if (
+        m.get("team")
+        and job.get("expanded", True)
+        and candidate
+        and disposition in ("proof", "disproof")
+    ):
+        from .team import edit
+
+        disposition, candidate = await edit(s, job, disposition, candidate)
     return await finish(
         s,
         job,
@@ -985,6 +1027,67 @@ async def solve(s, job):
     )
 
 
+async def review_lemma(s, job, result, contributors):
+    """After all rescues, assess a separable lemma without altering the target record."""
+    from .solution import partial_fields
+    from .swarm import review
+
+    name = job["id"]
+    label = "lemma/" + name
+    if s.log.result(label) or result.get("intent") != "partial" or result.get("interruption"):
+        return
+    fields = partial_fields(result["text"])
+    if not fields:
+        return
+    best, derivation, gap, test = fields.values()
+    if best.upper() == "NONE" or len(derivation) < 40 or not result.get("version"):
+        return
+    manuscript = best + "\n\n" + derivation
+    seats = job["seats"]
+    roles = ("referee_a", "referee_b")
+    if len({family(seats[k]) for k in roles} - contributors) != 2:
+        raise ProblemError("Independent lemma review unavailable")
+    slots = [name + "/lemma/" + role for role in roles]
+    if s.log.remaining() < sum(not s.log.call(slot) for slot in slots):
+        return
+    packet = {"original": job["problem"], "manuscript": manuscript}
+
+    async def inspect(role, slot):
+        try:
+            reply = await s.ask(slot, role, seats[role], review(role, "lemma"), packet)
+        except ProblemError as exc:
+            s.log.checkpoint("missing/" + slot, {"error": str(exc)})
+            return None
+        if reply.status != "ok" or reply.actual != seats[role]:
+            s.log.checkpoint("missing/" + slot, {"error": reply.error or "unusable report"})
+            return None
+        return parse_review(reply.text, job["problem"], manuscript, role, family(seats[role]))
+
+    reports = [
+        r
+        for r in await pair(*(inspect(role, slot) for role, slot in zip(roles, slots, strict=True)))
+        if r
+    ]
+    passed = gate(job["problem"], manuscript, reports, contributors)
+    s.log.checkpoint(
+        label,
+        {
+            "scope": "lemma",
+            "parent": result["sha256"],
+            "text": manuscript,
+            "statement": best,
+            "derivation": derivation,
+            "gap": gap,
+            "test": test,
+            "sha256": digest(manuscript),
+            "review": [r.model_dump() for r in reports],
+            "standalone_pass": passed,
+            "independent_pair": len(reports) == 2,
+            "closed": False,
+        },
+    )
+
+
 async def finish(s, job, contributors, disposition, candidate, packet, *, draft_ok):
     """The council and direct solver use the same exact-target review and repair cycle."""
     name, problem, seats = job["id"], job["problem"], job["seats"]
@@ -992,10 +1095,13 @@ async def finish(s, job, contributors, disposition, candidate, packet, *, draft_
     is_workshop = m.get("suite") == "firstproof-workshop"
     solution = m.get("solution")
     versions = solution["versions"] if solution else 2
+    prior_objections = []
+    seen = set()
     for version in range(1, versions + 1):
         if not candidate:
             raise ProblemError("Missing manuscript")
         base = f"{name}/{version}"
+        seen.add(digest(candidate))
         s.log.checkpoint(
             "candidate/" + base,
             {"text": candidate, "sha256": digest(candidate), "intent": disposition},
@@ -1088,6 +1194,17 @@ async def finish(s, job, contributors, disposition, candidate, packet, *, draft_
             return result
         feedback = [{"crux": r.crux, "finding": r.finding, "test": r.test} for r in reports]
         revision = {**packet, "manuscript": candidate, "objections": feedback}
+        if solution and solution.get("protocol") == 2:
+            if prior_objections:
+                revision["earlier_objections"] = prior_objections
+            prior_objections = [
+                *prior_objections,
+                *(
+                    {"version": version, "finding": r.finding, "test": r.test}
+                    for r in reports
+                    if r.verdict != "pass"
+                ),
+            ]
         if solution and (
             s.log.call(base + "/attack")
             or (s.log.remaining() >= 4 and s._stop("strategy") - time.time() > 60)
@@ -1099,8 +1216,13 @@ async def finish(s, job, contributors, disposition, candidate, packet, *, draft_
                 solution["breakthrough"],
                 revision,
             )
-            if note := lead(attempt, 8000):
+            if note := lead(attempt, None if solution.get("protocol") == 2 else 8000):
                 revision["unverified_new_argument"] = note
+                if solution.get("protocol") == 2:
+                    req = worker_request(s, seats["author"], solution["repair"], revision)
+                    if request_bytes(req) > worker_limit(s, seats["author"]):
+                        del revision["unverified_new_argument"]
+                        s.log.checkpoint("omitted/" + base + "/attack", {"sha256": digest(note)})
         text = await require(
             s,
             repair_slot,
@@ -1110,7 +1232,11 @@ async def finish(s, job, contributors, disposition, candidate, packet, *, draft_
             revision,
         )
         new_status, repaired = manuscript(text)
-        if not repaired or (repaired == candidate and new_status == disposition):
+        if (
+            not repaired
+            or (repaired == candidate and new_status == disposition)
+            or (solution and solution.get("protocol") == 2 and digest(repaired) in seen)
+        ):
             return result
         disposition, candidate = new_status, repaired
 
@@ -1181,7 +1307,11 @@ async def execute(s):
         print(name, result["status"], result.get("interruption", ""), flush=True)
 
     jobs = s.manifest["jobs"]
-    if s.manifest["kind"] == "pilot" and s.cap["parallel"] > 2:
+    if s.manifest.get("suite") == "proverbench":
+        # Interleave arms, but finish the pair before admitting another case.
+        for i in range(0, len(jobs), 2):
+            await pair(*(run_job(job) for job in jobs[i : i + 2]))
+    elif s.manifest["kind"] == "pilot" and s.cap["parallel"] > 2:
         # Independent arms have disjoint packets and share the same dispatch semaphore.
         await pair(*(run_job(job) for job in jobs))
     else:

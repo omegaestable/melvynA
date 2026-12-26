@@ -67,7 +67,18 @@ def plan(roster):
         m.context_window = 262144
         m.supported_reasoning_efforts = ["high"]
 
-    def build(cases=None, seed=42, usd=30, quota=1000, prices=c.RATES):
+    def build(
+        cases=None,
+        seed=42,
+        usd=30,
+        quota=1000,
+        prices=c.RATES,
+        agent_timeout=600,
+        opening_timeout=480,
+        case_seconds=2460,
+        campaign_seconds=25200,
+        team=False,
+    ):
         return c.freeze(
             roster,
             {PROFESSOR: 300000, SOL: 300000},
@@ -76,6 +87,11 @@ def plan(roster):
             usd,
             quota,
             prices,
+            agent_timeout=agent_timeout,
+            opening_timeout=opening_timeout,
+            case_seconds=case_seconds,
+            campaign_seconds=campaign_seconds,
+            team=team,
         )
 
     return build
@@ -101,13 +117,18 @@ class Mock:
         await asyncio.sleep(0)
         model = req["model"]
         if "input" in req:
-            if model == PROFESSOR and req["max_output_tokens"] == 16384:
+            if model == PROFESSOR and "original" in json.loads(req["input"]):
+                assert req["max_output_tokens"] == 128000
                 assert req["reasoning"] == {"effort": "max"} and not req["store"]
                 data = json.loads(req["input"])
                 assert list(data) == ["original"]
                 if self.opening == "unknown":
                     return Receipt(status="unknown", error="timeout")
                 text = encode(answer(data["original"])) if self.opening == "ok" else self.opening
+            elif model == PROFESSOR:
+                from test_collaboration import TASKS
+
+                text = encode(TASKS)
             else:
                 text = "A mathematical contribution for testing only."
         else:
@@ -129,18 +150,18 @@ class Mock:
 
 def test_budget_and_balance(plan):
     cases = {str(i): str(i) for i in range(10)}
-    plans = plan(cases)
+    plans = plan(cases, usd=100)
     assert plans["0"]["reservations"] == {
-        "openings": 14.9504,
+        "openings": 81.92,
         "continuation": 12.168,
-        "total": 27.1184,
-        "cap": 30,
+        "total": 94.088,
+        "cap": 100,
     }
     authors = [m["tasks"]["analyst"]["model"] for m in plans.values()]
     assert authors.count(ROSTER["deepseek"]) == 5
     assert plans["0"]["worker_ceiling"] == 501
-    assert plans == plan(cases)
-    for kwargs in ({"usd": 27.11839}, {"usd": float("nan")}, {"prices": None}, {"quota": 1}):
+    assert plans == plan(cases, usd=100)
+    for kwargs in ({"usd": 94.08799}, {"usd": float("nan")}, {"prices": None}, {"quota": 1}):
         with pytest.raises(ProblemError):
             plan(cases, **kwargs)
     with pytest.raises(ProblemError):
@@ -152,6 +173,16 @@ def test_budget_and_balance(plan):
     with pytest.raises(ProblemError):
         full_replay.enable(m, {})
     assert [j["rotation"] for j in m["jobs"]] == [0, 1]
+
+
+def test_extended_timeouts_and_unbounded_opening(plan, tmp_path, monkeypatch):
+    m = plan(agent_timeout=1800, opening_timeout=None, case_seconds=7380, campaign_seconds=75600)[
+        "one"
+    ]
+    assert m["request_seconds"] == 1800
+    assert m["opening_seconds"] is None
+    assert m["limits"]["seconds"] == 7380
+    assert m["campaign_seconds"] == 75600
 
 
 def test_paired_controls(plan, tmp_path, monkeypatch):
@@ -167,7 +198,7 @@ def test_paired_controls(plan, tmp_path, monkeypatch):
         assert item["human_accepted"] is None and item["lean_checked"] is None
         with closing(Journal(item["run"])) as log:
             log.verify()
-            assert log.call("opening")["reserve"] == 1.49504
+            assert log.call("opening")["reserve"] == c.OPENING_COST == 8.192
             rows = log.rows()[1:]
             assert len({r["model"] for r in rows}) == 2
             packets = [log.get(r["request"])["messages"][-1]["content"] for r in rows]
@@ -222,6 +253,93 @@ def test_concurrent_continuation(plan, tmp_path, monkeypatch):
     assert sum(item["reserved"] for item in st["cases"].values()) == pytest.approx(
         2 * c.OPENING_COST + 12.168
     )
+
+
+@pytest.mark.parametrize("malformed", [False, True])
+def test_team_tasks_and_reassessment(plan, tmp_path, monkeypatch, malformed):
+    monkeypatch.chdir(tmp_path)
+    plans = plan(team=True)
+    assert plans["one"]["worker_ceiling"] == 55
+    st = state(plans)
+
+    class Team(Mock):
+        async def generate(self, req, **kwargs):
+            reply = await super().generate(req, **kwargs)
+            if "Recompute both tests." in req.get("messages", [{}])[0].get("content", ""):
+                reply.text = "TASK Q1: OPEN The endpoint still lacks a uniform estimate."
+            if (
+                malformed
+                and req["model"] == PROFESSOR
+                and "prior_waves" in json.loads(req["input"])
+            ):
+                reply.text = "incomplete advice"
+            return reply
+
+    mock = Team("partial", True)
+    asyncio.run(c.drive(tmp_path, st, plans, mock))
+    with closing(Journal(st["cases"]["one"]["run"])) as log:
+        log.verify()
+        req = next(
+            req
+            for req in mock.calls
+            if req["model"] == PROFESSOR and "prior_waves" in json.loads(req["input"])
+        )
+        assert {"develop", "strengthen", "reassessment"} <= json.loads(req["input"])[
+            "prior_waves"
+        ].keys()
+        assert log.call("synthesis")
+        if malformed:
+            assert not log.call("research/sol/wave-1") and not log.call("integration/postdoc")
+            assert sum(r["model"] == SOL for r in mock.calls) == 2
+            return
+        for slot in (
+            "research/sol/wave-1",
+            "integration/bridge",
+            "integration/countermodel",
+            "integration/postdoc",
+            "synthesis",
+            "draft-0",
+        ):
+            req = log.get(log.call(slot)["request"])
+            packet = json.loads(req["input"] if "input" in req else req["messages"][1]["content"])
+            assert packet["task_list"]["tasks"][0]["id"] == "Q1"
+        assert packet["unverified_task_outcomes"]["Q1"]["status"] == "OPEN"
+        assert not log.result("integration/1")["missing"]
+        assert "synthesis" in log.result("handoff/draft-0")["included"]
+
+
+def test_recheck_keeps_exact_bytes_and_journal(plan, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    plans = plan()
+    st = state(plans)
+
+    class Fenced(Mock):
+        async def generate(self, req, **kwargs):
+            reply = await super().generate(req, **kwargs)
+            if req.get("messages", [{}])[0].get("content") == c.REVIEW:
+                reply.text = "\x60\x60\x60json\n" + reply.text + "\n\x60\x60\x60"
+            return reply
+
+    asyncio.run(c.drive(tmp_path, st, plans, Fenced()))
+    with closing(Journal(st["cases"]["one"]["run"])) as log:
+        before = log.results()
+        result = c.recheck(log, export=True)
+        assert result["passes_current_gate"] and result["obligations"] == 1
+        assert (
+            digest(Path(result["export"]).with_name("reviewed-packet.txt").read_bytes())
+            == result["candidate"]
+        )
+        assert before == log.results()
+        with pytest.raises(ProblemError):
+            c.recheck(log, "draft-0")
+    for text in (
+        PASS + PASS,
+        PASS + "\ntrailing",
+        PASS.replace('"checks":', '"checks":{},"checks":'),
+        PASS.replace('"target":', '" target":'),
+    ):
+        with pytest.raises(ValueError):
+            c.parse_packet(c.Report, text)
 
 
 def test_pending_intent(plan, tmp_path, monkeypatch):

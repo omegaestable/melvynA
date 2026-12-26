@@ -39,6 +39,35 @@ def test_team_usage_only_returns_windows():
     assert data["windows"][0]["limit_usd"] is None and "private" not in str(data)
 
 
+def test_platform_capacity_is_read_only():
+    def respond(req):
+        route = req.url.path.split("/")[-1]
+        if route == "open":
+            assert json.loads(req.content) == {"team": "t", "wake": False, "ticket": False}
+        return httpx.Response(
+            200,
+            json={
+                "orgs": {"orgs": [{"name": "Costa Rica", "id": "t"}]},
+                "org_projects": {"projects": [{"name": "melvynA", "id": "p"}]},
+                "open": {"state": "asleep"},
+                "account": {"id": "owner", "email": "private"},
+                "private_projects": {
+                    "caps": {"owner": 5, "other": 9},
+                    "projects": [{"name": "private"}],
+                },
+            }[route],
+        )
+
+    assert asyncio.run(
+        status(capacity=True, transport=httpx.MockTransport(respond), key_loader=lambda _: "fake")
+    ) == {
+        "team": "Costa Rica",
+        "vm_state": "asleep",
+        "account_private_cap": 5,
+        "team_private_projects": 1,
+    }
+
+
 def test_platform_isolation(monkeypatch):
     token = "nuc_oc_" + "x" * 20
     monkeypatch.setenv("OPENMATHOS_PLATFORM_KEY", token)

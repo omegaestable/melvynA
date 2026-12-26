@@ -2,6 +2,8 @@
 
 This repository supports research mathematicians. Keep the exact question, the best justified result and the remaining obstacle easy to find. Read [the local runner guide](docs/runner.md) for current behavior and [the validation record](docs/validation.md) before interpreting results.
 
+For operational handoff use [the operator guide](docs/operations.md). It distinguishes offline checks, catalog previews, project generations, native swarms and separately authorized paid campaigns.
+
 ## Objective
 
 Solve the exact problem. Start with `melvyna solve FILE` for a new question. Use the same solution policy and review loop for general research, controls and coordinated campaigns. Preserve historical comparisons as frozen experiments.

@@ -10,6 +10,8 @@ Two independent calls within the author family try construction and falsificatio
 
 Open `.melvyn/runs/ID/report/index.md`. A candidate links to the exact reviewed body. Unsolved attempts remain in the private evidence journal. Use the [control pair](../examples/olympiad/README.md) before increasing the budget.
 
+For a harder question preview `melvyna solve question.md --team`. This adds up to eight calls and permits four in flight. Three independent approaches join the two initial routes. Two specialists test compatibility and try to break the common premise. A synthesizer checks the implication chain. One cleaner and a separate comparison can act on the first complete article before review. An ambiguous comparison restores the baseline. A gap in the baseline returns to research. Both reviewers see only the exact question and selected version. The maximum is 21 calls, or 22 with a qualified Kimi blocker. See the [operator guide](operations.md) for using a completed native lead.
+
 ## Choose the shortest path
 
 | Command | Work and maximum requests |
@@ -112,7 +114,9 @@ Formalization without a header proposes a target for review. With a trusted head
 
 ## Read, resume and assess
 
-Open `.melvyn/runs/ID/report/index.md` for outcomes, `summary.json` for per-call accounting and `evidence.json` for checkpointed drafts and objections. The SQLite journal references immutable objects by SHA-256. The original time limit continues through interruptions. Standard research allows two simultaneous calls and 90 minutes, reserving the final 15 minutes for review. Quick research has 20 minutes with five reserved. Council and full research requests allow up to 24,576 output tokens, quick research 8,192. Hidden reasoning can exhaust any allowance. Missing usage and prices remain unknown.
+Run `melvyna history` offline for aggregate assignments, failures, missing results, campaign states and native activity. Use `melvyna recheck ID --slot opening --export` on a Professor-first **child journal** to reconstruct an old review pair without dispatching or altering the original decision. Other slots are `draft-0`, `draft-1` and `draft-2`. Inspect the exact packet, individual obligations and reports under `.melvyn/rechecks/ID/SLOT/`. The command requires both original receipts. It accepts one JSON value, optionally in a single Markdown code fence. Duplicated keys, extra prose, changed packets and incomplete reports fail the check.
+
+Open `.melvyn/runs/ID/report/index.md` for outcomes, `summary.json` for per-call accounting and `evidence.json` for checkpointed drafts and objections. The SQLite journal references immutable objects by SHA-256. The original time limit continues through interruptions. Standard research allows two simultaneous calls and 90 minutes, reserving the final 15 minutes for review. Quick research has 20 minutes with five reserved. Research, council and campaign requests now ask for up to 128,000 output tokens per call, subject to model context and provider limits. Hidden reasoning can consume output allowance. Missing usage and prices remain unknown.
 
 Use `melvyna report ID` to verify and export locally. Use `melvyna resume ID --live` after an interrupted run if quota remains. Completed calls replay only against identical packets. A pending dispatch remains charged against the limit and requires reconciliation. Two consecutive transport or gateway failures pause that model for 60 seconds. A provider wait hint or an explicit upstream outage can pause it on the first failure. Other models continue. Ordinary jobs can wait up to five minutes for a fresh assignment. After the bounded specialist wait, the council skips paused seats. A single completed review can identify a repair, but only two fresh passes on identical bytes can approve the revision. When a full research draft fails, the referees can critique surviving notes as partial work.
 
@@ -122,25 +126,29 @@ By default, transport failures do not trigger a new generation. An explicit `--h
 
 ### Seven-hour public campaign
 
+For an exact [Batch 3 comparison](evaluation.md#matched-comparisons-with-ultramath-and-astra), replace the sample size and seed in the preview below with `--batch3`. This selects the ten corrected statements in order with routing seed zero. The option applies only to a new full campaign. The parent stores the selection for resume. It does not authorize a paid call.
+
 New full campaigns use the Professor-first protocol. The [older collaborative protocol](runner-2026-12-25.md) remains available for existing campaign IDs. Never upgrade a running campaign or resume a child journal. The separate --direct comparison, solve, workshop and worker-only controls retain their own budgets and prompts.
 
 **Preflight before any new authorization.** Check account rates, context and output support for the pinned IDs and the separate project allowance. The model list does not certify prices or balances. The four price arguments attest to conservative Astra input/output and Sol input/output USD per million. This preset rejects any other values. Reprice the preset and rerun tests if these bounds are insufficient. Unknown paid context metadata leaves the configured limit in force. Confirm at least 501 project calls for ten cases, with sufficient token and time quota. Catalog discovery and optional pinned downloads use the network. A preview generates no text.
 
 ~~~powershell
-.\firstproof-seven-hours.cmd --full --fetch --sample-size 10 --seed 42 --usd 30 --confirm-prices 16 60 4 15 --project-calls 501
+.\firstproof-seven-hours.cmd --full --fetch --sample-size 10 --seed 42 --usd 100 --confirm-prices 16 60 4 15 --project-calls 501
 ~~~
 
 Omit the seed on preview for a new random draw, then copy the printed seed into the launch. Verify the fingerprint, model availability, sample order and quota. Only after separate authorization for that draw, run the same command with --allow-openai --live. No past allowance carries over.
 
 | Reservation | Bound |
 | --- | --- |
-| One opening | 32,000 input and 16,384 output at $16/$60 per million, $1.49504 |
-| Ten openings | $14.9504 |
+| One opening | 32,000 input and 128,000 output at $16/$60 per million, $8.192 |
+| Ten openings | $81.92 |
 | One shared conditional continuation | Three Sol xhigh calls at 96,000/40,000 and $4/$15 plus one Astra max at 96,000/128,000 and $16/$60, $12.168 |
-| Ten-case maximum | $27.1184 of $30, leaving $2.8816 unallocated |
-| All 30 | $57.0192 and 1,501 project calls. Omit sample and seed. |
+| Ten-case maximum | $94.088 of $100, leaving $5.912 unallocated |
+| All 30 | $257.928 and 1,501 project calls. Omit sample and seed. |
 
-Three queues use the saved draw order. Each case has 41 minutes within seven hours, including three minutes protected for writing and five for review. The opening timeout is eight minutes. Other calls have at most ten minutes. Open Math OS uses high effort, at most four concurrent requests per case, 96,000 input units and 16,384 output tokens, rising to 24,576 for drafts and reviews. Serialized UTF-8 size is a conservative input proxy. A statement or review manuscript that does not fit is never shortened. Handoffs can contain labeled excerpts. Full receipts stay private.
+Three queues use the saved draw order. New runs allocate up to 90 minutes per case, capped at seven hours divided by the length of the longest queue, less 30 seconds per case for overhead. Ten cases get 90 minutes each. Thirty get 41 minutes 30 seconds. Three minutes are protected for writing and five for review. The opening may use up to 25 minutes and other calls up to 15 minutes within those limits. These are ceilings. A slow opening can leave little time for later work. Resume uses saved timings. Workers use high effort, up to four concurrent requests per case, 96,000 input units and up to 128,000 output tokens. Serialized UTF-8 size is a conservative input proxy. Shorter contexts reduce output reservations before dispatch. A statement or review manuscript that does not fit is never shortened. New campaign handoffs record included and omitted whole notes by digest. Full receipts stay private.
+
+For a new expanded campaign add `--team` and change the quota to `--project-calls 514` for ten questions or 1,534 for thirty. Standard project maxima are 50 times the case count plus one. Expanded maxima are 51 times the case count plus four. The OpenAI reservation is unchanged. The expanded fallback includes a separate synthesizer and raises the author family's concurrent limit from two to four. A shared follow-up adds one bridge proof attempt, one countermodel search and one Kimi reassessment by assignment ID. A missing or repeated disposition leaves the assignment open. Never repeat `--team` on resume.
 
 1. Freeze the exact question, draw, routing seed, catalog, prompts, assignments, bounds and shared reservation. Each case opens with one stateless gpt-6.3-astra max attempt. Its only user input is the question. It supplies no evidence of blocker eligibility.
 2. The other active family and GLM 5.4 independently inspect the same exact candidate and question. Each must reconstruct the hardest step and disposition every obligation. Unresolved sources, cyclic dependencies, missing checks or disagreement prevent promotion. Two passes only establish a reviewed candidate awaiting human grading. Human acceptance and Lean checking require separate evidence.
@@ -280,13 +288,15 @@ A rotation comprises 30 pairs. Each side has 16 specialists, one Kimi postdoc an
 
 ### Completion and shared evidence
 
-Each pair gets the exact target, an obligation with a source locator and acceptance test, and a hashed common packet. The [target reduction](erdos-200-target.md) puts elementary boundary and density arguments into the common packet. The queue attacks finite-region exclusion, pointwise hits and constructions of genuine prime progressions. Odd-indexed pairs prioritize outstanding Professor tasks. Weighted group labels describe the teams. The obligation queue determines the actual mathematical focus.
+Each pair gets the exact target, an obligation with a source locator and acceptance test, and a hashed common packet. The [target reduction](erdos-200-target.md) puts elementary boundary and density arguments into the common packet. The queue attacks finite-region exclusion, pointwise hits and constructions of genuine prime progressions. Two of every four pairs prioritize outstanding Professor tasks, one for each author family. Weighted group labels describe the teams. The obligation queue determines the actual mathematical focus.
 
 The campaign writes `obligations.json` beside `mathematics.md`. Follow each source run to the `card/` checkpoints for original receipt hashes and half-open Unicode character offsets. A new derivation hash is a scheduling signal only. Two consecutive visits without one retire the item in this campaign. Rephrasing can still fool this heuristic. The shared packet carries both sides' latest gaps and a bounded selection of prior evidence. The full responses stay in the local journal.
 
 Council admission requires 1,890 seconds. The host protects 480 seconds for integration, 300 for drafting, 900 for review and 30 for export, with at least 180 left for exploration. Local cutoffs after dispatch retain unknown billing. This cannot guarantee provider completion.
 
-Add `--ultramath-synthesis` to the six-hour command to allow one extra private Platform project and one direct reconstruction after a productive foreground pair with over 2,600 seconds left. Platform usage is outside the OpenAI ceiling. The synthesis is optional and its pending marker prevents automatic replay. Both outputs must complete and fit before reuse as unverified leads when revisiting the same obligation. The native lane does not grade manuscripts.
+After the third incomplete draft, unused review capacity may check a self-contained lemma extracted from the final answer. Both reviewers see its exact statement and derivation with the original problem. The theory graph keeps the reviewed scope and the remaining implication separate. The parent problem stays open. Earlier attempts and later revisions keep their own evidence locators.
+
+Add `--ultramath-synthesis` to the six-hour command to allow one extra private Platform project and one direct reconstruction after a productive DeepSeek foreground pair with over 2,850 seconds left. Platform usage is outside the OpenAI ceiling. A pending marker prevents automatic replay. Both outputs must complete and fit. Only the confirmed DeepSeek answer can return as an unverified lead to that family on the same obligation. The separate Inkling reconstruction stays private to preserve the reviewer boundary.
 
 ### Public replay and native diagnostics
 
@@ -299,7 +309,7 @@ python -m melvyna.pilot native --live
 python -m melvyna.synthesis PAIRED_RUN_ID --live
 ```
 
-The public pilot uses the full Batch 3 hyperfield statement. The direct control draws two independent samples per author. The paired run caps at 18 calls. The native arm creates a fresh private project in Costa Rica and four chats, requests DeepSeek at max with the same member guidance and stops unfinished work after about seven minutes. Chats share a project, so complete isolation is unverified. Synthesis uses one separate project at high effort for up to four minutes and sends the same bounded card packet to a fresh Inkling context. Inspect `.melvyn/native/TRIAL/` for inputs, catalog, session history, coordinator usage and stop evidence. A stop request alone cannot establish termination. Never automatically repeat an uncertain dispatch.
+The historical public pilot uses the full Batch 3 hyperfield statement. The direct control draws two independent samples per author. The paired run caps at 18 calls. The native arm creates a fresh private project in Costa Rica and four chats, requests DeepSeek at max with the same member guidance and stops unfinished work after about seven minutes. Chats share a project, so complete isolation is unverified. New synthesis requests eight members for ten minutes at high effort with three minutes of polling allowance. It sends the same bounded card packet to a fresh Inkling context. Use the [single-question instructions](operations.md#use-ultramath-on-one-question) for a new trial. Inspect `.melvyn/native/TRIAL/` for inputs, catalog, session history, coordinator usage and stop evidence. A stop request alone cannot establish termination. Never automatically repeat an uncertain dispatch.
 
 ### Inspect and recover
 

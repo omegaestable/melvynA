@@ -81,7 +81,7 @@ class Review(Record):
     test: str
 
 
-def parse_review(text, problem, proof, role, family):
+def parse_review(text, problem, proof, role, family, *, review_format=1):
     match = re.fullmatch(
         r"VERDICT:\s*(PASS|GAP|INVALID|UNCERTAIN)\s*\nCRUX:\s*(.+?)\nFINDING:\s*(.+?)\nTEST:\s*(.+)",
         text.strip(),
@@ -89,6 +89,13 @@ def parse_review(text, problem, proof, role, family):
     )
     if match and all(x.strip() for x in match.groups()):
         verdict, crux, finding, test = match.groups()
+        # Preserve the original receipt. Only canonicalize a standalone no-finding token.
+        if (
+            review_format == 2
+            and verdict == "PASS"
+            and finding.strip().upper() in ("NONE", "NONE.")
+        ):
+            finding = "NONE"
         if verdict == "PASS" and (finding.strip().upper() != "NONE" or len(crux.strip()) < 35):
             verdict = "UNCERTAIN"
     else:

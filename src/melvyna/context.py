@@ -11,9 +11,18 @@ def request_bytes(request):
     return len(encode(request).encode())
 
 
+def worker_output(s, model, output=None):
+    """One reservation for packet selection, preflight and the actual request."""
+    requested = s.cap["output"] if output is None else output
+    window = s.models[model].context_window
+    # Keep at least a quarter of small windows for a usable response.
+    reserve = min(s.cap["input"], max(0, 3 * window // 4 - 128))
+    return min(requested, max(1, window - reserve - 128))
+
+
 def worker_limit(s, model, output=None):
     window = s.models[model].context_window
-    available = window - (s.cap["output"] if output is None else output)
+    available = window - worker_output(s, model, output)
     if s.manifest.get("adaptive_context"):
         # Charge every wire byte as a token, plus chat framing.
         return max(0, available - 128)

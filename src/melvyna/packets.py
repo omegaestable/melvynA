@@ -2,6 +2,7 @@
 
 import re
 
+from .providers import ROSTER
 from .research_memory import SEED
 from .storage import digest, encode
 
@@ -164,13 +165,16 @@ def freeze(m, state, graph):
                 node = min(available, key=lambda r: ledger.get(r["id"], {}).get("visits", 0))
                 key, context, test = node["id"], node["statement"], node["gap"]
                 source = graph.get(key)["source"]
-    shared = graph.packet("", limit=6000)
+    author = m["pool"][index % 2]
+    shared = graph.packet(author, limit=12000)
+    previous = ledger.get(key, {}).get("by_author", {}).get(author, {})
     comparison = state.get("synthesis", {})
     if (
-        comparison.get("unverified_notes")
-        and ledger.get(key, {}).get("run") == comparison["source"]
+        comparison.get("unverified_native")
+        and comparison.get("contributor") == author == ROSTER["deepseek"]
+        and previous.get("run") == comparison["source"]
     ):
-        shared["unverified_reconstructions"] = comparison
+        shared["unverified_synthesis"] = comparison["unverified_native"]
     shared.update(
         instructions=SEED["instructions"],
         slice=SEED["slice"],
@@ -180,9 +184,9 @@ def freeze(m, state, graph):
             "definitions": context,
             "acceptance": test,
             "source": source,
-            "previous_gaps": ledger.get(key, {}).get("gaps", {}),
-            "prior_cards": ledger.get(key, {}).get("cards", {}),
-            "previous_attempt": ledger.get(key, {}).get("previous_attempt", {}),
+            "previous_gaps": previous.get("gaps", {}),
+            "prior_cards": previous.get("cards", {}),
+            "previous_attempt": previous.get("previous_attempt", {}),
         },
     )
     if tid:
@@ -211,6 +215,12 @@ def record(state, log):
     if item.get("run") == log.id:
         return
     item.update(visits=item["visits"] + 1, run=log.id)
+    if log.manifest.get("joint_research"):
+        author = log.manifest["pool"][log.manifest["jobs"][0]["rotation"] % 2]
+        branch = item.setdefault("by_author", {}).setdefault(author, {})
+        branch["run"] = log.id
+    else:
+        branch = item
     fresh = False
     cards = {}
     for j in log.manifest["jobs"]:
@@ -219,7 +229,7 @@ def record(state, log):
         if result.get("text") and log.manifest.get("solution"):
             from .workflows import excerpt
 
-            item["previous_attempt"] = {
+            branch["previous_attempt"] = {
                 "run": log.id,
                 "sha256": digest(result["text"]),
                 "unverified_excerpt": excerpt(result["text"], 2600),
@@ -239,15 +249,20 @@ def record(state, log):
             card = log.result(f"card/{name}/{role}") or {}
             fields = {f["label"]: f for f in card.get("fields", [])}
             if "GAP" in fields and role == "postdoc":
-                item.setdefault("gaps", {})[j["team"]] = fields["GAP"]["value"][:700]
-            if "DERIVATION" in fields and "REPEATS" not in fields:
+                branch.setdefault("gaps", {})[j["team"]] = fields["GAP"]["value"][:700]
+            if {
+                "CLAIM",
+                "DERIVATION",
+                "HYPOTHESES",
+                "TEST",
+            } <= fields.keys() and "REPEATS" not in fields:
                 h = digest(" ".join(fields["DERIVATION"]["value"].split()))
                 if h not in item["evidence"]:
                     cards[f"{log.id}/{name}/{role}"] = card
                     item["evidence"].append(h)
                     fresh = True
     if cards:
-        item["cards"] = balanced(cards, 4000)
+        branch["cards"] = balanced(cards, 8000)
     item["stale"] = 0 if fresh else item["stale"] + 1
 
 
@@ -262,7 +277,19 @@ def shared_cards(log, specialists_only=False):
             slot = job["id"] + "/" + role
             if card := log.result("card/" + slot):
                 cards[slot] = card
-        selected[job["team"]] = compact(cards, 6000)
+        if log.manifest.get("lemma_review"):
+            # Prioritize the two tested responses to Kimi and the actual proof.
+            # Keep whole fields. A repeated failure can still be a useful countertest.
+            def worth(key, cards=cards):
+                labels = {f["label"] for f in cards[key]["fields"]}
+                return (
+                    key.endswith(("/postdoc", "/postdoc_tester", "/postdoc_builder")),
+                    {"CLAIM", "HYPOTHESES", "DERIVATION", "TEST"} <= labels,
+                    "FAILURE" in labels,
+                )
+
+            cards = {k: cards[k] for k in sorted(cards, key=worth)}
+        selected[job["team"]] = compact(cards, 16000 if log.manifest.get("lemma_review") else 6000)
         if not specialists_only:
             # Keep Kimi's actual argument even when it lacks a parseable CLAIM.
             slot = job["id"] + "/postdoc"

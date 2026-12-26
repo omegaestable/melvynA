@@ -34,7 +34,7 @@ def test_explicit_professor_cap(roster, tmp_path):
         ]
     )
     manifest = research_manifest(args, roster)
-    assert manifest["limits"]["output"] == 24576
+    assert manifest["limits"]["output"] == 128000
     assert manifest["limits"]["professor_output"] == 128000
     assert qualify(blocker(), manifest, 8, 3000) == pytest.approx(6.72)
     args.usd = 5

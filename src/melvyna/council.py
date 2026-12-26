@@ -21,6 +21,7 @@ from .workflows import (
     lead,
     manuscript,
     professor_task_list,
+    review_lemma,
 )
 
 SPECIALISTS = {
@@ -298,7 +299,7 @@ def plan(models, data=None, *, hyperfield=False, erdos=False, brief=None, expand
                 **limits(
                     (len(SPECIALISTS) + 3 + (len(EXTRA) if expanded else 0)) * len(jobs),
                     14400,
-                    24576,
+                    128000,
                     900,
                 ),
                 "parallel": 12 if expanded else 7,
@@ -623,6 +624,8 @@ async def run(s):
                 )
             except ProblemError as exc:
                 result = {**latest_assessment(s, name), "interruption": str(exc)}
+            if m.get("lemma_review") and result.get("version") == m["solution"]["versions"]:
+                await review_lemma(s, {**j, "seats": seats}, result, contributors)
             s.log.checkpoint(
                 "result/" + name, {**result, "focus": j["focus"], "notes_used": list(notes)}
             )

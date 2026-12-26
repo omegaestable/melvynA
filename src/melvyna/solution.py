@@ -1,11 +1,30 @@
 """One mathematical objective for research, joint campaigns and controls."""
 
+import re
+
 from .domain import Review, gate
-from .roles import BASE_POLICY
+from .roles import BASE_POLICY, SYNTHESIS
 from .storage import digest
 
+RAILS = """
+Start with the exact target and the shortest sufficient chain of implications.
+Distinguish necessity, sufficiency and equivalence. Preserve simultaneous witnesses,
+the order of choices, exceptional sets and any dependence of constants. If two
+arguments conflict, recompute the first disputed inference from definitions.
+Do not promote an average estimate to a pointwise assertion, a finite search to
+a universal proof, or a failed construction to a counterexample. Verify each bridge.
+In the manuscript explain the governing idea before its technical implementation.
+If partial, give exactly four plain headings in this order, each starting a line.
+BEST: one self-contained proposition including its precise hypotheses and scope
+DERIVATION: its entire argument from definitions or verified inputs
+GAP: the weakest missing premise and precisely what would follow from it
+TEST: an example or new method that would settle that premise
+If no proposition survives, put NONE under BEST. Do not name any contributor.
+"""
 SOLVE = (
     BASE_POLICY
+    + RAILS
+    + SYNTHESIS
     + """
 Solve the entire original problem. Check every quantifier, boundary case and requested
 construction. Reconstruct the decisive inference independently. Attack the weakest
@@ -27,6 +46,14 @@ all retained arguments in full. The referees will see only the new manuscript.""
 )
 
 
+def partial_fields(text):
+    fields = re.split(r"(?m)^(BEST|DERIVATION|GAP|TEST):[ \t]*", text)
+    if fields[0].strip() or fields[1::2] != ["BEST", "DERIVATION", "GAP", "TEST"]:
+        return {}
+    result = dict(zip(fields[1::2], (v.strip() for v in fields[2::2]), strict=True))
+    return result if all(result.values()) else {}
+
+
 def eligible(result, problem):
     intent = result.get("intent")
     return (
@@ -44,28 +71,37 @@ def eligible(result, problem):
     )
 
 
-def policy():
-    return {
+def policy(*, legacy=False):
+    prompts = {
+        "protocol": 2,
         "author": SOLVE,
         "repair": REVISE,
         "versions": 3,
         "strategy": BASE_POLICY
+        + RAILS
         + """
 Seek a complete proof or construction. Work backwards from the exact conclusion.
 Derive the bottleneck first, check edge cases, then connect it to the hypotheses.
 If stuck, pass on the strongest proved implication and its precise missing premise.""",
         "skeptic": BASE_POLICY
+        + RAILS
         + """
 Independently try to refute the exact statement. Search small and extremal cases,
 test quantifiers, then construct and verify a witness. If the claim survives, turn
 the failed counterexample into a proof by identifying the invariant that stopped it.""",
         "breakthrough": BASE_POLICY
+        + RAILS
         + """
 Solve the first unresolved inference in the manuscript. Use the reviewer tests.
 Find a different argument, invariant, extremal example or explicit counterexample.
 Do the mathematics now. Supply checkable derivations for the author, with any
 remaining dependency marked. Do not give a review or a research plan.""",
     }
+    if legacy:
+        del prompts["protocol"]
+        for role in ("author", "repair", "strategy", "skeptic", "breakthrough"):
+            prompts[role] = prompts[role].replace(RAILS, "").replace(SYNTHESIS, "")
+    return prompts
 
 
 def configure(m):

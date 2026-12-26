@@ -150,11 +150,12 @@ def task_coverage(tasks, opinion):
     result = {}
     for task in tasks:
         key = task["id"]
-        match = re.search(
+        matches = re.findall(
             rf"^TASK {re.escape(key)}:[ \t]*(OPEN|REFUTED|RESOLVED)[ \t]+(\S.*)$",
             opinion,
             re.MULTILINE,
         )
-        if match:
-            result[key] = {"status": match[1], "reason": match[2]}
+        if len(matches) == 1:
+            status, reason = matches[0]
+            result[key] = {"status": status, "reason": reason.strip()}
     return result

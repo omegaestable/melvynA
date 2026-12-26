@@ -6,6 +6,8 @@ See the [migration record](professor-first.md) for the implemented Professor-fir
 
 ## Decisions for the first build
 
+The [operator guide](operations.md) records the December 26 implementation, evidence from earlier attempts and the next comparison. Use its current limits for new runs.
+
 | Decision | Rationale |
 | --- | --- |
 | Python 3.12, uv lockfile, typed validation, asynchronous HTTP and pytest | Fits this checkout's Python and uv environment, supports scientific tools and permits deterministic transport fixtures |
@@ -89,7 +91,7 @@ Implement in this order. Each row describes an independently testable increment.
 Offline is the default. Use a separate live profile with an explicit team quota allowance, wall time, call count, input and output ceilings, concurrency and any applicable monetary cap. The following are initial engineering limits, not an authorization to spend.
 
 - **Calibration** uses one short generation per enabled worker on a synthetic role task, at most ten before reassessing. The Professor and Platform are excluded.
-- **Pilot** allows two concurrent worker requests, at most 36 generation attempts total including retries, at most 32,000 input and 8,192 requested output tokens per call where supported, and 90 minutes total. Reserve the last 15 minutes for review and export. A council can use eight calls, a one-shot arm one. Do not silently truncate the mathematical statement or final manuscript. Replan if the model cannot support the profile.
+- **Pilot** allows two concurrent worker requests, at most 36 generation attempts total including retries, at most 32,000 input and 128,000 requested output tokens per call where supported, and 90 minutes total. Reserve the last 15 minutes for review and export. A council can use eight calls, a one-shot arm one. Do not silently truncate the mathematical statement or final manuscript. Replan if the model cannot support the profile.
 - **Mixed research** requires a separate OpenAI budget. Use a maximum of one eligible consultation per problem and reserve its worst-case charge before dispatch. No paid fallback or silent model change. A missing price blocks work subject to a dollar ceiling unless a valid conservative bound exists.
 
 Calibrate with measured latency and actual usage before expanding. If a hard cap is reached, stop scheduling, cancel outstanding work where supported and export an honest partial. A transport failure cannot justify relaxing a cap. Record incomplete requests whose final cost remains unknown.

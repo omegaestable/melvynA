@@ -279,9 +279,7 @@ def test_large_research_notes_fit_without_cutting_input(roster, tmp_path):
         packet = json.loads(draft["messages"][-1]["content"])
         assert packet["original"] == m["jobs"][0]["problem"]
         assert packet["sources"] == m["jobs"][0]["sources"]
-        assert all(
-            "middle omitted" in note and note.endswith("End") for note in packet["proposed_routes"]
-        )
+        assert packet["proposed_routes"] == log.result("routes/research")["routes"]
         assert all(len(note) > 15000 for note in log.result("routes/research")["routes"])
         assert log.result("result/research")["closed"]
     finally:

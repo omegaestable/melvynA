@@ -108,8 +108,8 @@ def test_professor_gate(book):
     m.update(
         kind="research", mode="live", allow_openai=True, price_ceiling={"input": 10, "output": 50}
     )
-    m["limits"]["usd"] = 1
-    assert qualify(b, m, 6, 2000) > 0
+    m["limits"]["usd"] = 6.72
+    assert qualify(b, m, 6, 2000) == 6.72
     for change in (
         {"allow_openai": False},
         {"kind": "pilot"},

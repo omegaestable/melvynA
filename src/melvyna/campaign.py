@@ -7,22 +7,23 @@ import random
 import time
 from contextlib import closing
 
-from .collaboration import MEMORY, SOL_BRIEF
+from .collaboration import INTEGRATE, MEMORY, SOL_BRIEF, task_coverage
 from .context import request_bytes
 from .council import EXTRA, SPECIALISTS, WAVES
 from .credentials import ProblemError
 from .domain import Blocker, hard_obstruction
 from .full_replay import DIAGNOSE, RESERVE
 from .overlap import SharedLanes
-from .proof_packet import REVIEW, SOLVE, Candidate, Report, milestone
-from .providers import ACTIVE, PROFESSOR, ROSTER, SOL, SOL_OUTPUT
+from .proof_packet import REVIEW, SOLVE, Candidate, Report, milestone, parse_packet
+from .providers import ACTIVE, MAX_OUTPUT, PROFESSOR, ROSTER, SOL, SOL_OUTPUT
 from .roles import BASE_POLICY, POLICY, PROFESSOR_BRIEF, PROFESSOR_MODE
 from .scheduler import Scheduler, limits, snapshot
 from .storage import Journal, digest, encode, safe_input, save, write
-from .workflows import excerpt, family
+from .team import LENSES, NOTE
+from .workflows import excerpt, family, professor_task_list
 
 RATES = (16, 60, 4, 15)
-OPENING_COST = (32000 * RATES[0] + 16384 * RATES[1]) / 1e6
+OPENING_COST = (32000 * RATES[0] + MAX_OUTPUT * RATES[1]) / 1e6
 FOLLOWUP = (
     96000 * RATES[0] + 128000 * RATES[1] + 3 * (96000 * RATES[2] + SOL_OUTPUT * RATES[3])
 ) / 1e6
@@ -58,7 +59,7 @@ def opening_request(question):
         "reasoning": {"effort": "max"},
         "store": False,
         "stream": True,
-        "max_output_tokens": 16384,
+        "max_output_tokens": MAX_OUTPUT,
         "instructions": SOLVE,
         "input": encode({"original": question}),
     }
@@ -72,7 +73,7 @@ TEAM_WAVES = [tuple(prefix + role for prefix in TRACKS for role in wave) for wav
 TEAM_WAVES += [("build_postdoc", "test_postdoc"), ("postdoc_builder", "postdoc_tester")]
 
 
-def assignments(author, other):
+def assignments(author, other, *, team=False):
     tasks = {}
 
     def add(slot, model, prompt, parents=()):
@@ -136,6 +137,28 @@ def assignments(author, other):
         }[mid]
         add(role, mid, prompt, prior)
         prior = prior + [role]
+    if team:
+        for role in ("bridge", "countermodel"):
+            add(
+                "integration/" + role,
+                author,
+                BRIEF
+                + "\n"
+                + LENSES[role]
+                + NOTE
+                + "\nAddress every supplied expert assignment by its exact ID.",
+                prior,
+            )
+        prior = prior + ["integration/bridge", "integration/countermodel"]
+        add(
+            "integration/postdoc",
+            ROSTER["kimi"],
+            BRIEF + "\nRecompute both tests.\n" + INTEGRATE,
+            prior,
+        )
+        prior = prior + ["integration/postdoc"]
+        add("synthesis", author, BRIEF + "\n" + LENSES["synthesis"] + NOTE, prior)
+        prior = prior + ["synthesis"]
     for i in range(3):
         if i:
             key = f"attack-{i}"
@@ -148,7 +171,30 @@ def assignments(author, other):
     return tasks
 
 
-def freeze(models, windows, cases, seed, usd, quota, prices):
+def freeze(
+    models,
+    windows,
+    cases,
+    seed,
+    usd,
+    quota,
+    prices,
+    *,
+    agent_timeout=600,
+    opening_timeout=480,
+    case_seconds=2460,
+    campaign_seconds=25200,
+    team=False,
+    enhanced=True,
+):
+    if team and not enhanced:
+        raise ProblemError("Expanded teams require the new handoff protocol")
+    if any(
+        type(n) is not int or n <= 0 for n in (agent_timeout, case_seconds, campaign_seconds)
+    ) or (
+        opening_timeout is not None and (type(opening_timeout) is not int or opening_timeout <= 0)
+    ):
+        raise ProblemError("Expected positive time ceilings")
     if tuple(prices or ()) != RATES or FOLLOWUP != RESERVE:
         raise ProblemError("Confirm current Astra and Sol ceilings or replan before launch")
     required = round(len(cases) * OPENING_COST + FOLLOWUP, 8)
@@ -166,33 +212,34 @@ def freeze(models, windows, cases, seed, usd, quota, prices):
     for i, (key, question) in enumerate(cases.items()):
         rotation = (offset + i) % 2
         author, other = (ROSTER[ACTIVE[j]] for j in (rotation, 1 - rotation))
-        tasks = assignments(author, other)
+        tasks = assignments(author, other, team=team)
         req = opening_request(question)
         if not question.strip() or request_bytes(req) + 128 > 32000:
             raise ProblemError("Opening missing or oversized: " + key)
-        cap = limits(len(tasks), 2460, 16384, 300)
+        cap = limits(len(tasks), case_seconds, MAX_OUTPUT, 300)
         cap.update(
             input=96000,
             professor_output=128000,
-            draft_review_output=24576,
+            draft_review_output=MAX_OUTPUT,
             parallel=4,
             author_seconds=180,
             usd=round(OPENING_COST + FOLLOWUP, 8),
         )
         plans[key] = {
             "opening_protocol": 1,
+            **({"evidence_protocol": 2, "expanded_team": team} if enhanced else {}),
             "kind": "research",
             "mode": "live",
             "allow_openai": True,
             "seed": seed,
             "order": list(cases),
-            "campaign_seconds": 25200,
+            "campaign_seconds": campaign_seconds,
             "queues": 3,
             "opening_digest": digest(req),
             "opening_input": 32000,
-            "opening_output": 16384,
-            "opening_seconds": 480,
-            "request_seconds": 600,
+            "opening_output": MAX_OUTPUT,
+            "opening_seconds": opening_timeout,
+            "request_seconds": agent_timeout,
             "effort": "high",
             "catalog": snapshot(models),
             "paid_windows": windows,
@@ -215,13 +262,20 @@ def freeze(models, windows, cases, seed, usd, quota, prices):
             "review_schema": digest([Candidate.model_json_schema(), Report.model_json_schema()]),
             "waves": [list(wave) for wave in TEAM_WAVES],
             "shared_parallel": {ROSTER["glm"]: 1, ROSTER["kimi"]: 2},
-            "worker_parallel": 2,
+            "worker_parallel": 4 if team else 2,
+            **({"model_parallel": {author: 4}} if team else {}),
             "paid_efforts": {PROFESSOR: "max", SOL: "xhigh"},
             "sol_output": SOL_OUTPUT,
         }
     # Kimi's recheck is conditional on winning the single continuation.
-    workers = 1 + sum(
-        task["model"] not in (PROFESSOR, SOL) and slot != "recheck"
+    # Only the owner of the shared continuation can request these checks.
+    conditional = {"recheck"}
+    if team:
+        conditional.update(
+            {"integration/bridge", "integration/countermodel", "integration/postdoc"}
+        )
+    workers = len(conditional) + sum(
+        task["model"] not in (PROFESSOR, SOL) and slot not in conditional
         for m in plans.values()
         for slot, task in m["tasks"].items()
     )
@@ -253,6 +307,154 @@ def distinct_methods(blocker):
     )
 
 
+def recheck(log, slot="opening", *, export=False):
+    """Reparse immutable evidence, without changing a historical decision or run."""
+    log.verify()
+    m = log.manifest
+    if not m.get("opening_protocol") or slot not in ("opening", "draft-0", "draft-1", "draft-2"):
+        raise ProblemError("Expected a Professor-first opening or draft slot")
+    job = m["jobs"][0]
+    question = job["problem"]
+    if digest(question) != job["sha256"]:
+        raise ProblemError("Original question changed")
+    author = m["tasks"]["analyst"]["model"]
+    if author not in {ROSTER[k] for k in ACTIVE}:
+        raise ProblemError("Unexpected author")
+    other = next(ROSTER[k] for k in ACTIVE if ROSTER[k] != author)
+
+    def read(key, mid, prompt):
+        row = log.call(key)
+        if not row or row["status"] != "ok" or row["model"] != mid:
+            raise ProblemError("Missing complete receipt for " + key)
+        request, receipt = log.get(row["request"]), log.get(row["receipt"])
+        messages = request.get("messages")
+        if messages:
+            if (
+                len(messages) != 2
+                or messages[0] != {"role": "system", "content": prompt}
+                or messages[1]["role"] != "user"
+            ):
+                raise ProblemError("Unexpected role packet")
+            body = messages[1]["content"]
+        else:
+            if (
+                key != "opening"
+                or request.get("instructions") != prompt
+                or digest(request) != m["opening_digest"]
+            ):
+                raise ProblemError("Unexpected opening")
+            body = request["input"]
+        if receipt.get("actual") != mid or not receipt["text"].strip():
+            raise ProblemError("Unverified receipt")
+        return body, receipt["text"]
+
+    body, text = read(slot, PROFESSOR if slot == "opening" else author, SOLVE)
+    if json.loads(body).get("original") != question:
+        raise ProblemError("Different original question")
+    candidate = parse_packet(Candidate, text)
+    reviews = []
+    for suffix, mid in (("a", other), ("b", ROSTER["glm"])):
+        payload, reply = read(slot + "/referee_" + suffix, mid, REVIEW)
+        if payload != encode({"original": question, "manuscript": text}):
+            raise ProblemError("Reviewer saw a different packet")
+        report = parse_packet(Report, reply)
+        reviews.append(
+            {
+                "family": family(mid),
+                "statement": digest(question),
+                "candidate": digest(text),
+                "report": report.model_dump(),
+            }
+        )
+    result = {
+        "scope": "Offline reparse only. Original record unchanged. Human and Lean checks unknown.",
+        "slot": slot,
+        "statement": digest(question),
+        "candidate": digest(text),
+        "obligations": len(candidate.obligations),
+        "reports": [
+            {
+                "family": r["family"],
+                "verdict": r["report"]["verdict"],
+                "checks": len(r["report"]["checks"]),
+            }
+            for r in reviews
+        ],
+        "passes_current_gate": milestone(
+            question, text, reviews, {family(author), family(ROSTER["kimi"])}
+        )
+        and not attributed(text),
+        "original_record": log.result("reviewed"),
+    }
+    if export:
+        root = log.path.parent.parent / "rechecks" / log.id / slot
+        write(root / "reviewed-packet.txt", text)
+        save(root / "reports.json", reviews)
+        save(root / "check.json", result)
+        lines = [
+            "# Offline review reconstruction",
+            "",
+            result["scope"],
+            "",
+            f"Current operational gate **{'pass' if result['passes_current_gate'] else 'unresolved'}**",
+            "",
+            f"Recorded approval in the original run **{result['original_record'] or 'none'}**",
+            "",
+            "## Exact question",
+            "",
+            question,
+            "",
+            "## Unverified manuscript",
+            "",
+            candidate.manuscript,
+            "",
+            "## Remaining gap reported by the author",
+            "",
+            candidate.gap,
+            "",
+            "## Next test",
+            "",
+            candidate.test,
+            "",
+            "## Check each obligation",
+            "",
+            "[Exact reviewed bytes](reviewed-packet.txt) · [Parsed reports](reports.json) · [Hashes](check.json)",
+            "",
+        ]
+        for key, obligation in candidate.obligations.items():
+            lines += [
+                "### " + key,
+                "",
+                obligation.statement,
+                "",
+                obligation.hypotheses,
+                "",
+                "Premises • " + (", ".join(obligation.premises) or "none listed"),
+                "",
+                obligation.derivation,
+                "",
+                obligation.locator,
+                "",
+            ]
+            for r in reviews:
+                check = r["report"]["checks"].get(key)
+                lines += [
+                    f"**{r['family']}** · "
+                    + (check["status"] + " — " + check["reason"] if check else "missing"),
+                    "",
+                ]
+        write(root / "index.md", "\n".join(lines))
+        result["export"] = str(root / "index.md")
+    return result
+
+
+def attributed(text):
+    return any(
+        name.casefold() in text.casefold()
+        for name in [*ROSTER.values(), PROFESSOR, SOL, "\\author{", "authored by"]
+    )
+
+
 class Attempt:
     def __init__(self, scheduler, claim):
         self.s = scheduler
@@ -266,8 +468,59 @@ class Attempt:
         self.issues = []
         self.versions = []
         self.review_failure = False
+        self.enhanced = self.s.manifest.get("evidence_protocol") == 2
+        self.expanded = self.s.manifest.get("expanded_team", False)
+        self.brief = None
+        self.coverage = {}
+
+    def parse(self, schema, text):
+        return parse_packet(schema, text) if self.enhanced else schema.model_validate_json(text)
+
+    def evidence(self, slot):
+        """Prefer entire mathematical arguments. No middle deletion inside a proof."""
+        packet = {"original": self.question, "unverified": {}}
+        if self.brief:
+            packet["task_list"] = self.brief
+        if self.coverage:
+            packet["unverified_task_outcomes"] = self.coverage
+        names = list(reversed(self.tasks[slot]["inputs"][1:]))
+        # Preserve the latest baseline, its objections and postdoc tests before background.
+        latest = next((k for k in names if k.startswith("draft-") and "/" not in k), None)
+
+        def tier(k):
+            if k.startswith("attack-") or (latest and k.split("/")[0] == latest):
+                return 0
+            if k.startswith("integration/") or k in {"synthesis", "wave-1", "consult", "recheck"}:
+                return 1
+            if "postdoc" in k or k in {"develop", "strengthen"}:
+                return 2
+            if k.startswith(("opening", "draft-")):
+                return 3
+            return 4
+
+        omitted = {}
+        for name in sorted(names, key=tier):
+            text = self.notes.get(name)
+            if not text or (name == "consult" and self.brief):
+                continue
+            packet["unverified"][name] = text
+            if request_bytes(packet) > 88000:
+                del packet["unverified"][name]
+                omitted[name] = digest(text)
+        self.log.checkpoint(
+            "handoff/" + slot,
+            {
+                "included": {k: digest(v) for k, v in packet["unverified"].items()},
+                "omitted": omitted,
+                "bytes": request_bytes(packet),
+                "tasks": [t["id"] for t in (self.brief or {}).get("tasks", [])],
+            },
+        )
+        return packet
 
     def packet(self, slot):
+        if self.enhanced:
+            return self.evidence(slot)
         # Keep the question whole. Prefer recent work, always retaining opening evidence.
         packet = {"original": self.question, "unverified": {}}
         names = list(reversed(self.tasks[slot]["inputs"][1:]))
@@ -328,7 +581,7 @@ class Attempt:
     async def evaluate(self, slot):
         text = self.notes[slot]
         try:
-            candidate = Candidate.model_validate_json(text)
+            candidate = self.parse(Candidate, text)
         except ValueError:
             self.issues.append(slot + " missing or malformed")
             return False
@@ -338,10 +591,7 @@ class Attempt:
             f"- {slot} ({digest(text)}) | {candidate.intent} | "
             f"{candidate.best} | gap: {candidate.gap} | test: {candidate.test}"
         )
-        if any(
-            name.casefold() in text.casefold()
-            for name in [*ROSTER.values(), PROFESSOR, SOL, "\\author{", "authored by"]
-        ):
+        if attributed(text):
             self.issues.append(slot + " contains attribution")
             return False
         if not candidate.complete(self.question):
@@ -357,7 +607,7 @@ class Attempt:
         reviews = []
         for k, reply in zip(keys, replies, strict=True):
             try:
-                report = Report.model_validate_json(reply)
+                report = self.parse(Report, reply)
             except ValueError:
                 self.review_failure = True
                 self.issues.append(k + " unavailable or malformed")
@@ -392,7 +642,7 @@ class Attempt:
 
     async def continue_blocker(self):
         try:
-            blocker = Blocker.model_validate_json(self.notes["postdoc"])
+            blocker = self.parse(Blocker, self.notes["postdoc"])
         except ValueError:
             return
         if (
@@ -419,8 +669,8 @@ class Attempt:
             if not await sol(phase):
                 return
         try:
-            fresh = Blocker.model_validate_json(
-                await self.call("recheck", dict(self.packet("recheck"), obstruction=value))
+            fresh = self.parse(
+                Blocker, await self.call("recheck", dict(self.packet("recheck"), obstruction=value))
             )
         except ValueError:
             return
@@ -432,8 +682,37 @@ class Attempt:
         ):
             return
         self.log.checkpoint("diagnosis/sol", finding)
-        if await self.call("consult", paid=lambda: self.s.consult(blocker)):
-            await sol("wave-1")
+        prior = None
+        if self.enhanced:
+            prior = {"question": fresh.question, "reassessment": fresh.model_dump()}
+            for k in ("strengthen", "develop"):
+                trial = {**prior, k: self.notes[k]}
+                if request_bytes(self.s.professor_request(blocker, 128000, trial)) <= 96000:
+                    prior = trial
+            self.log.checkpoint("briefing/1", prior)
+        answer = await self.call("consult", paid=lambda: self.s.consult(blocker, prior=prior))
+        if not answer:
+            return
+        if self.enhanced:
+            try:
+                self.brief = professor_task_list(answer)
+            except ProblemError:
+                self.issues.append(
+                    "Malformed consultation. No paid follow-up. Reconstruct locally."
+                )
+                return
+            self.log.checkpoint("consultation/wave-1/tasks", self.brief)
+        await sol("wave-1")
+        if self.expanded:
+            await asyncio.gather(
+                self.call("integration/bridge"), self.call("integration/countermodel")
+            )
+            opinion = await self.call("integration/postdoc")
+            self.coverage = task_coverage(self.brief["tasks"], opinion)
+            missing = [t["id"] for t in self.brief["tasks"] if t["id"] not in self.coverage]
+            self.log.checkpoint("integration/1", {"coverage": self.coverage, "missing": missing})
+            if missing:
+                self.issues.append("No unique postdoc disposition for " + ", ".join(missing))
 
     async def run(self):
         await self.call("opening", paid=self.s.opening)
@@ -443,6 +722,8 @@ class Attempt:
             await asyncio.gather(*(self.call(role) for role in wave))
         await self.call("postdoc")
         await self.continue_blocker()
+        if self.expanded:
+            await self.call("synthesis")
         for i in range(3):
             if i:
                 await self.call(f"attack-{i}")
@@ -502,6 +783,15 @@ class Attempt:
             lines.append(
                 "No structured claim. Reconstruct the first missing inference from the notes below."
             )
+        if self.brief:
+            lines += ["## Expert assignments and unverified checks"]
+            for task in self.brief["tasks"]:
+                entry = self.coverage.get(task["id"])
+                lines += [
+                    task["id"] + " / " + task["question"],
+                    task["expected_evidence"],
+                    encode(entry) if entry else "Missing disposition. Remains open.",
+                ]
         lines += [
             "Human acceptance unrecorded. Lean unchecked. Actual charges unknown.",
             "## Claim history (unverified)",
@@ -581,7 +871,9 @@ async def drive(path, state, plans, client, *, report=None):
         m = plans[key]
         rotation = (random.Random(first["seed"]).randrange(2) + i) % 2
         if m["jobs"][0]["rotation"] != rotation or m["tasks"] != assignments(
-            ROSTER[ACTIVE[rotation]], ROSTER[ACTIVE[1 - rotation]]
+            ROSTER[ACTIVE[rotation]],
+            ROSTER[ACTIVE[1 - rotation]],
+            team=m.get("expanded_team", False),
         ):
             raise ProblemError("Assignment drift")
 

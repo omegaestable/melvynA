@@ -196,6 +196,82 @@ def test_joint_solver_reopens_gap_and_reviews_exact_revision(tmp_path, roster):
         assert len(log.rows()) == before
 
 
+def test_joint_lemma_cannot_close_the_question(tmp_path, roster):
+    from test_swarm import Agents
+    from test_workflows import PASS
+
+    from melvyna import council
+    from melvyna.director import record_candidate
+    from melvyna.providers import Receipt
+    from melvyna.report import export
+
+    cfg = {
+        "institution": True,
+        "continuous": True,
+        "expanded": True,
+        "gap": None,
+        "students": 40,
+        "panels": 2,
+        "parallel": 4,
+    }
+    state = {"config": cfg, "runs": [], "tasks": {}}
+    for model in roster.values():
+        model.supported_reasoning_efforts = ["low"]
+    with closing(Theory(tmp_path)) as graph:
+        graph.inherit()
+        m, _ = prepare(tmp_path, state, roster, graph)
+    policy = m["solution"]
+    packets_seen = []
+
+    class Local(Agents):
+        version = 0
+
+        async def generate(self, payload, **kwargs):
+            system, user = [v["content"] for v in payload["messages"]]
+            if system in (policy["author"], policy["repair"]):
+                self.version += 1
+                text = (
+                    "STATUS: PARTIAL\nBEST: For each integer n, n(n+1) is even.\n"
+                    "DERIVATION: One of two consecutive integers is even, so their product is even.\n"
+                    "GAP: Divisibility by the other primes is unresolved.\n"
+                    f"TEST: Check the valuation for the prime numbered {self.version}."
+                )
+            elif system == policy["breakthrough"]:
+                text = "Test the next larger prime."
+            elif "VERDICT:" in system:
+                assert "standalone" in system
+                packets_seen.append(json.loads(user))
+                text = PASS
+            else:
+                return await super().generate(payload, **kwargs)
+            return Receipt(status="ok", actual=payload["model"], text=text)
+
+    with closing(Journal.create(m, tmp_path)) as log, closing(Theory(tmp_path)) as graph:
+        for _ in range(2):
+            asyncio.run(council.run(Scheduler(log, Local())))
+        log.verify()
+        name = m["jobs"][0]["id"]
+        body, lemma = log.result("result/" + name), log.result("lemma/" + name)
+        assert body["status"] == "partial" and not body["closed"] and body["version"] == 3
+        assert (
+            lemma["standalone_pass"] and not lemma["closed"] and not log.call(name + "/3/referee_a")
+        )
+        assert packets_seen == [{"original": council.ERDOS_200, "manuscript": lemma["text"]}] * 2
+        record_candidate(state, log)
+        assert not state.get("candidate")
+        graph.ingest(log)
+        items = [r for r in graph._records.values() if r["source"].startswith(log.id + "/")]
+        verified = [r for r in items if r["status"] == "blind-reviewed"]
+        assert len(verified) == 1 and verified[0]["kind"] == "lemma"
+        assert "/2/repair#" in verified[0]["source"]
+        assert (
+            verified[0]["gap"] == lemma["gap"] and verified[0]["derivation"] == lemma["derivation"]
+        )
+        report = export(log)
+        assert "Local lemma only" in report.read_text("utf8")
+        assert set(json.loads((report.parent / "summary.json").read_bytes())["jobs"]) == {name}
+
+
 def test_two_stage_primorial_reduction():
     # For each nonzero step residue, at least two multiples are forced
     # through half the length. Beyond that use the size of the step.

@@ -1,5 +1,6 @@
 # Documentation
 
+- [Operator guide and research handoff](operations.md) and [matched benchmark ladder](evaluation.md#matched-benchmark-ladder)
 - [Runner and authorization](runner.md), [provider guide](open-math-os.md) and [current checks](validation.md)
 - [Research workflow](research.md), [evaluation protocol](evaluation.md) and [paired control](../examples/olympiad/README.md)
 - [Professor-first migration](professor-first.md) and [original build plan](plan.md)

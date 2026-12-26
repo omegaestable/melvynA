@@ -102,10 +102,12 @@ def prepare(path, state, models, graph):
                 if parent.manifest.get("joint_research"):
                     job["research_memory"]["team_findings"] = packets.shared_cards(parent)
                     joint = state.get("synthesis", {})
-                    if joint.get("source") == parent.id and joint.get("unverified_notes"):
-                        job["research_memory"]["unverified_synthesis"] = joint["unverified_notes"][
-                            0
-                        ]
+                    if (
+                        joint.get("source") == parent.id
+                        and joint.get("unverified_native")
+                        and joint.get("contributor") == mid == ROSTER["deepseek"]
+                    ):
+                        job["research_memory"]["unverified_synthesis"] = joint["unverified_native"]
                 job["research_memory"]["student_developments"] = {
                     k: v["text"] for k, v in notes.items()
                 }
@@ -127,12 +129,13 @@ def prepare(path, state, models, graph):
     m = next_council(models, state)
     for job in m["jobs"]:
         job["isolated"] = False
-    # Alternate named assignments with the curated backlog so neither can starve.
-    if m["swarm"]["index"] % 2:
+    # Each author family gets both kinds of work in every four-pair cycle.
+    if m["swarm"]["index"] % 4 in (1, 2):
         threads.assign(state, graph, m)
     if not packets.freeze(m, state, graph):
         return None, "exhausted"
     m["joint_research"] = True
+    m["lemma_review"] = True
     m["solution"] = policy()
     m["policy"] = "Both teams share evidence. Rotate their common author family across cycles."
     for job in m["jobs"]:
@@ -264,7 +267,8 @@ async def direct(path, state, client, models):
                 and item["stage"] == "council"
                 and state["status"] == "running"
                 and item["contributions"]
-                and state["deadline"] - time.time() > 2600
+                and state["deadline"] - time.time() > 2850
+                and done.manifest["pool"][done.manifest["swarm"]["index"] % 2] == ROSTER["deepseek"]
             ):
                 from .synthesis import run as synthesize
 

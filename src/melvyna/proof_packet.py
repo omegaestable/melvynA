@@ -1,5 +1,6 @@
 """Closed-book operational gate. No claim of semantic or formal verification."""
 
+import json
 import re
 from graphlib import TopologicalSorter
 from typing import Annotated, Literal
@@ -41,6 +42,24 @@ with any missing or unsupported step. Do not suggest new proof routes."""
 )
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Evidence = Annotated[str, StringConstraints(strip_whitespace=True, min_length=24)]
+
+
+def parse_packet(schema, text):
+    """Accept one JSON value, optionally fenced. Never edit the recorded manuscript."""
+    fence = re.fullmatch(
+        r"\s*```(?:json)?[ \t]*\r?\n(.*?)\r?\n```\s*", text, re.IGNORECASE | re.DOTALL
+    )
+
+    def unique(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key.strip() != key or key in obj:
+                raise ValueError("Ambiguous structured key")
+            obj[key] = value
+        return obj
+
+    value = json.loads(fence[1] if fence else text, object_pairs_hook=unique)
+    return schema.model_validate(value, strict=True)
 
 
 class Obligation(Record):
@@ -121,7 +140,7 @@ class Report(Record):
 
 
 def milestone(question, text, reviews, excluded):
-    candidate = Candidate.model_validate_json(text)
+    candidate = parse_packet(Candidate, text)
     return (
         candidate.complete(question)
         and len(reviews) == 2

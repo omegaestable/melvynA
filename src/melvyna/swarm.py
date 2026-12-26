@@ -349,6 +349,9 @@ def observe(log, state):
     for job in log.manifest["jobs"]:
         key = job["id"]
         result = log.result("result/" + key) or {}
+        local = log.result("lemma/" + key) or {}
+        if local.get("parent") == result.get("sha256") and local.get("standalone_pass"):
+            result = local
         candidate = digest(result.get("text", ""))
         if result.get("standalone_pass") and candidate not in seen:
             fresh = True

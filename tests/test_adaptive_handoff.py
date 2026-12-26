@@ -51,7 +51,8 @@ def test_long_proposal_reaches_students_and_kimi(roster, tmp_path, split):
     m = adaptive(roster, tmp_path)
     if split:
         author = m["jobs"][0]["seats"]["author"]
-        m["catalog"][author]["context_window"] = m["limits"]["output"] + 27000
+        # This worker can fit only one part even after the output is clamped.
+        m["catalog"][author]["context_window"] = 36000
     brief = derivation()
     answer = Receipt(status="ok", actual=PROFESSOR, text=json.dumps(brief))
     with closing(Journal.create(m, tmp_path)) as log:

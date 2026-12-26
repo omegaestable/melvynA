@@ -94,6 +94,11 @@ def select_cases(cases, count, seed):
     return {key: cases[key] for key in random.Random(seed).sample(sorted(cases), count)}
 
 
+def batch_three(cases):
+    """All ten corrected questions in source order, independent of a random sample."""
+    return {key: cases[key] for key in (f"B3-prob-{i:03}" for i in range(1, 11))}
+
+
 def plan(models, data, key, question, index, *, legacy_joint=False):
     m = council.plan(models, data, hyperfield=True, expanded=True)
     swarm.configure(m, {"students": 40, "panels": 2, "parallel": 12}, index, {})
@@ -134,6 +139,7 @@ def plan(models, data, key, question, index, *, legacy_joint=False):
         integration_seconds=480,
         author_seconds=330,
         export_seconds=30,
+        output=24576,
         draft_review_output=24576,
     )
     return m
@@ -383,12 +389,21 @@ def evaluate(path, state, scores):
 
 
 async def main(args):
+    batch3 = getattr(args, "batch3", False)
+    if batch3 and (
+        args.resume or args.sample_size is not None or args.seed is not None or not args.full
+    ):
+        raise ProblemError("--batch3 selects a new full campaign without a random draw")
     if args.grades and (not args.resume or args.live):
         raise ProblemError("Grade offline with --resume ID --grades FILE")
     if args.resume and not re.fullmatch("[0-9a-f]{16}", args.resume):
         raise ProblemError("Invalid campaign ID")
-    if args.resume and (args.sample_size is not None or args.seed is not None):
+    if args.resume and (
+        args.sample_size is not None or args.seed is not None or getattr(args, "team", False)
+    ):
         raise ProblemError("Resume uses the original sample and seed")
+    if getattr(args, "team", False) and not args.full:
+        raise ProblemError("--team requires a new full campaign")
     if args.seed is not None and args.sample_size is None:
         raise ProblemError("--seed requires --sample-size")
     path = ROOT / (args.resume or uuid.uuid4().hex[:16])
@@ -461,9 +476,16 @@ async def main(args):
         initial = json.loads((path / "state.json").read_text(encoding="utf8"))
         sample = initial.get("sample")
         if sample:
-            cases = select_cases(cases, len(sample["cases"]), sample["seed"])
+            cases = (
+                batch_three(cases)
+                if sample.get("batch") == 3
+                else select_cases(cases, len(sample["cases"]), sample["seed"])
+            )
             if list(cases) != sample["cases"] or set(cases) != set(initial["cases"]):
                 raise ProblemError("Frozen sample changed")
+    elif batch3:
+        cases = batch_three(cases)
+        sample = {"batch": 3, "seed": 0, "cases": list(cases)}
     elif args.sample_size is not None:
         seed = args.seed if args.seed is not None else secrets.randbits(64)
         cases = select_cases(cases, args.sample_size, seed)
@@ -471,7 +493,7 @@ async def main(args):
     if sample:
         print("Sample seed", sample["seed"], "cases", ", ".join(cases), flush=True)
     count = len(cases)
-    async with Client() as client:
+    async with Client(timeout=900 if args.full else 360) as client:
         models = await client.discover()
         modern = args.full and (not args.resume or initial.get("opening_protocol") == 1)
         if args.resume and bool(initial.get("openai_cap_usd")) != args.full:
@@ -482,8 +504,26 @@ async def main(args):
 
             windows = await client.discover_paid([SOL, PROFESSOR])
             routing = sample["seed"] if sample else 0
+            saved = (
+                next(iter(json.loads((path / "plans.json").read_bytes()).values()))
+                if args.resume
+                else {}
+            )
             plans = campaign.freeze(
-                models, windows, cases, routing, args.usd, args.project_calls, args.confirm_prices
+                models,
+                windows,
+                cases,
+                routing,
+                args.usd,
+                args.project_calls,
+                args.confirm_prices,
+                team=saved.get("expanded_team", getattr(args, "team", False)),
+                enhanced=not args.resume or saved.get("evidence_protocol") == 2,
+                opening_timeout=saved.get("opening_seconds", 1500),
+                agent_timeout=saved.get("request_seconds", 900),
+                case_seconds=saved.get("limits", {}).get(
+                    "seconds", min(5400, 25200 // ((count + 2) // 3) - 30)
+                ),
             )
             first = next(iter(plans.values()))
             print(
@@ -493,6 +533,8 @@ async def main(args):
                 first["worker_ceiling"],
                 "routing seed",
                 routing,
+                "seconds per case",
+                first["limits"]["seconds"],
             )
             if args.live and not args.allow_openai:
                 raise ProblemError("Explicit OpenAI authorization required")
@@ -584,6 +626,9 @@ if __name__ == "__main__":
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--resume")
     parser.add_argument(
+        "--batch3", action="store_true", help="All ten corrected Batch 3 questions in order"
+    )
+    parser.add_argument(
         "--sample-size", type=int, help="Sample without replacement from all 30 questions"
     )
     parser.add_argument(
@@ -601,6 +646,11 @@ if __name__ == "__main__":
         "--direct", dest="full", action="store_false", help="Historical isolated comparison only"
     )
     parser.add_argument("--allow-openai", action="store_true")
+    parser.add_argument(
+        "--team",
+        action="store_true",
+        help="Add a synthesizer per case and two tests plus Kimi for the sole follow-up",
+    )
     parser.add_argument(
         "--usd",
         type=float,

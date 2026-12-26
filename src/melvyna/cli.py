@@ -29,7 +29,17 @@ from .evaluation import (
     validate_plan,
 )
 from .providers import ACTIVE as TEAM
-from .providers import COUNCIL, LEGACY_MUSE, PROFESSOR_MAX, REFEREE, ROSTER, SOL, SOL_OUTPUT, Client
+from .providers import (
+    COUNCIL,
+    LEGACY_MUSE,
+    MAX_OUTPUT,
+    PROFESSOR_MAX,
+    REFEREE,
+    ROSTER,
+    SOL,
+    SOL_OUTPUT,
+    Client,
+)
 from .report import export, local_usage, progress
 from .scheduler import Scheduler, limits, snapshot
 from .storage import HOME, Journal, digest, safe_input, save
@@ -82,12 +92,33 @@ def parser():
     )
     platform.add_argument("--team", default="Costa Rica")
     platform.add_argument("--project", default="melvynA")
-    platform.add_argument(
+    discovery = platform.add_mutually_exclusive_group()
+    discovery.add_argument(
         "--usage", action="store_true", help="Show team-wide five-hour and weekly usage"
+    )
+    discovery.add_argument(
+        "--capacity",
+        action="store_true",
+        help="Check VM and private project limits without waking or changing them",
     )
     doctor = sub.add_parser("doctor", help="Check local prerequisites without reading keys")
     doctor.add_argument("--offline", action="store_true")
     sub.add_parser("demo", help="Offline proof audit with two scripted controls")
+    sub.add_parser(
+        "history", help="Offline run failures, outcomes, assignments and native activity"
+    )
+    check_reviews = sub.add_parser(
+        "recheck", help="Reparse a recorded Professor-first review pair offline"
+    )
+    check_reviews.add_argument("id")
+    check_reviews.add_argument(
+        "--export",
+        action="store_true",
+        help="Write a separate private inspection copy under .melvyn/rechecks",
+    )
+    check_reviews.add_argument(
+        "--slot", default="opening", choices=("opening", "draft-0", "draft-1", "draft-2")
+    )
     sub.add_parser(
         "usage", help="Read local live request counts, tokens and latency without a network call"
     )
@@ -114,7 +145,30 @@ def parser():
     solve.add_argument("--effort", default="high")
     solve.add_argument("--blocker", type=Path, help="Qualified hard obstruction for Kimi")
     solve.add_argument(
+        "--from-ultramath",
+        metavar="TRIAL",
+        help="Test one finished same-question DeepSeek swarm lead with --team",
+    )
+    solve.add_argument(
+        "--team",
+        action="store_true",
+        help="Add six mathematical specialists and one checked editorial pass",
+    )
+    solve.add_argument(
         "--live", action="store_true", help="Dispatch the previewed research workflow"
+    )
+    ultra = sub.add_parser("ultramath", help="Preview one private native research swarm")
+    ultra.add_argument("problem", type=Path)
+    ultra.add_argument("--members", type=int, default=8)
+    ultra.add_argument("--minutes", type=int, default=10)
+    ultra.add_argument(
+        "--startup-seconds",
+        type=int,
+        default=0,
+        help="Extra observation time for a reported swarm start, up to 600 seconds",
+    )
+    ultra.add_argument(
+        "--live", action="store_true", help="Create a private project and request a swarm"
     )
     q = sub.add_parser("run")
     q.add_argument("task", choices=TASKS)
@@ -220,6 +274,28 @@ def parser():
         help="USD per million tokens, conservative upper bounds",
     )
     subbench = sub.add_parser("bench").add_subparsers(dest="action", required=True)
+    match = subbench.add_parser(
+        "match", help="Prepare or score a private matched comparison offline"
+    )
+    source = match.add_mutually_exclusive_group(required=True)
+    source.add_argument("--manifest", type=Path, help="Frozen ProverBench screen")
+    source.add_argument("--batch3", action="store_true", help="Corrected First Proof Batch 3")
+    match.add_argument("--run", help="Ladder journal or Professor-first parent campaign")
+    match.add_argument("--native", nargs="+", default=[], metavar="TRIAL")
+    match.add_argument("--members", type=int, default=8)
+    match.add_argument("--minutes", type=int, default=10)
+    match.add_argument("--startup-seconds", type=int, default=0)
+    match.add_argument("--grades", nargs=2, type=Path, metavar=("FIRST", "SECOND"))
+    ladder = subbench.add_parser("ladder", help="Freeze matched ProverBench standard/team solves")
+    ladder.add_argument(
+        "--fetch", action="store_true", help="Verify and project pinned source on first use"
+    )
+    ladder.add_argument("--level", choices=("ugd", "qe"), default="qe")
+    ladder.add_argument("--split", choices=("screen", "holdout"), default="screen")
+    ladder.add_argument("--count", type=int, choices=range(1, 9), default=2)
+    ladder.add_argument("--seed", type=int, default=42)
+    ladder.add_argument("--effort", choices=("low", "high"), default="high")
+    ladder.add_argument("--out", type=Path, default=HOME / "ladder.json")
     rotate = subbench.add_parser("rotations", help="Print balanced specialist assignments offline")
     rotate.add_argument("--seed", type=int, default=20261221)
     rotate.add_argument("--checker", choices=TEAM, required=True)
@@ -504,7 +580,7 @@ def research_manifest(args, models):
         "catalog": snapshot(models),
         "effort": effort,
         "effort_choice": effort_choice,
-        "limits": limits(9, output=24576) if args.task == "research" else limits(2),
+        "limits": limits(9) if args.task == "research" else limits(2),
         "allow_openai": False,
     }
     if args.task == "formalize" and args.header:
@@ -515,12 +591,12 @@ def research_manifest(args, models):
         m["workshop_parent"] = parent
         if args.task == "audit":
             m.update(quick=True, roles=prompt_digest("audit", quick=True))
-            m["limits"]["output"] = 24576
+            m["limits"]["output"] = MAX_OUTPUT
         elif args.price_ceiling:
             # Reuse two notes. Without a consultation give two students Kimi's new tasks.
             m["limits"]["calls"] -= 2
     if args.quick:
-        m.update(quick=True, limits=limits(3, 1200, 8192, 300))
+        m.update(quick=True, limits=limits(3, 1200, MAX_OUTPUT, 300))
     if args.arxiv_query is not None:
         job["arxiv_query"] = safe_input(args.arxiv_query.strip())
     if args.task == "research" and not args.quick and (sources or args.arxiv_query):
@@ -644,6 +720,7 @@ def research_manifest(args, models):
         from .solution import configure
 
         configure(m)
+        m["review_format"] = 2
     return safe_input(m)
 
 
@@ -660,13 +737,17 @@ def score(args):
         scores = {r["id"]: r["scores"] for r in entries}
         summary = json.loads((root / "summary.json").read_bytes())
         jobs = summary["jobs"].values()
-        ids = {j["anonymous_id"] for j in jobs if j["status"] != "blocked"}
+        ids = {j["anonymous_id"] for j in jobs if j["status"] not in ("blocked", "blank")}
         if (
             len(entries) != len(scores)
             or ids != set(scores)
             or any(j["status"] == "pending" for j in jobs)
         ):
             raise ProblemError("Grades must match the completed blind bundle")
+        if log.manifest.get("suite") == "proverbench" and any(
+            not isinstance(v, list) or len(v) == 1 for v in scores.values()
+        ):
+            raise ProblemError("Supply two independent human grades per paper or an empty list")
         out = grade([{**j, "scores": scores.get(j["anonymous_id"], [])} for j in jobs])
         save(root / "human-grades.json", entries)
         export(log)
@@ -694,6 +775,48 @@ async def run_log(log, client):
 
 
 async def dispatch(a):
+    if a.command == "recheck":
+        from contextlib import closing
+
+        from .campaign import recheck
+
+        with closing(Journal(a.id)) as log:
+            print(json.dumps(recheck(log, a.slot, export=a.export), indent=2))
+        return
+    if a.command == "ultramath":
+        from .native import question_packet, startup_allowance, swarm_request, wave
+        from .platform import status
+
+        packet = question_packet(file_text(a.problem))
+        request = swarm_request(packet, a.members, a.minutes)
+        startup = startup_allowance(a.startup_seconds)
+        catalog = await status()
+        if (
+            catalog["ultramath_swarm"]["deepseek"] != "offered"
+            or (catalog["max_subagents"] or 0) < a.members
+        ):
+            raise ProblemError("DeepSeek native route or requested member count unavailable")
+        print(
+            "One private project. Platform quota separate. Requested members",
+            a.members,
+            "minutes",
+            a.minutes,
+            "maximum observation seconds",
+            a.minutes * 60 + 180 + startup,
+            "packet",
+            digest(request),
+            flush=True,
+        )
+        if a.live:
+            print(
+                await wave([packet], members=a.members, minutes=a.minutes, startup_seconds=startup)
+            )
+        return
+    if a.command == "history":
+        from .history import history
+
+        print(json.dumps(history(), indent=2))
+        return
     if a.command == "reconcile":
         from .reconciliation import reconcile
 
@@ -724,7 +847,10 @@ async def dispatch(a):
 
         print(
             json.dumps(
-                await status(team_name=a.team, project_name=a.project, usage=a.usage), indent=2
+                await status(
+                    team_name=a.team, project_name=a.project, usage=a.usage, capacity=a.capacity
+                ),
+                indent=2,
             )
         )
         return
@@ -768,6 +894,12 @@ async def dispatch(a):
         save(a.out, {"query": a.query, "leads": arxiv_search(a.query, a.count)})
         print(a.out)
         return
+    if a.command == "bench" and a.action == "match":
+        from .matching import compare
+
+        wrapper = json.loads(file_text(a.manifest)) if a.manifest else None
+        grades = [json.loads(file_text(p)) for p in a.grades or []]
+        return compare(wrapper, a.run, a.native, a.members, a.minutes, grades, a.startup_seconds)
     if a.command == "bench" and a.action == "rotations":
         roster = list(TEAM)
         if a.checker not in roster:
@@ -809,14 +941,20 @@ async def dispatch(a):
         if log.manifest.get("allow_openai") and not a.allow_openai:
             log.close()
             raise ProblemError("Resuming mixed research requires --allow-openai")
-        async with Client() as c:
+        async with Client(timeout=600 if log.manifest.get("solution") else 360) as c:
             if snapshot(await c.discover()) != log.manifest["catalog"]:
                 log.close()
                 raise ProblemError("Catalog changed. Cannot resume with different assignments.")
             if log.manifest.get("sol"):
                 await c.discover_sol()
             return await run_log(log, c)
-    async with Client() as c:
+    wrapper = (
+        json.loads(a.manifest.read_bytes()) if a.command == "bench" and a.action == "run" else None
+    )
+    long_workers = a.command == "solve" or (
+        wrapper and wrapper["plan"].get("suite") == "proverbench"
+    )
+    async with Client(timeout=600 if long_workers else 360) as c:
         models = await c.discover()
         save(HOME / "catalog.json", snapshot(models))
         if a.command == "catalog":
@@ -880,12 +1018,29 @@ async def dispatch(a):
             from .solution import configure
 
             configure(manifest)
+            manifest["review_format"] = 2
             manifest["explain"] = False
             manifest["limits"]["calls"] -= 1
+            if a.team:
+                from .team import expand
+
+                expand(manifest)
+            if a.from_ultramath:
+                from .native import research_lead
+
+                if not a.team:
+                    raise ProblemError("--from-ultramath requires --team")
+                job = manifest["jobs"][0]
+                lead = research_lead(a.from_ultramath, job["problem"], job["seats"]["author"])
+                manifest["native_lead"] = lead
+                print("Unverified native lead", lead["trial"], lead["receipt"], flush=True)
             print(
                 "Solve",
                 manifest["jobs"][0]["sha256"],
                 manifest["jobs"][0]["seats"],
+                list(manifest.get("team", {})),
+                "plan",
+                digest(manifest),
                 manifest["limits"],
                 flush=True,
             )
@@ -896,6 +1051,21 @@ async def dispatch(a):
             if manifest.get("sol"):
                 await c.discover_sol()
             await run_log(Journal.create(manifest), c)
+        elif a.action == "ladder":
+            from . import ladder
+
+            plan = ladder.plan(
+                models,
+                ladder.statements(fetch=a.fetch),
+                level=a.level,
+                split=a.split,
+                count=a.count,
+                seed=a.seed,
+                effort=a.effort,
+            )
+            freeze(plan, a.out)
+            print(a.out, digest(plan), plan["selection"], plan["limits"])
+            print("Matched cases", [job["case"] for job in plan["jobs"][::2]])
         elif a.action == "plan":
             plan = make_plan(
                 models,
@@ -912,9 +1082,14 @@ async def dispatch(a):
             freeze(plan, a.out)
             print(a.out, digest(plan), plan["comparison"], plan["limits"])
         elif a.action == "run":
-            plan = validate_plan(a.manifest, models, source_files())
-            if plan["version"] not in (6, 7, 8):
-                raise ProblemError("Historical benchmark roster. Create a new plan.")
+            if wrapper["plan"].get("suite") == "proverbench":
+                from . import ladder
+
+                plan = ladder.validate(wrapper, models, ladder.statements())
+            else:
+                plan = validate_plan(a.manifest, models, source_files())
+                if plan["version"] not in (6, 7, 8):
+                    raise ProblemError("Historical benchmark roster. Create a new plan.")
             await run_log(Journal.create(plan), c)
 
 
