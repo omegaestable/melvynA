@@ -8,7 +8,49 @@ ruff check src tests examples
 ruff format --check src tests examples
 ~~~
 
-## Focused Erdős 200 campaign · 27 December 2026
+## Erdős 200 expert routing · 27 December 2026
+
+Read the [campaign audit](erdos-200-expert-audit.md) for the mathematical
+result, interrupted calls and costs. These checks were offline. The full
+rehearsal with `FIRSTPROOF_REHEARSE=1` passed 304 tests. The subsequent
+default suite passed 302 and skipped the two opt-in rehearsals. The final
+45 focused regressions passed, including a scripted exchange with sectioned
+Sol and Astra requests through report export. These counts overlap.
+Ruff checks and formatting passed. The tests use synthetic provider replies. They cannot
+establish actual delivery, price, review quality or a gain in the theorem.
+
+The new [protocol tests](../tests/test_expert_protocol.py) cover an
+interleaved council, both Kimi checks, both development calls, the Astra
+gate, budget protection, supervision replay, an interrupted receipt, wrong
+model, malformed advice, a smaller window, explicit repeat handling and a
+targeted definition repair. The repair fixture uses 26 of 27 seats, keeps
+the first review and requires two new reports on identical revised bytes.
+Changing just the next test earns no new reports.
+
+With the private journals present, `python examples/erdos200/replay_escalations.py`
+reclassifies six finished manuscripts and reconstructs three blocked
+requests. All three fit within their 96,000-byte input ceilings. The replay
+reads the old records without changing their decisions. Two three-council
+projections gave initial Sol requests of 73,982 and 73,137 bytes. Two
+synthetic 8,000-byte ASCII attempts in each synthesis yielded 90,204 and
+89,359 bytes. Larger replies and extra escaping can still exceed the limit.
+Against the paused graph a fresh ten-pair plan preserved 18 open tasks,
+deferred 17 and retained the restricted high-conductor assignment. Reusing
+the historical opening inputs with the new grouping check took 29,260 bytes
+including the allowance. This sizing check generated no new opening.
+
+Two independent offline readers received the original question and the same
+[grouping proof](erdos-200-grouping.md), raw SHA-256
+`794e7457751a95de24c9d75ea2ce1d49371995620af06c9c9ac5f74b784f2ba3`.
+Both found no gap in the scoped equivalence or its band example. The private
+reports are under `.melvyn/audits/13037b0aee714705/grouping-review-{a,b}.md`.
+These assessments are outside the campaign's two-family review gate. An
+exact rational regression checks the finite twisted product and the loss
+factor for every subset of five primes. Neither the weighted-filter claim
+nor the full problem received a certificate. No TeX or Lean check ran on
+this Markdown argument.
+
+## Earlier focused Erdős 200 campaign · 27 December 2026
 
 Offline only. The full rehearsal passed 283 tests before the final agenda
 changes. The subsequent campaign regression run passed 58 tests. The final

@@ -292,7 +292,7 @@ intact. Mixed campaigns still require their original provider authorization.
 
 Run `.\erdos-six-hours.cmd` for a credential-free preview. Add `--live` after checking quota and rates. This runs for up to six hours with no Astra opening, a $50 OpenAI cap, $38 for up to four qualified Astra waves and $12 for Sol. Open Math OS quota is separate. The process can run without Codex. Keep the terminal open and the machine awake.
 
-### Professor-first Erd?s 200
+### Professor-first Erdős 200
 
 Use the continuous launcher for a new indefinite campaign. The first command previews the plan. The second authorizes the live run. Use the third only to resume the saved campaign after interruption.
 
@@ -302,11 +302,31 @@ Use the continuous launcher for a new indefinite campaign. The first command pre
 .\.venv\Scripts\melvyna.exe autonomous --resume CAMPAIGN --allow-openai --live
 ```
 
-The launcher sets `--professor-first --until-stopped`, 20 panels, parallelism 10, the weighted blocker and a $100 total OpenAI cap. It uses $16/$60 for Astra and $4/$15 for Sol per million input/output tokens. Check [Standard rates](https://developers.openai.com/api/docs/pricing) and any project premiums before launch. Discovery cannot verify prices or balances. Private Platform projects are optional and off in both launchers.
+The launcher sets `--professor-first --until-stopped --sol-supervision`, 20 panels, parallelism 10, the weighted blocker and a $100 total OpenAI cap. It uses $16/$60 for Astra and $4/$15 for Sol per million input/output tokens. Check [Standard rates](https://developers.openai.com/api/docs/pricing) and any project premiums before launch. Discovery cannot verify prices or balances. Private Platform projects are optional and off in both launchers.
 
 The opening reserves $8.192 for 32,000 input units and up to 128,000 output tokens. New continuous runs freeze the [scope audit](erdos-200-campaign-audit.md), source summaries, exact endpoint counts, a public arXiv metadata refresh and local graph evidence before inference. The search sends a fixed public query only. Abstracts are unverified leads. A search failure leaves the curated brief available. Inspect `research-memory.json` and `opening-research.json` under the campaign ID. An oversized refresh is omitted from the opening first. First Proof stays closed-book.
 
 The first inference sends the exact question and the brief to GPT-6.3 Astra at max. Two blind referees check a complete proposal. An interrupted opening retains its reservation and cannot be repurchased on resume. The $100 plan allows up to seven further Astra calls at $9.216 and 27 Sol calls at $0.984. A full exchange uses two Sol attempts, a fresh Kimi check, one eligible Astra call and up to one Sol follow-up. The scheduler protects still-affordable full waves. Reservations are never recycled from usage estimates.
+
+The launcher opts into **Sol supervision** for new focused campaigns.
+After three completed councils with manuscripts, Sol makes two independent
+attempts on the mathematical record and a third call compares them. The record
+contains the question, elementary bound, principal tests, available propositions
+and structured Kimi findings. Neither attempt sees the other. The synthesis
+records the strongest surviving claim, overlapping work, gap, priority and
+next test. The latest gap and test per route may enter later research as
+unverified advice. Sol cannot close or promote a task, vote, or authorize Astra.
+
+Each batch needs $2.952 of surplus after protecting all affordable full
+exchanges. At these ceilings the opening, seven full exchanges and two
+batches cost at most $99.272. Six completed councils can therefore get six
+additional Sol calls. With one qualifying exchange that reaches Astra, this
+would give eight Sol calls before the optional ninth follow-up, compared
+with two in the [interrupted campaign](erdos-200-expert-audit.md). Sol
+attempts that do not reach Astra can reduce the number of affordable batches.
+Pending paid receipts prevent new supervision. Its three calls are serialized
+and journaled. An unusable attempt stops that batch. An invalid synthesis
+changes no priority. A resume retains its original policy and budget.
 
 There is no campaign deadline or local inference timeout in this preset. An explicit `--request-seconds` with `--until-stopped` sets a per-call limit. A timeout after dispatch can leave an unknown charge. Provider limits, a reviewed root candidate, five foreground councils without new contributions, exhausted obligations or unavailable providers can still stop work. Ctrl+C pauses the campaign. Resume the parent only. Starting the launcher again creates a new campaign and a new budget. The cap does not auto-renew. Worker research can continue after the OpenAI allocation is spent.
 
@@ -316,15 +336,44 @@ Without `--students`, each side starts one Kimi mathematical attempt alongside f
 
 #### Focused mathematical agenda
 
-New focused campaigns freeze math protocol 2. A ten-pair cycle gives six pairs to direct proof work, two to challenging premises and two to independent routes. Each author family gets three, one and one respectively. The first pair attacks the opening's unresolved implication when available. Four positions first draw from eligible Professor assignments. Empty positions return to a short list of exact obligations, including the [fixed-step estimate](erdos-200-signed.md), the positive multiplier criterion, hostile steps and a prime construction. Less visited targets get priority within each mode. The two sides share one acceptance test and use different questions. A returning family gets its full prior draft, objections and the previous test when available.
+New focused campaigns freeze math protocol 2 and expert protocol 1. In each
+ten-pair cycle the two author families each take two [fixed-step signed
+tests](erdos-200-signed.md), two independent arithmetic rigidity attempts
+and one challenge. The first fixed-step slot takes the opening crux when
+available. Challenges first draw from eligible Professor assignments and
+otherwise test [cancellation across supports](erdos-200-grouping.md).
+Both sides share an acceptance test and use different questions. A returning
+family gets its prior draft, objections and previous test when available.
+The wide layout, frozen proof pairs and earlier manifests retain their agendas.
 
 The Kimi questions in `followups.json` are proposed tests. They do not create assignments. Each Professor prompt asks for a single priority with complementary proof and counterexample work. The exchange dossier uses two specific failed arguments and a countertest from a completed Kimi attempt and a response on that same side. The historical weighted blocker cannot substitute for those attempts. Repetition, missing coverage, unclassified partial work and missing evidence prevent automatic escalation. A new Kimi diagnosis must still confirm a hard blocker before paid work. Repeated mathematical questions cannot purchase a fresh exchange in this mode.
 
+The foreground director considers every completed council once, including
+work completed during an exchange. A temporary paid-provider outage holds
+the nomination. Creating an exchange links it back to the source council.
+With Sol enabled, both development calls must succeed and a second Kimi
+attempt on their arguments must confirm the blocker before Astra. The single
+opening has its own authorization. No council can dispatch Astra directly.
+
 Whole successful notes are interleaved by role and side under the receiving model's request limit. The manuscript, objections and proof packet take priority. Check `notes/<slot>` for included slots and hashes of omitted notes. Returned cards still identify their receipts and exact source offsets. The author identifies the mathematical change inside DERIVATION using `DELTA: PROOF`, `REFUTATION`, `REDUCTION` or `REPEAT` and a reason. A repeat or a previously seen proposition and derivation with only reporting changes skips optional lemma review. This comparison cannot detect every paraphrase. Complete candidates keep the full review path.
 
-Read `mathematical_work` in `progress.json` for priorities, unverified author claims, scoped lemma passes and counts of attempted and untouched open assignments. Inspect `obligations.json` and `mathematics.md` for the actual arguments, receipts, failures and tests. An assignment can remain open after useful work. Neither a label nor a response count establishes a mathematical advance.
+Read `mathematical_work.principal_routes` in `progress.json` alongside the
+assignment counts. The opening crux and independent tests can have no inherited
+assignment ID. `nominations` shows each decision or wait reason, `supervision`
+shows batch outcomes, and `pending_consultations` lists qualified exchanges
+without an Astra dispatch. A pending entry is an inspection record with no
+automatic retry. Check `obligations.json` and `mathematics.md` for the actual
+arguments, receipts, failures and tests. Neither a label nor a response count
+establishes a mathematical advance.
 
 For timed runs the minimum council window is 1,890 seconds, including 480 for integration, 300 for drafting, 900 for review and 30 for export. After a third partial draft, unused review slots can check a separable lemma. A vote on that lemma leaves the parent open.
+
+The four required partial headings may stand alone or end in a colon.
+Only a formatting-only article wrapper may surround them. The manuscript
+and complete-candidate rules are unchanged. A reported missing definition
+can trigger one targeted repair within the existing 27 calls if three seats
+remain after the two lemma reports. A changed argument receives two fresh
+blind reports. The initial review stays private and its votes cannot carry over.
 
 Run `melvyna endpoint-scan` for the exact local control. The older rotation included 88 finite covering tests, comparing two bins per pair. For each unit class it checks proper factors through both the square and eighth-power cutoffs. This differs from testing divisibility alone when a term equals the tested prime.
 
@@ -398,11 +447,13 @@ uniform truncation, the slab cover, the restricted signed estimate and its
 rough-integer countertest. Each annotation requires a match to the source
 receipt and the entire original proposal. It supplies mathematical context
 only. The acceptance test and both review requirements remain unchanged.
-The focused agenda adds four second choices on the positive phase, early
-hits, high ranks and the square cutoff. Ten older lines have specific
-reopening tests and remain open but deferred. These counts describe the
-audited set of 18 source tasks. A fresh checkout can have fewer local
-receipts. Older campaigns and frozen proof pairs retain their policies. Check
+The earlier focused agenda also offered four second choices and deferred
+ten older lines. With expert protocol 1 only the signed high-conductor
+assignment from these 18 source tasks remains eligible by default. The other
+17 remain open and deferred with their evidence and tests. Rough witnesses,
+slab covers and filter audits support concrete proof dependencies. New
+Professor proposals still pass through the normal triage and review gates.
+A fresh checkout can have fewer local receipts. Check
 `open_task_routing` in the health report to distinguish active work,
 eligible backlog, deferred work, blocked attempts and proposals awaiting triage.
 
@@ -451,6 +502,17 @@ See the [weighted-conductor program](erdos-200-weighted-program.md) for the exac
 In the wide layout the group labels use initial weights of 40% development, 20% open obligations, 15% verification, 15% alternatives and 10% computation. Distinct reviewed results increase a group's share. Stalled groups rest for ten pair indices. A Professor assignment receives a stable ID, constructive and adversarial teams, Kimi oversight and a record of attempts. A reported resolution requires further review. A changed Kimi gap, new student evidence and a fresh confirmed hard mathematical diagnosis can qualify a subsequent exchange. Model IDs, panel numbers and run IDs alone cannot unlock repeated spending. Similarity is heuristic. Ambiguous requests never receive automatic paid retries.
 
 Worker preflight measures serialized UTF-8 bytes against discovered windows with output and framing reserves. Paid discovery verifies pinned IDs and records any reported window. Missing paid context metadata leaves the conservative authorization ceiling in force. Byte accounting is exact for the serialized body and conservative for token counts. Complete arguments stay local. The handoff can drop uncited background cards and split explicitly labeled self-contained lemmas with a lossless reconstruction check. Mathematical independence still needs review. An indivisible argument beyond the available ceiling is recorded for decomposition. Historical campaigns retain their existing workflow on resume.
+
+For new focused paid requests, the ceiling is the smaller of 96,000 bytes
+and the available discovered window after reserves. When ordinary JSON is
+too large, the runner can index repeated text once and put exact UTF-8
+sections below the index. It reconstructs and compares the packet before
+use. The selected derivation and explicitly cited findings stay intact.
+Inspect `packing/consult` and `context/consult` for the payload digest,
+omissions, actual size and limit. If mandatory material still exceeds the
+limit, the runner saves the complete undelivered packet locally. The
+[historical replay](../examples/erdos200/replay_escalations.py) makes no
+requests and has no authority to reopen a campaign.
 
 ### One frozen Erdos 200 proof pair
 

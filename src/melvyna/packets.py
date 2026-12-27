@@ -287,12 +287,32 @@ def freeze(m, state, graph):
             from .erdos_agenda import GUARDS
 
             shared["mathematical_checks"] = shared.get("mathematical_checks", "") + " " + GUARDS
+            if m.get("expert_protocol"):
+                from .erdos_agenda import ENDPOINT_TEST, GROUPING, HIGH, PIVOT
+
+                if key in (HIGH[0], "opening-crux"):
+                    shared["mathematical_checks"] += " " + GROUPING
+                if tid and shared["active_assignment"]["id"] == "signed-high-conductor-packets":
+                    shared["mathematical_checks"] += " " + ENDPOINT_TEST
+                if key == PIVOT[0]:
+                    shared["mathematical_checks"] += (
+                        " For p_i=a+id and i,j in [1,k), modulo p_j we have "
+                        "a p_i j(j-i)=(dj(j-i))^2. Seeking a nonresidue of this expression "
+                        "on a prime progression restates exclusion. For gcd(a,d)=1 and all primes "
+                        "<k dividing d, the terms are pairwise coprime since every prime dividing "
+                        "i-j divides d. Jacobi reciprocity for odd terms then applies to composite "
+                        "tuples too. Identify where primality enters independently."
+                    )
+                if advice := state.get("sol_advice", {}).get(key):
+                    shared["unverified_sol_test"] = {
+                        k: advice[k] for k in ("source", "gap", "test")
+                    }
         prior = shared["obligation"].pop("previous_attempt", {})
         if prior.get("argument"):
             if focused:
                 from .solution import partial_fields
 
-                fields = partial_fields(prior["argument"])
+                fields = partial_fields(prior["argument"], flexible=bool(m.get("expert_protocol")))
                 if fields:
                     shared["retry"] = {
                         "gap": fields["GAP"],
@@ -418,7 +438,9 @@ def record(state, log):
                 from .erdos_agenda import proof_key
                 from .solution import partial_fields
 
-                if fields := partial_fields(result["text"]):
+                if fields := partial_fields(
+                    result["text"], flexible=bool(log.manifest.get("expert_protocol"))
+                ):
                     signature = proof_key(fields)
                     if signature not in item.setdefault("proof_keys", []):
                         item["proof_keys"].append(signature)

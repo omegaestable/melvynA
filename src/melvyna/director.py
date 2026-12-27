@@ -23,15 +23,57 @@ def memory(state, graph, author, tid):
     }
 
 
+def nominees(state):
+    """One decision per finished journal, including councils inserted before an exchange."""
+    cfg, runs = state["config"], state["runs"]
+    if not cfg["gap"]:
+        return
+    if not cfg.get("expert_protocol"):
+        if runs and runs[-1]["stage"] == "council" and not runs[-1].get("skip"):
+            yield runs[-1]
+        return
+    for item in runs:
+        if (
+            item["stage"] != "council"
+            or not item.get("done")
+            or item.get("exchange")
+            or item.get("skip")
+        ):
+            continue
+        task = state.get("tasks", {}).get(item.get("assignment"))
+        if task and (task["work_state"] == "blocked" or task["mathematical_disposition"] != "open"):
+            item["skip"] = "Assignment blocked or retired since nomination"
+            continue
+        item.pop("nomination_wait", None)
+        if cfg["flags"]:
+            reason = state.get("paid_stop") or state.get("paid_unavailable")
+            if any(
+                r.get("uncertain") and r.get("assignment") == item.get("assignment") for r in runs
+            ):
+                reason = "Uncertain paid receipt on this branch requires reconciliation"
+            if reason:
+                item["nomination_wait"] = reason
+                continue
+        yield item
+
+
 def prepare(path, state, models, graph):
     from .autonomous import exchange, next_council
 
     cfg, runs = state["config"], state["runs"]
-    last = runs[-1] if runs else {}
-    if cfg["gap"] and last.get("stage") == "council" and not last.get("skip"):
+    if cfg["gap"]:
         reconciliation.refresh(state)
+    if cfg["gap"] and cfg.get("sol_supervision"):
+        from .supervision import due
+
+        if plan := due(state, models):
+            return plan, "supervision"
+    for last in nominees(state):
         tid = last.get("assignment")
-        with closing(Journal(last["id"])) as parent:
+        with closing(Journal(last["id"], readonly=True)) as parent:
+            parent.verify()
+            if last.get("digest") and digest(parent.manifest) != last["digest"]:
+                raise ProblemError("Council nomination manifest changed")
             order = ("inkling", "deepseek")
             if sum(r["stage"] == "exchange" for r in runs) % 2:
                 order = order[::-1]
@@ -51,7 +93,13 @@ def prepare(path, state, models, graph):
                 if any(r.get("uncertain") and r.get("assignment") == tid for r in runs):
                     blocked = "Uncertain paid receipt on this branch requires reconciliation"
                 prior = [
-                    r["question"] for r in runs if r.get("professor_calls") and r.get("question")
+                    r["question"]
+                    for r in runs
+                    if r.get("question")
+                    and (
+                        r.get("professor_calls")
+                        or (cfg.get("expert_protocol") and r.get("charges"))
+                    )
                 ]
                 original = json.loads(cfg["gap"])
                 changed = len(gap) >= 20 and not any(
@@ -101,6 +149,8 @@ def prepare(path, state, models, graph):
                 configure(m)
                 if focused:
                     m["math_protocol"] = 2
+                if cfg.get("expert_protocol"):
+                    m["expert_protocol"] = 1
                 if state.get("evidence_protocol"):
                     from .frontier import PROMPT
 
@@ -182,6 +232,8 @@ def prepare(path, state, models, graph):
     for job in m["jobs"]:
         job["isolated"] = False
     focused = cfg.get("math_protocol") == 2 and state.get("evidence_protocol") == 1
+    if focused and cfg.get("expert_protocol"):
+        m["expert_protocol"] = 1
     prioritize_tasks = erdos_agenda.plan(m) if focused else m["swarm"]["index"] % 4 in (1, 2)
     if prioritize_tasks:
         threads.assign(state, graph, m)
@@ -201,6 +253,13 @@ def prepare(path, state, models, graph):
             m["solution"][key] += INSTRUCTION
             if focused:
                 m["solution"][key] += erdos_agenda.AUTHOR
+                if m.get("expert_protocol"):
+                    m["solution"][key] += (
+                        "\nPartial notes must be plain text with BEST:, DERIVATION:, GAP:, TEST: "
+                        "in that order, no article wrapper. Start TASK and DELTA on their own "
+                        "lines. Define every variable and distribution in the reviewed claim "
+                        "and derivation. The reviewers cannot see any packet or earlier draft."
+                    )
         if focused:
             m["solution"]["breakthrough"] += (
                 "\nAttack the prior GAP directly. Use a different argument each revision. "
@@ -252,6 +311,8 @@ async def lead(path, state, client, models, graph):
             if cfg.get("math_protocol") == 2:
                 research["test_to_extend"] = erdos_agenda.HIGH
                 research["checks"] = erdos_agenda.GUARDS
+                if cfg.get("expert_protocol"):
+                    research["checks"] += " " + erdos_agenda.GROUPING
             req = opening_request(council.ERDOS_200, research)
             if request_bytes(req) + 128 > plan["opening_input"]:
                 # Drop only refresh metadata before touching mathematical evidence.
@@ -261,6 +322,10 @@ async def lead(path, state, client, models, graph):
                 research["search_omitted"] = (
                     "Opening byte ceiling. Full snapshot in research-memory.json."
                 )
+                req = opening_request(council.ERDOS_200, research)
+            if cfg.get("expert_protocol") and request_bytes(req) + 128 > plan["opening_input"]:
+                # An optional new countertest must never displace the original question.
+                research["checks"] = erdos_agenda.GUARDS
                 req = opening_request(council.ERDOS_200, research)
             if request_bytes(req) + 128 > plan["opening_input"]:
                 raise ProblemError("Erdős opening exceeds the authorized input")
@@ -417,6 +482,12 @@ async def direct(path, state, client, models):
                     "assignment": m.get("assignment"),
                     "planned": bool(m.get("professor_waves")),
                 }
+                if stage == "exchange" and m.get("expert_protocol"):
+                    source = m["council_parent"]["run"]
+                    item["source_council"] = source
+                    next(r for r in runs if r["id"] == source)["exchange"] = log.id
+                if stage == "supervision":
+                    item["councils"] = m["councils"]
                 if m.get("math_mode"):
                     item.update(
                         priority=m["jobs"][0]["research_memory"]["obligation"]["acceptance"],
@@ -448,7 +519,12 @@ async def direct(path, state, client, models):
                             )
             else:
                 try:
-                    if log.manifest.get("allow_openai") and cfg["parallel"] >= 4:
+                    if item["stage"] == "supervision":
+                        from .supervision import run as supervise
+
+                        with closing(log):
+                            await supervise(log, client)
+                    elif log.manifest.get("allow_openai") and cfg["parallel"] >= 4:
                         from .overlap import run
 
                         await run(path, state, models, graph, client, log)
@@ -463,7 +539,13 @@ async def direct(path, state, client, models):
 
                     notes = done.manifest["jobs"][0]["research_memory"]["student_developments"]
                     item["developments"] = [field(v, "CLAIM") or v for v in notes.values()]
-                item["contributions"] = graph.ingest(done)
+                if item["stage"] == "supervision":
+                    from .supervision import record
+
+                    record(state, item, done)
+                    item["contributions"] = 0
+                else:
+                    item["contributions"] = graph.ingest(done)
                 threads.register(state, graph)
                 threads.account(state, item, done)
                 from .tasks import rebalance

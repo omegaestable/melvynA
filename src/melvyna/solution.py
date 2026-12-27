@@ -46,8 +46,24 @@ all retained arguments in full. The referees will see only the new manuscript.""
 )
 
 
-def partial_fields(text):
-    fields = re.split(r"(?m)^(BEST|DERIVATION|GAP|TEST):[ \t]*", text)
+def partial_fields(text, *, flexible=True):
+    """Parse working notes only. Never edit the manuscript or infer a missing field."""
+    heading = r"(?m)^(BEST|DERIVATION|GAP|TEST):[ \t]*"
+    if flexible:
+        # Strip only a complete, formatting-only article shell. In particular, never
+        # discard a preamble containing mathematical assumptions or macro definitions.
+        wrapper = re.fullmatch(
+            r"\s*\\documentclass(?:\[[\w, =.-]*\])?\{article\}\s*"
+            r"(?:(?:\\usepackage(?:\[[\w, =.-]*\])?\{[\w, -]+\}"
+            r"|\\newtheorem\*?\{\w+\}(?:\[\w+\])?\{[\w -]+\}(?:\[\w+\])?)\s*)*"
+            r"\\begin\{document\}\s*(.*?)\s*\\end\{document\}\s*",
+            text,
+            re.DOTALL,
+        )
+        if wrapper:
+            text = wrapper[1]
+        heading = r"(?m)^(BEST|DERIVATION|GAP|TEST)(?::[ \t]*|[ \t]*\r?$)"
+    fields = re.split(heading, text)
     if fields[0].strip() or fields[1::2] != ["BEST", "DERIVATION", "GAP", "TEST"]:
         return {}
     result = dict(zip(fields[1::2], (v.strip() for v in fields[2::2]), strict=True))

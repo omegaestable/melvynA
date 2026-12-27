@@ -41,6 +41,8 @@ def options(a):
         raise ProblemError("Use --request-seconds 60–14400 with --until-stopped")
     panels = 20 if a.postdocs is None else a.postdocs
     focused = a.continuous and a.students is None
+    if a.sol_supervision and not (focused and a.allow_openai and a.sol_price_ceiling):
+        raise ProblemError("Sol supervision requires a funded focused continuous campaign")
     students = 8 * panels if focused else (500 if a.students is None else a.students)
     parallel = 24 if a.parallel is None else a.parallel
     if not (
@@ -106,7 +108,8 @@ def options(a):
     return {
         **({"proof_pair": a.proof_pair} if a.proof_pair else {}),
         **({"task_routing": 1} if a.continuous and not a.proof_pair else {}),
-        **({"math_protocol": 2} if focused and not a.proof_pair else {}),
+        **({"math_protocol": 2, "expert_protocol": 1} if focused and not a.proof_pair else {}),
+        **({"sol_supervision": True} if a.sol_supervision else {}),
         "institution": a.continuous,
         "informed": a.continuous,
         "focused": focused,
@@ -160,6 +163,10 @@ def persist(path, state):
         page = "opening/evidence.md" if item["stage"] == "opening" else "index.md"
         lines.append(f"## [{rid}](../../runs/{rid}/report/{page})")
         lines.append(item["stage"] + " — " + item.get("summary", "in progress"))
+        if item.get("skip"):
+            lines.append("Skipped or interrupted · " + item["skip"])
+        if item.get("exchange"):
+            lines.append("Nominated for exchange · " + item["exchange"])
         lines.extend(item.get("findings", []))
     if "archive" in state or "bibliography" in state:
         lines.append("[Frozen cross-session mathematical memory](research-memory.json)")
@@ -434,7 +441,12 @@ async def launch(a):
     if a.resume:
         if a.proof_pair:
             raise ProblemError("Resume uses the frozen proof packet")
-        if a.professor_first or a.until_stopped or a.request_seconds is not None:
+        if (
+            a.professor_first
+            or a.until_stopped
+            or a.request_seconds is not None
+            or a.sol_supervision
+        ):
             raise ProblemError("Resume uses the original opening and deadline settings")
         if not re.fullmatch("[a-f0-9]{16}", a.resume):
             raise ProblemError("Invalid campaign ID")
@@ -486,6 +498,11 @@ async def launch(a):
                 json.dumps({k: round(v, 8) for k, v in b.items()}),
                 "USD ceilings. Unfunded waves removed.",
             )
+            if cfg.get("sol_supervision"):
+                print(
+                    "Every three completed councils: two Sol attacks and one advisory synthesis."
+                    f" {funding.supervision_batches(cfg, [])} batches fit alongside the full exchanges."
+                )
         if cfg["opening_usd"]:
             print(f"First inference: GPT-6.3 Astra at max. USD {cfg['opening_usd']:.3f} reserved.")
         if not a.live:
@@ -502,10 +519,14 @@ async def launch(a):
                 print(
                     f"Offline continuous plan: {duration}, {cfg['students']} rotation slots, "
                     f"{cfg['panels']} Kimi panels, {cfg['panels'] // 2} joint attempts per rotation, "
-                    "up to three manuscript versions and six reviews per attempt, "
+                    "up to three standard versions and six reviews per attempt, "
                     f"parallel ceiling {cfg['parallel']}, OpenAI cap USD {a.usd:g}, "
                     f"Professor waves {cfg['funding'].get('waves', 0)}"
                 )
+                if cfg.get("expert_protocol"):
+                    print(
+                        "One definition repair with two fresh reviews can use three spare seats within the 27-call limit."
+                    )
                 return
             print(
                 "Offline plan:",
@@ -567,5 +588,15 @@ async def launch(a):
         except asyncio.CancelledError:
             if state["status"] == "running":
                 state["status"] = "paused"
+                if cfg.get("expert_protocol"):
+                    from .director import dashboard
+                    from .threads import snapshot
+
+                    for row in state["runs"]:
+                        if not row.get("done"):
+                            with closing(Journal(row["id"], readonly=True)) as log:
+                                log.verify()
+                                row.update(snapshot(state, log))
+                    save(path / "progress.json", dashboard(state))
                 persist(path, state)
             raise

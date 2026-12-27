@@ -215,6 +215,16 @@ def register(state, graph):
                 t.supervisor_routing = dict(annotation)
                 if focused and fingerprint in SECONDARY:
                     t.secondary = True
+                if state.get("config", {}).get("expert_protocol") and proposal["id"] in (
+                    "audit-simultaneous-filter-cutoffs",
+                    "rough-endpoint-counterfamily",
+                    "slab-cover",
+                    "positive-phase-B1",
+                    "countertest-early-hit",
+                    "signed-ranks",
+                    "k2-counter",
+                ):
+                    t.triage = "deferred"
 
             def norm(v):
                 return " ".join(v.split())
@@ -248,6 +258,9 @@ def register(state, graph):
             if t.triage:
                 t.reason = t.triage
                 t.next_test = "Triage proposal against current obligations"
+                if t.triage == "deferred":
+                    t.reason = "Supporting task. Reopen only for a concrete dependency of a principal route"
+                    t.next_test = proposal["expected_evidence"]
                 if focused and fingerprint in DEFERRED and t.mathematical_disposition == "open":
                     t.triage = "deferred"
                     t.reason = "Historical line deferred pending a specific mathematical dependency"

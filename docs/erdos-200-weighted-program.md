@@ -2,6 +2,11 @@
 
 The [target](https://www.erdosproblems.com/200) is whether the maximum length of a prime arithmetic progression in `[1,N]` is little-o of the natural logarithm of N. The [fixed prime endpoint slice](erdos-200-prime-endpoint.md) and [previous partial results](erdos-200-session-2026-12-23.md) supply context. **The weighted reduction is a candidate. Its correctness and novelty remain open.** No reviewed bound supplied here excludes all positive survivors.
 
+For the later Sol and Kimi work see the [December 27 audit](erdos-200-expert-audit.md#the-useful-sol-idea-and-its-limit).
+It corrects the scale of the Bonferroni remainder and isolates what the
+twisted sum can prove. The [exact fixed-step grouping result](erdos-200-grouping.md)
+uses a different product and cannot certify the polynomial coefficients here.
+
 ## Recovery and provenance
 
 In campaign `e8269f2e476049e1`, research journal `58d59549596148f9` recorded a successful Professor response, constructive and skeptical follow-ups, and Sol's subsequent audit. The log's `handoff_error` records “Complete required derivation exceeds the input allowance”. The later author received only one completed referee report. This is not two independent reviews of the reduction.

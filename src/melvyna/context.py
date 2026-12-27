@@ -1,5 +1,6 @@
 """Request byte accounting and reversible mathematical handoffs."""
 
+import json
 import re
 
 from .collaboration import HandoffFull
@@ -33,6 +34,65 @@ def paid_limit(s, model, output):
     window = s.manifest.get("paid_windows", {}).get(model)
     ceiling = s.cap["input"]
     return min(ceiling, max(0, window - output - 128)) if window else ceiling
+
+
+def sectioned_input(value):
+    """Separate long texts from the JSON index so TeX is escaped only once on the wire."""
+    blocks = {}
+
+    def index(item):
+        if isinstance(item, dict):
+            if "$section" in item:
+                raise HandoffFull("Ambiguous section reference")
+            return {k: index(item[k]) for k in sorted(item)}
+        if isinstance(item, list):
+            return [index(v) for v in item]
+        if isinstance(item, str) and len(item) > 256:
+            return {"$section": blocks.setdefault(item, len(blocks) + 1)}
+        return item
+
+    result = encode(index(value)) + "\n"
+    result += "".join(f"Section {i} ({len(v.encode())} bytes)\n{v}\n" for v, i in blocks.items())
+    if encode(restore_input(result)) != encode(value):
+        raise HandoffFull("Could not reconstruct complete mathematical input")
+    return result
+
+
+def restore_input(text):
+    """Use byte counts, not mathematical text or a delimiter, to locate a section."""
+    if "\n" not in text:
+        return json.loads(text)
+    header, _, raw = text.encode().partition(b"\n")
+    sections = {}
+    while raw:
+        title, _, raw = raw.partition(b"\n")
+        match = re.fullmatch(rb"Section (\d+) \((\d+) bytes\)", title)
+        if not match or int(match[1]) != len(sections) + 1:
+            raise HandoffFull("Invalid section index")
+        n = int(match[2])
+        if raw[n : n + 1] != b"\n":
+            raise HandoffFull("Incomplete mathematical section")
+        sections[int(match[1])] = raw[:n].decode()
+        raw = raw[n + 1 :]
+
+    def resolve(item):
+        if set(item) == {"$section"}:
+            return sections[item["$section"]]
+        return item
+
+    return json.loads(header, object_hook=resolve)
+
+
+def pack_paid(req, limit):
+    if request_bytes(req) <= limit:
+        return req
+    packed = {
+        **req,
+        "input": sectioned_input(json.loads(req["input"])),
+        "instructions": req["instructions"]
+        + "\nThe first line indexes the packet. Each $section points to its full numbered text below.",
+    }
+    return min((packed, req), key=request_bytes)
 
 
 def lemma_packets(brief):

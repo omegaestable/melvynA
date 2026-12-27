@@ -92,7 +92,45 @@ PIVOT = (
     "docs/erdos-200-target.md",
 )
 
-# Both author families get each mode. Four slots first consume vetted Professor work.
+GROUPING = (
+    "Fixed-step test only, z=sqrt(H). Summing over primes A then taking absolute values "
+    "by support G outside A beats exp(.75W) on the high tail iff A alone hits every "
+    "start. If A misses n0, set t_p=1 except on its hits, where t_p=-min(b,1/b), "
+    "b=v_p/(1-v_p). Then 1+t_p g_p>=0, t_p=1 on A. Testing grouped sums against "
+    "prod_{p in G}t_p gives >=1/(H delta) times prod_{hits}min(1,1/b) >=exp(W-o(W)) "
+    "before subtracting the low part (only k<p<2k cost, use distinct p-k and PNT). "
+    "If A covers, each full group is zero. Check before use. This does not lower-bound "
+    "the untwisted sum. Seek an estimate coupling different outside supports."
+)
+CROSS = (
+    "cross-support-cancellation",
+    EXACT + " " + GROUPING,
+    (
+        "Find a signed inequality coupling supports that the missed-start twist separates. "
+        "Quantify the saving after untwisting, including all error terms, or break that "
+        "inequality on actual arithmetic data. A larger grouping alone earns no credit."
+    ),
+    "docs/erdos-200-grouping.md",
+)
+PRIORITIES = (HIGH[0], PIVOT[0], CROSS[0])
+ENDPOINT_TEST = (
+    "Restricted k^3 filter only. Recheck the following proposed obstruction, then attack "
+    "the actual signed sum. Mix p<=k, a set E of larger primes of product <=exp((1-eta)k) "
+    "and a disjoint V in (2k,k^3] with mu=sum_{p in V} k/p<=eta*k/(100 log k), 0<eta<1 fixed. "
+    "An allowed CRT class for E and odd Bonferroni through l<=eta*k/(8 log k) maximal odd "
+    "leave a missed integer in (5X/4,3X/2). The factorial tail is <=(e/10)^(l+1)/.9, "
+    "which is o(exp(-2mu)) but need not be exp(-Omega(k)). For each of its hit primes "
+    "test centered factors with t=-min(v/(1-v),(1-v)/v). This can obstruct a bound on "
+    "grouped absolute mass only. Verify polynomial approximation on unions of patterns "
+    "and frequency tails. Show which signed step fails under this twist. A missed integer "
+    "may be composite. Do not substitute the exact-product coefficients."
+)
+ATTRIBUTION = """
+Use USES for ingredients borrowed from earlier notes. Reserve REPEATS for a wholly
+repeated contribution. Distinguish the two attempted methods and why each failed.
+"""
+
+# Both families get each mode. ASSIGN retains the older four-slot rotation.
 CYCLE = (
     "solve",
     "solve",
@@ -137,7 +175,29 @@ def plan(m):
     m["swarm"]["track"] = mode
     for job in m["jobs"]:
         job["group"] = mode
+    if m.get("expert_protocol"):
+        return mode == "challenge"
     return index % len(CYCLE) in ASSIGN
+
+
+def reports_repeat(text):
+    """A source credit with an explicit extension still needs the fresh Kimi check."""
+    import re
+
+    from .packets import extract
+
+    repeats = [
+        f["value"].strip() for f in extract(text, "", "", "")["fields"] if f["label"] == "REPEATS"
+    ]
+    return any(
+        not re.match(r"(?i)^none\b", value)
+        and not re.search(
+            r"(?i)(?:^|[.;]\s+)(?:added here (?:is|are)|the new part is|new contribution:)"
+            r"\s+(?!(?:none|nothing)\b)\S",
+            value,
+        )
+        for value in repeats
+    )
 
 
 def obstruction(log, notes):
@@ -149,7 +209,10 @@ def obstruction(log, notes):
     def fields(text):
         spans = extract(text, "", "", "")["fields"]
         values = {f["label"]: f["value"].strip() for f in spans}
-        if "REPEATS" in values or sum(f["label"] == "GAP" for f in spans) != 1:
+        repeat = (
+            reports_repeat(text) if log.manifest.get("expert_protocol") else "REPEATS" in values
+        )
+        if repeat or sum(f["label"] == "GAP" for f in spans) != 1:
             return {}
         if any(len(values.get(k, "")) < 10 for k in ("DERIVATION", "FAILURE", "TEST")):
             return {}
@@ -158,7 +221,12 @@ def obstruction(log, notes):
     for job in log.manifest["jobs"]:
         slot = job["id"] + "/postdoc"
         row = log.call(slot)
-        if not row or row["status"] != "ok" or row["model"] != ROSTER["kimi"]:
+        if (
+            not row
+            or row["status"] != "ok"
+            or row["model"] != ROSTER["kimi"]
+            or row["role"] != "postdoc"
+        ):
             continue
         reply = log.get(row["receipt"])
         kimi = fields(reply["text"])
@@ -197,6 +265,13 @@ def goal(m, state):
             opening["test"],
             opening["candidate"]["source_sha256"],
         )
+    if m.get("expert_protocol"):
+        position = index % len(CYCLE)
+        if CYCLE[position] == "challenge":
+            return CROSS
+        if position in (3, 6, 8, 9):
+            return PIVOT
+        return HIGH
     options = {
         "solve": (HIGH, SIGNED, ROUGH, PACKETS, BACKLOG[1]),
         "challenge": (HOSTILE, BACKLOG[0]),
@@ -235,14 +310,14 @@ def proof_key(fields):
     return digest([fields["BEST"].strip(), " ".join(text.split())])
 
 
-def delta(result, previous=()):
+def delta(result, previous=(), *, flexible=True):
     import re
 
     from .solution import partial_fields
 
     if result.get("intent") != "partial":
         return "complete_draft" if result.get("intent") in ("proof", "disproof") else "missing"
-    fields = partial_fields(result.get("text", ""))
+    fields = partial_fields(result.get("text", ""), flexible=flexible)
     if not fields:
         return "unclassified"
     if fields["BEST"].upper() == "NONE" or proof_key(fields) in previous:
@@ -261,7 +336,9 @@ def summary(log):
     return {
         "mode": m["math_mode"],
         "obligation": m["obligation"],
-        "author_claim": delta(result, m["previous_proofs"]),
+        "author_claim": delta(
+            result, m["previous_proofs"], flexible=bool(m.get("expert_protocol"))
+        ),
         "lemma_pass": bool(
             local.get("standalone_pass") and local.get("parent") == digest(result.get("text", ""))
         ),

@@ -108,6 +108,14 @@ Conversely unbounded \(k\) with a survivor for one fixed \(C\) yield
 \(C>1\) is equivalent to the target. The high sum is still unbounded
 by this argument. Proving its required upper bound is the central problem.
 
+The [grouping obstruction](erdos-200-grouping.md) sharpens this test.
+Summing first over a fixed set of primes and then taking absolute values by
+the remaining support reaches the displayed threshold exactly when the first
+set of primes already excludes every start. Any proposed improvement of this
+kind must explain where it uses cancellation **between** the remaining supports.
+The [campaign audit](erdos-200-expert-audit.md) distinguishes this exact
+identity from the weighted endpoint calculation that motivated it.
+
 ## Polynomial cutoff test
 
 Now let \(A=\exp(C+1)\), \(z=k^A\) and \(Y=\exp((C+0.1)k)\).

@@ -40,6 +40,13 @@ def dossier(state, graph, tid, author):
     }
 
 
+def qualification(log):
+    """A provisional diagnosis before a failed Sol stage cannot qualify a consultation."""
+    diagnosis = log.result("diagnosis/sol" if log.manifest.get("sol") else "diagnosis") or {}
+    errors = [log.result("sol_error/" + phase) for phase in ("develop", "strengthen")]
+    return bool(diagnosis.get("confirmed")) and not any(errors), diagnosis, errors
+
+
 def account(state, item, log):
     from .packets import record
     from .scoped import account as account_scope
@@ -50,8 +57,14 @@ def account(state, item, log):
         from .erdos_agenda import summary
 
         item["math"] = summary(log)
-        if item["math"]["author_claim"] in ("repeat", "missing", "unclassified"):
-            item.setdefault("skip", "No specific mathematical advance identified for escalation")
+        claim = item["math"]["author_claim"]
+        if claim in ("repeat", "missing", "unclassified"):
+            reason = {
+                "repeat": "Repeated result or no surviving proposition",
+                "missing": "Missing manuscript or unrecognized intent",
+                "unclassified": "Incomplete partial headings or missing or ambiguous DELTA",
+            }[claim]
+            item.setdefault("skip", reason)
     if item.get("disposition") and log.manifest.get("obligation"):
         state["obligations"][log.manifest["obligation"]]["disposition"] = item["disposition"]
     if item["stage"] != "exchange":
@@ -63,16 +76,25 @@ def account(state, item, log):
             coverage = (log.result("integration/1") or {}).get("coverage", {})
             if result := coverage.get(task["task"]["id"]):
                 task.update(assessment=result, assessment_run=log.id)
+    if m.get("expert_protocol"):
+        item["question"] = m["blocker"]["question"]
     if m.get("professor_waves"):
         item["planned"] = True
         item["question"] = m["blocker"]["question"]
-        diagnosis = log.result("diagnosis/sol" if m.get("sol") else "diagnosis") or {}
-        item["qualified"] = bool(diagnosis.get("confirmed"))
+        item["qualified"], diagnosis, errors = qualification(log)
         if not log.call("consult"):
+            context = log.result("context/consult") or {}
+            if context.get("fits") is False:
+                item["consultation_overflow"] = context
+            initial = log.result("diagnosis") or {}
             item["skip"] = (
-                (log.result("result/research") or {}).get("interruption")
-                or (log.result("handoff_error") or {}).get("error")
-                or diagnosis.get("state")
+                (log.result("handoff_error") or {}).get("error")
+                or next((e["error"] for e in errors if e), None)
+                or item.get("skip")
+                or (log.result("exchange/stopped") or {}).get("reason")
+                or (diagnosis.get("state") if not diagnosis.get("confirmed") else None)
+                or (initial.get("state") if not initial.get("confirmed") else None)
+                or (log.result("result/research") or {}).get("interruption")
                 or "Incomplete development or task coverage"
             )
 
@@ -110,7 +132,14 @@ def candidate(log, author):
                         candidate_gap = gaps[0]
                 if candidate_gap or not log.manifest.get("informed"):
                     gap = candidate_gap
-            elif text and not field(text, "REPEATS"):
+            elif text:
+                from .erdos_agenda import reports_repeat
+
+                if log.manifest.get("expert_protocol"):
+                    if reports_repeat(text) or row["model"] != author:
+                        continue
+                elif field(text, "REPEATS"):
+                    continue
                 notes[row["slot"]] = {"text": text, "receipt": row["receipt"]}
     if log.manifest.get("math_protocol") == 2:
         from .erdos_agenda import obstruction
@@ -198,6 +227,13 @@ def snapshot(state, log):
         "call_issues": [],
         "returned_calls": 0,
     }
+    if (context := log.result("context/consult")) and not context["fits"]:
+        data["consultation_overflow"] = context
+    if log.manifest.get("professor_waves") and not log.manifest.get("opening_protocol"):
+        data.update(
+            question=log.manifest["blocker"]["question"],
+            qualified=qualification(log)[0],
+        )
     for label, artifact in log.db.execute(
         "SELECT label,artifact FROM checkpoints WHERE label LIKE 'context/%' OR label LIKE 'sol_error/%'"
     ):

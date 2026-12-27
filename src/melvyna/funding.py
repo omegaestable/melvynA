@@ -98,3 +98,19 @@ def plan(cfg, runs, *, eligible=True):
             i = cfg["flags"].index(key)
             flags.extend(cfg["flags"][i : i + 3])
     return {**cfg, "flags": flags}
+
+
+def supervision_batches(cfg, runs):
+    """Only use surplus after protecting the opening and every affordable complete wave."""
+    b = cfg["funding"]
+    p, s = usd(b["professor_cost"]), usd(b["sol_cost"])
+    if not s:
+        return 0
+    unspent = usd(cfg["usd"]) - sum(usd(r["reserved"]) for r in runs)
+    if not any(r["stage"] == "opening" for r in runs):
+        unspent -= usd(cfg.get("opening_usd", 0))
+    available = usd(b["sol"]) - sum(usd(r.get("charges", {}).get("sol", 0)) for r in runs)
+    n = b["waves"] - sum(r.get("professor_calls", 0) for r in runs)
+    protected = min(n, int(available // (3 * s)), int(unspent // (p + 3 * s)))
+    surplus = min(available - protected * 3 * s, unspent - protected * (p + 3 * s))
+    return max(0, int(surplus // (3 * s)))

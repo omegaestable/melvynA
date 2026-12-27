@@ -4,7 +4,7 @@ import time
 from email.utils import parsedate_to_datetime
 
 from .collaboration import MEMORY, SOL_BRIEF
-from .context import paid_limit, request_bytes, worker_limit, worker_output
+from .context import pack_paid, paid_limit, request_bytes, worker_limit, worker_output
 from .credentials import ProblemError
 from .providers import (
     COUNCIL,
@@ -295,6 +295,23 @@ class Scheduler:
 
     def preflight(self, slot, req, ceiling):
         size = request_bytes(req)
+        if self.manifest.get("expert_protocol") and req["model"] in (SOL, PROFESSOR):
+            from .context import restore_input
+
+            sectioned = "\n" in req["input"]
+            value = restore_input(req["input"])
+            packet = value.get("prior_waves", value)
+            memory = packet.get("research_memory", {})
+            record = {
+                "sectioned": sectioned,
+                "payload_sha256": digest(value),
+                "omitted": memory.get("omitted_background_sha256", {}),
+                "findings": {k: digest(v) for k, v in packet.get("findings", {}).items()},
+            }
+            if size > ceiling:
+                # Preserve every byte for decomposition. This is never a dispatch intent.
+                record["undelivered"] = self.log.put(value)
+            self.log.checkpoint("packing/" + slot, record)
         if self.manifest.get("adaptive_context"):
             self.log.checkpoint(
                 "context/" + slot,
@@ -473,7 +490,7 @@ class Scheduler:
         return Receipt.model_validate(value)
 
     def sol_request(self, packet):
-        return {
+        req = {
             "model": SOL,
             "reasoning": {"effort": "xhigh"},
             "store": False,
@@ -482,6 +499,9 @@ class Scheduler:
             "instructions": f"{POLICY}\n{SOL_BRIEF}\n{MEMORY}",
             "input": encode(packet),
         }
+        if self.manifest.get("expert_protocol"):
+            return pack_paid(req, paid_limit(self, SOL, SOL_OUTPUT))
+        return req
 
     def approved_blocker(self):
         if self.manifest.get("opening_protocol"):
@@ -564,7 +584,7 @@ class Scheduler:
                     "Give the two teams complementary tests of that same implication. "
                     "Reuse the existing ID for an unchanged question. Do not split off routine checks."
                 )
-        return {
+        req = {
             "model": PROFESSOR,
             "reasoning": {"effort": "max"},
             "store": False,
@@ -573,6 +593,9 @@ class Scheduler:
             "instructions": brief + "\n" + PROFESSOR_MODE[mode],
             "input": encode(value),
         }
+        if self.manifest.get("expert_protocol"):
+            return pack_paid(req, paid_limit(self, PROFESSOR, output_cap))
+        return req
 
     async def consult(self, blocker, *, wave=1, output_cap=None, prior=None):
         from .domain import qualify

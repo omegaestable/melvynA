@@ -758,6 +758,11 @@ def register(sub):
     p.add_argument("--usd", type=float, default=0)
     p.add_argument("--professor-usd", type=float)
     p.add_argument("--sol-usd", type=float)
+    p.add_argument(
+        "--sol-supervision",
+        action="store_true",
+        help="Two independent mathematical attempts and one advisory synthesis per three focused councils, using surplus Sol funds",
+    )
     p.add_argument("--sol-price-ceiling", nargs=2, type=float)
     p.add_argument("--price-ceiling", nargs=2, type=float)
     p.add_argument("--professor-waves", type=int, default=1)

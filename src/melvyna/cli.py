@@ -246,6 +246,11 @@ async def dispatch(a):
                 flags.append("--allow-openai")
             return await launch(parser().parse_args(flags))
         log = Journal(a.id)
+        if log.manifest.get("expert_protocol"):
+            log.close()
+            raise ProblemError(
+                "Resume the parent Erdős campaign, never an expert or council journal"
+            )
         if log.manifest.get("opening_protocol"):
             log.close()
             raise ProblemError("Use First Proof campaign resume, never a child journal")

@@ -494,6 +494,8 @@ class Exchange:
             system += "\n" + INTEGRATE
         packet = self.worker_packet(system, base, required=required, model=self.kimi)
         reply = await self.s.ask(slot, "postdoc", self.kimi, system, packet)
+        if self.m.get("expert_protocol") and reply.status == "ok" and reply.actual != self.kimi:
+            raise ProblemError("Unverified postdoc identity")
         finding = self.log.checkpoint(
             "diagnosis" + phase, diagnosis(reply, self.ready, self.blocker, self.kimi)
         )
@@ -505,13 +507,16 @@ class Exchange:
         return finding
 
     def paid_memory(self, memory, evidence):
-        if self.m.get("informed"):
+        if self.m.get("informed") or self.m.get("expert_protocol"):
             from .erdos_brief import compact_for_paid
 
             return compact_for_paid(memory, evidence)
         return focused_memory(memory, evidence)
 
     async def sol(self, phase, base, assignment, required):
+        if self.m.get("expert_protocol"):
+            required = self.dependencies(required)
+
         def packet(notes):
             return {**base, "assignment": assignment, "findings": notes}
 
@@ -545,8 +550,16 @@ class Exchange:
             raise HandoffFull("Sol assignment exceeds input allowance")
         reply = await self.s.sol(phase, packet(notes))
         slot = "research/sol/" + phase
-        if reply.status != "ok":
-            self.log.checkpoint("sol_error/" + phase, {"error": reply.error or reply.status})
+        if reply.status != "ok" or (
+            self.m.get("expert_protocol") and (reply.actual != SOL or not reply.text.strip())
+        ):
+            self.log.checkpoint(
+                "sol_error/" + phase,
+                {
+                    "error": reply.error
+                    or ("Blank or wrong model" if reply.status == "ok" else reply.status)
+                },
+            )
             if reply.text and reply.actual == SOL and self.m.get("adaptive_context"):
                 self.board.add(slot, SOL, "[unfinished, verify before use] " + reply.text, notes)
                 self.recent.append(slot)
@@ -573,7 +586,13 @@ class Exchange:
             if self.latest and not rounds:
                 extra["assigned_obligation"] = self.latest
             if self.recent:
-                current = self.board.notes[self.recent[-1]]["gap"] or current
+                latest = self.board.notes[self.recent[-1]]
+                current = latest["gap"] or current
+                if self.m.get("expert_protocol"):
+                    # Kimi sometimes states a preliminary gap and ends with the precise test.
+                    gaps = re.findall(r"(?m)^GAP:[ \t]*(\S[^\n]*)$", latest["text"])
+                    if gaps and len(gaps[-1].strip()) >= 20:
+                        current = gaps[-1].strip()
 
         def packet(notes):
             return {
@@ -591,7 +610,8 @@ class Exchange:
         while True:
             try:
                 priority = self.dependencies(self.recent) if self.m.get("adaptive_context") else ()
-                notes = self.board.select(fits, required=self.recent, priority=priority)
+                required = priority if self.m.get("expert_protocol") else self.recent
+                notes = self.board.select(fits, required=required, priority=priority)
                 break
             except HandoffFull:
                 if self.m.get("adaptive_context") and memory:
@@ -602,7 +622,7 @@ class Exchange:
                 if len(rounds) < 2:
                     if self.m.get("adaptive_context"):
                         slot = "consult" if wave == 1 else f"consult/wave-{wave}"
-                        minimum = {key: self.board.notes[key]["text"] for key in self.recent}
+                        minimum = {key: self.board.notes[key]["text"] for key in required}
                         self.s.preflight(
                             slot,
                             self.s.professor_request(self.blocker, cap, packet(minimum)),
@@ -920,6 +940,8 @@ async def solve(s, job):
                 attempts = await pair(attempt("strategy"), attempt("skeptic"))
                 routes = [lead(r) for r in attempts]
                 ready = all(r.status == "ok" and r.text.strip() for r in attempts)
+                if m.get("expert_protocol"):
+                    ready = ready and all(r.actual == seats["author"] for r in attempts)
         else:
             routes = await pair(
                 *(
@@ -1058,16 +1080,17 @@ async def solve(s, job):
     )
 
 
-async def review_lemma(s, job, result, contributors):
+async def review_lemma(s, job, result, contributors, *, preliminary=False):
     """After all rescues, assess a separable lemma without altering the target record."""
     from .solution import partial_fields
     from .swarm import review
 
     name = job["id"]
-    label = "lemma/" + name
+    label = ("initial_lemma/" if preliminary else "lemma/") + name
     if s.log.result(label) or result.get("intent") != "partial" or result.get("interruption"):
         return
-    fields = partial_fields(result["text"])
+    flexible = bool(s.manifest.get("expert_protocol"))
+    fields = partial_fields(result["text"], flexible=flexible)
     if not fields:
         return
     best, derivation, gap, test = fields.values()
@@ -1076,15 +1099,16 @@ async def review_lemma(s, job, result, contributors):
     if s.manifest.get("math_protocol") == 2:
         from .erdos_agenda import delta
 
-        if delta(result, s.manifest.get("previous_proofs", ())) == "repeat":
-            s.log.checkpoint("omitted/" + label, {"reason": "Repeated partial result"})
+        if delta(result, s.manifest.get("previous_proofs", ()), flexible=flexible) == "repeat":
+            s.log.checkpoint("omitted/lemma/" + name, {"reason": "Repeated partial result"})
             return
     manuscript = best + "\n\n" + derivation
     seats = job["seats"]
     roles = ("referee_a", "referee_b")
     if len({family(seats[k]) for k in roles} - contributors) != 2:
         raise ProblemError("Independent lemma review unavailable")
-    slots = [name + "/lemma/" + role for role in roles]
+    review_id = "lemma-revision" if result["version"] > 3 else "lemma"
+    slots = [f"{name}/{review_id}/{role}" for role in roles]
     if s.log.remaining() < sum(not s.log.call(slot) for slot in slots):
         return
     from .scoped import REFEREE, split_decision
@@ -1132,16 +1156,68 @@ async def review_lemma(s, job, result, contributors):
     )
 
 
-async def finish(s, job, contributors, disposition, candidate, packet, *, draft_ok):
+async def repair_definitions(s, job, result, contributors, packet):
+    """Spend at most three unused seats on a specific, independently reviewed repair."""
+    from .erdos_agenda import proof_key
+    from .frontier import compare
+    from .solution import partial_fields
+
+    name = job["id"]
+    await review_lemma(s, job, result, contributors, preliminary=True)
+    initial = s.log.result("initial_lemma/" + name)
+    if not initial:
+        return result
+    findings = [r["finding"] for r in initial["review"] if r["verdict"] != "pass"]
+    slot = name + "/3/repair"
+    needed = re.search(
+        r"(?i)undefined|not defined|missing definitions?|no (?:stated )?definitions?|"
+        r"not self[- ]contained|does not define|unspecified distribution",
+        " ".join(findings),
+    )
+    if needed and initial["independent_pair"] and (s.log.call(slot) or s.log.remaining() >= 3):
+        try:
+            text = await require(
+                s,
+                slot,
+                "repair",
+                job["seats"]["author"],
+                s.manifest["solution"]["repair"]
+                + "\nRepair the reported missing definitions first. Reconstruct the probability "
+                "space, variables, hypotheses and coefficient identities where applicable. "
+                "Give the whole derivation without relying on an unseen packet.",
+                {**packet, "manuscript": result["text"], "objections": findings},
+            )
+            intent, body = manuscript(text)
+            if not body or body == result["text"] or intent not in ("proof", "disproof", "partial"):
+                raise ProblemError("No distinct repair manuscript")
+            if intent == "partial":
+                if not (fields := partial_fields(body)):
+                    raise ProblemError("Malformed definition repair")
+                if proof_key(fields) == proof_key(partial_fields(result["text"])):
+                    raise ProblemError("Definition repair left the reviewed argument unchanged")
+            if not s.log.checkpoint("strength/" + slot, compare(body))["allow"]:
+                raise ProblemError("Definition repair changed the established bound")
+            revised = await finish(
+                s, job, contributors, intent, body, packet, draft_ok=True, start=4
+            )
+            await review_lemma(s, job, revised, contributors)
+            return revised
+        except ProblemError as exc:
+            s.log.checkpoint("definition_repair/" + name, {"error": str(exc)})
+    s.log.checkpoint("lemma/" + name, initial)
+    return result
+
+
+async def finish(s, job, contributors, disposition, candidate, packet, *, draft_ok, start=1):
     """The council and direct solver use the same exact-target review and repair cycle."""
     name, problem, seats = job["id"], job["problem"], job["seats"]
     m = s.manifest
     is_workshop = m.get("suite") == "firstproof-workshop"
     solution = m.get("solution")
-    versions = solution["versions"] if solution else 2
+    versions = max(start, solution["versions"] if solution else 2)
     prior_objections = []
     seen = set()
-    for version in range(1, versions + 1):
+    for version in range(start, versions + 1):
         if not candidate:
             raise ProblemError("Missing manuscript")
         base = f"{name}/{version}"

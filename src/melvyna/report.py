@@ -6,6 +6,7 @@ import time
 from collections import Counter
 from statistics import median
 
+from .context import restore_input
 from .credentials import ProblemError
 from .providers import COUNCIL
 from .storage import HOME, Journal, digest, save, write
@@ -289,8 +290,10 @@ def exchange_report(log, root, name, results, entry):
                 }:
                     continue
                 request = log.get(row["request"])
-                packet = json.loads(
-                    request["input"] if row["role"] == "sol" else request["messages"][-1]["content"]
+                packet = (
+                    restore_input(request["input"])
+                    if row["role"] == "sol"
+                    else json.loads(request["messages"][-1]["content"])
                 )
                 if packet.get("task_list") == expected:
                     recipients.append(row["slot"])
@@ -352,6 +355,16 @@ def export(log):
         "The reports below are workflow outcomes. Human mathematical assessment is separate.",
         "",
     ]
+    if m["kind"] == "sol_supervision":
+        summary["advisory"] = results.get("advisory")
+        save(root / "summary.json", summary)
+        save(root / "evidence.json", results)
+        lines.append("Advisory only. No review or disposition.")
+        for row in log.rows():
+            receipt = log.get(row["receipt"]) if row["receipt"] else {}
+            lines.extend([f"## {row['slot']} · {row['status']}", receipt.get("text", "")])
+        write(root / "index.md", "\n\n".join(lines) + "\n")
+        return root / "index.md"
     if m.get("opening_protocol"):
         summary["reviewed_candidate"] = results.get("reviewed")
         save(root / "summary.json", summary)
@@ -785,7 +798,9 @@ def export(log):
             if res.get("intent") == "partial":
                 from .solution import partial_fields
 
-                if fields := partial_fields(res.get("text", "")):
+                if fields := partial_fields(
+                    res.get("text", ""), flexible=bool(m.get("expert_protocol"))
+                ):
                     lines += [
                         "### Best claim offered for inspection",
                         "",

@@ -1,8 +1,16 @@
-# Research operator handoff · 26 December 2026
+# Research operator handoff · 27 December 2026
 
 Work from the repository root with the locked virtual environment active. Read [current checks](validation.md), [the runner](runner.md) and the [provider guide](open-math-os.md). Keep all of `.melvyn/` private. Never pass a whole journal, prior grades or evaluation notes to a solver.
 
 ## Where to resume
+
+For Erdős 200 read the [interrupted campaign audit](erdos-200-expert-audit.md)
+and [grouping argument](erdos-200-grouping.md). Run
+`melvyna health 13037b0aee714705` for the paused parent's journal totals and
+`python examples/erdos200/replay_escalations.py` for the offline packing check.
+Use `.\erdos-continuous.cmd` to preview a **new** $100 plan with Sol supervision.
+A resume keeps the original policy. Neither a pending consultation nor a
+successful replay authorizes spending. See the [new preset](runner.md#professor-first-erdős-200).
 
 1. Review the pending working tree and [current validation](validation.md). Check assignment-specific evidence before recording a Professor task as resolved. A reviewed local lemma keeps its own scope. Its parent can remain open.
 2. Run `melvyna history` for current local totals. Inspect existing work before launching a new run. For a Professor-first child use `melvyna recheck ID --export` to reconstruct the exact question, manuscript, obligations and two recorded reviews under `.melvyn/rechecks/`. This leaves the journal and original decision unchanged. Resume a full campaign through the parent only.

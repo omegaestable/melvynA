@@ -94,7 +94,9 @@ def check_lemma(log, job, body, lemma, contract):
     name = job["id"]
     seats = assignments(log.manifest)[name]
     text = lemma.get("text", "")
-    fields = partial_fields(body.get("text", ""))
+    fields = partial_fields(
+        body.get("text", ""), flexible=bool(log.manifest.get("expert_protocol"))
+    )
     version = body.get("version", 1)
     author_slot = f"{name}/{version - 1}/repair" if version > 1 else name + "/author"
     source = log.call(author_slot)
@@ -115,8 +117,9 @@ def check_lemma(log, job, body, lemma, contract):
     reports = []
     decisions = []
     slots = [author_slot]
+    review_id = "lemma-revision" if version > 3 else "lemma"
     for role in ("referee_a", "referee_b"):
-        slot = f"{name}/lemma/{role}"
+        slot = f"{name}/{review_id}/{role}"
         row = log.call(slot)
         if not row or row["status"] != "ok" or row["role"] != role:
             continue
@@ -167,9 +170,12 @@ def account(state, item, log):
         declared = set(contracts)
         if m.get("evidence_protocol") == 1 and m.get("obligation"):
             declared.add(m["obligation"])
+        if m.get("expert_protocol") and result.get("intent") == "partial":
+            # An inline "DERIVATION: TASK ..." is still an explicit declaration.
+            text = re.sub(r"(?m)^DERIVATION:[ \t]+(?=TASK )", "", text)
         coverage = task_coverage(
             [{"id": key} for key in declared],
-            re.sub(r"(?m)^%[ \t]*TASK ", "TASK ", result.get("text", "")),
+            re.sub(r"(?m)^%[ \t]*TASK ", "TASK ", text),
         )
         if (key := m.get("obligation")) in declared and key not in contracts:
             if key in coverage:

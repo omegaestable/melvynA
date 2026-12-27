@@ -432,6 +432,10 @@ async def run(s):
 
     async def ask(j, role, mid, system, packet, *, diagnostic=None):
         slot = j["id"] + "/" + (diagnostic or role)
+        if m.get("expert_protocol") and role != "author":
+            from .erdos_agenda import ATTRIBUTION
+
+            system += ATTRIBUTION
         local = packet.get("notes", packet.get("attempts", {}))
         supplied[slot] = [
             *(j["id"] + "/" + k for k in local if k != "prior_panel"),
@@ -677,7 +681,14 @@ async def run(s):
             except ProblemError as exc:
                 result = {**latest_assessment(s, name), "interruption": str(exc)}
             if m.get("lemma_review") and result.get("version") == m["solution"]["versions"]:
-                await review_lemma(s, {**j, "seats": seats}, result, contributors)
+                if m.get("expert_protocol"):
+                    from .workflows import repair_definitions
+
+                    result = await repair_definitions(
+                        s, {**j, "seats": seats}, result, contributors, packet
+                    )
+                else:
+                    await review_lemma(s, {**j, "seats": seats}, result, contributors)
             s.log.checkpoint(
                 "result/" + name, {**result, "focus": j["focus"], "notes_used": list(notes)}
             )

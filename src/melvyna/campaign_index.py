@@ -15,6 +15,87 @@ from .tasks import AXES, load
 from .workflows import family
 
 
+def expert_progress(state):
+    """Separate genuine dispatches from nominations, local failures and model claims."""
+    runs = state["runs"]
+    pending, nominations, supervision = [], [], []
+    for row in runs:
+        if (
+            row.get("stage") == "exchange"
+            and row.get("qualified")
+            and not row.get("professor_calls")
+        ):
+            context = row.get("consultation_overflow") or next(
+                (e[2] for e in row.get("errors", []) if e[0] == "context/consult" and len(e) > 2),
+                {},
+            )
+            pending.append(
+                {
+                    "run": row["id"],
+                    "question": row.get("question"),
+                    "reason": (
+                        f"Needs decomposition, {context['request_bytes']} bytes for "
+                        f"{context['limit_bytes']} allowed"
+                        if context
+                        else row.get("skip") or "Awaiting dispatch"
+                    ),
+                    "automatic_retry": False,
+                }
+            )
+        if (
+            row.get("stage") == "council"
+            and row.get("done")
+            and state.get("config", {}).get("expert_protocol")
+        ):
+            nominations.append(
+                {
+                    "run": row["id"],
+                    "during": row.get("during"),
+                    "obligation": row.get("obligation"),
+                    "exchange": row.get("exchange"),
+                    "reason": row.get("skip")
+                    or row.get("nomination_wait")
+                    or (
+                        "Exchange created"
+                        if row.get("exchange")
+                        else "Awaiting foreground decision"
+                        if state["config"].get("gap")
+                        else "No blocker configured"
+                    ),
+                }
+            )
+        if row.get("stage") == "supervision" or row.get("supervision_wait"):
+            supervision.append(
+                {
+                    k: row[k]
+                    for k in ("id", "councils", "supervision_wait", "advisory", "skip", "reserved")
+                    if k in row
+                }
+            )
+    return {
+        "pending_consultations": pending,
+        "nominations": nominations,
+        "supervision": supervision,
+    }
+
+
+def route_counts(runs, tasks):
+    from .erdos_agenda import PRIORITIES
+
+    counts = dict.fromkeys(PRIORITIES, 0)
+    for r in runs:
+        if not r.get("math") or not r.get("done"):
+            continue
+        key = r["math"]["obligation"]
+        if key == "opening-crux":
+            key = PRIORITIES[0]
+        elif tasks.get(key, {}).get("task", {}).get("id") == "signed-high-conductor-packets":
+            key = PRIORITIES[2]
+        if key in counts:
+            counts[key] += 1
+    return counts
+
+
 def overview(state):
     tasks = {
         k: load(v, state.get("threads"), i).model_dump()
@@ -47,6 +128,7 @@ def overview(state):
         for t in outstanding
     )
     return {
+        **expert_progress(state),
         "target": council.ERDOS_200,
         "theorem_status": "candidate awaiting human verification" if candidate else "unresolved",
         "strongest_supported": FLOOR,
@@ -62,6 +144,9 @@ def overview(state):
         "task_funnel": {k: Counter(t[k] for t in tasks.values()) for k in (*AXES, "queue")},
         "open_task_routing": routing,
         "mathematical_work": {
+            "principal_routes": route_counts(runs, tasks)
+            if state.get("config", {}).get("expert_protocol")
+            else {},
             "current_tests": [
                 {k: r[k] for k in ("id", "obligation", "math_mode", "priority")}
                 for r in runs
@@ -126,6 +211,24 @@ def headline(state):
             + ", ".join(f"{k} {n}" for k, n in sorted(routing.items()))
         )
     work = front["mathematical_work"]
+    if work["principal_routes"]:
+        lines.append(
+            "- Principal routes, completed councils · "
+            + ", ".join(f"{k} {v}" for k, v in work["principal_routes"].items())
+        )
+    for pending in front["pending_consultations"]:
+        lines.append(
+            f"- Qualified Astra consultation pending · {pending['run']} · {pending['reason']}"
+        )
+    for event in front["supervision"]:
+        if decision := event.get("advisory"):
+            lines.append(
+                f"- Sol advice · {event['id']} · {decision['priority']} · {decision['test']}"
+            )
+        else:
+            lines.append(
+                f"- Sol supervision · {event['id']} · {event.get('skip') or event.get('supervision_wait') or 'in progress'}"
+            )
     for test in work["current_tests"]:
         lines.append(f"- {test['math_mode']} · {test['obligation']} · {test['priority']}")
     if work["modes"]:
