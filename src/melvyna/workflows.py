@@ -106,6 +106,13 @@ def professor_task_list(text, *, require_feedback=False):
             ):
                 raise ProblemError("Professor task is missing a bounded required field")
             item[key] = part.strip()
+        if not require_feedback:
+            from .tasks import PROPOSAL
+
+            for key in PROPOSAL:
+                part = task.get(key)
+                if isinstance(part, str) and 0 < len(part.strip()) <= 1500:
+                    item[key] = part.strip()
         if item["id"] in seen:
             raise ProblemError("Professor task IDs must be unique")
         seen.add(item["id"])
@@ -435,19 +442,34 @@ class Exchange:
             ordered = [k for k in self.board.notes if k in notes]
             return {**base, "note_ids": ordered, key: [notes[k] for k in ordered]}
 
-        def fits(notes):
+        def fits(notes, memory=None):
             if self.m.get("adaptive_context"):
                 mid = model or self.author
                 output = self.s.cap["output"]
                 if key == "proposed_routes":
                     output = self.s.cap.get("draft_review_output", output)
-                req = worker_request(self.s, mid, system, packet(notes), output=output)
+                trial = packet(notes)
+                if memory is not None:
+                    trial["research_memory"] = memory
+                req = worker_request(self.s, mid, system, trial, output=output)
                 return request_bytes(req) <= worker_limit(self.s, mid, output)
             return (
                 len(encode(worker_messages(system, packet(notes))).encode()) + 128
                 <= self.s.cap["input"]
             )
 
+        if self.m.get("evidence_protocol") == 1 and base.get("research_memory"):
+            from .frontier import pack_memory
+
+            minimum = {
+                key: self.board.notes[key]["text"] for key in required if key in self.board.notes
+            }
+            base = {
+                **base,
+                "research_memory": pack_memory(
+                    base["research_memory"], lambda memory: fits(minimum, memory), evidence=minimum
+                ),
+            }
         if self.m.get("adaptive_context") and not fits({}):
             raise HandoffFull("Fixed hypotheses and assignment exceed the discovered context")
         priority = list(reversed(self.board.notes))
@@ -960,6 +982,8 @@ async def solve(s, job):
                     draft_packet = exchange.worker_packet(system, context, key="proposed_routes")
                 except HandoffFull as exc:
                     s.log.checkpoint("handoff_error/author", {"error": str(exc)})
+                    if context.get("research_memory", {}).get("proof_packet"):
+                        raise
                     draft_packet = exchange.worker_packet(
                         system,
                         {
@@ -1057,18 +1081,25 @@ async def review_lemma(s, job, result, contributors):
     slots = [name + "/lemma/" + role for role in roles]
     if s.log.remaining() < sum(not s.log.call(slot) for slot in slots):
         return
+    from .scoped import REFEREE, split_decision
+
     packet = {"original": job["problem"], "manuscript": manuscript}
+    contract = s.manifest.get("task_contracts", {}).get(s.manifest.get("assignment"))
+    if contract:
+        packet["scope_test"] = contract
 
     async def inspect(role, slot):
         try:
-            reply = await s.ask(slot, role, seats[role], review(role, "lemma"), packet)
+            system = review(role, "lemma") + (REFEREE if contract else "")
+            reply = await s.ask(slot, role, seats[role], system, packet)
         except ProblemError as exc:
             s.log.checkpoint("missing/" + slot, {"error": str(exc)})
             return None
         if reply.status != "ok" or reply.actual != seats[role]:
             s.log.checkpoint("missing/" + slot, {"error": reply.error or "unusable report"})
             return None
-        return parse_review(reply.text, job["problem"], manuscript, role, family(seats[role]))
+        text = split_decision(reply.text)[1] if contract else reply.text
+        return parse_review(text, job["problem"], manuscript, role, family(seats[role]))
 
     reports = [
         r
@@ -1227,7 +1258,10 @@ async def finish(s, job, contributors, disposition, candidate, packet, *, draft_
                 revision["unverified_new_argument"] = note
                 if solution.get("protocol") == 2:
                     req = worker_request(s, seats["author"], solution["repair"], revision)
-                    if request_bytes(req) > worker_limit(s, seats["author"]):
+                    if (
+                        request_bytes(req) > worker_limit(s, seats["author"])
+                        and m.get("evidence_protocol") != 1
+                    ):
                         del revision["unverified_new_argument"]
                         s.log.checkpoint("omitted/" + base + "/attack", {"sha256": digest(note)})
         text = await require(
@@ -1245,6 +1279,16 @@ async def finish(s, job, contributors, disposition, candidate, packet, *, draft_
             or (solution and solution.get("protocol") == 2 and digest(repaired) in seen)
         ):
             return result
+        if m.get("evidence_protocol") == 1:
+            from .frontier import compare
+
+            comparison = s.log.checkpoint("strength/" + repair_slot, compare(repaired))
+            if not comparison["allow"]:
+                return {
+                    **result,
+                    "interruption": "Unexplained change to the established bound",
+                    "strength": comparison,
+                }
         disposition, candidate = new_status, repaired
 
 

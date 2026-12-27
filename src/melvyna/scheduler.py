@@ -202,6 +202,36 @@ class Scheduler:
             output = self.cap.get("draft_review_output", output)
         req = worker_request(self, model, system, packet, output=output, effort=effort)
         if (
+            self.manifest.get("evidence_protocol") == 1
+            and isinstance(packet, dict)
+            and packet.get("research_memory")
+            and request_bytes(req) > worker_limit(self, model, output)
+        ):
+            from .frontier import pack_memory
+
+            def build(memory):
+                return worker_request(
+                    self,
+                    model,
+                    system,
+                    {**packet, "research_memory": memory},
+                    output=output,
+                    effort=effort,
+                )
+
+            try:
+                req = build(
+                    pack_memory(
+                        packet["research_memory"],
+                        lambda memory: (
+                            request_bytes(build(memory)) <= worker_limit(self, model, output)
+                        ),
+                        evidence={k: v for k, v in packet.items() if k != "research_memory"},
+                    )
+                )
+            except ProblemError as exc:
+                self.log.checkpoint("handoff_error/" + slot, {"error": str(exc)})
+        if (
             self.manifest["kind"] == COUNCIL
             and role != "postdoc"
             and model not in self.manifest["pool"]
@@ -501,6 +531,12 @@ class Scheduler:
                 "with ASCII IDs. Restate each needed premise, identify dependencies, give "
                 "the complete proof, and assign each section a test. Aim under 40000 UTF-8 "
                 "bytes total. Do not abbreviate an essential derivation to meet this target."
+            )
+        if self.manifest.get("evidence_protocol") == 1 and mode == "research":
+            brief += (
+                "\nEach task must also give parent_gap (exact missing step), implication "
+                "(what success would establish), necessity (necessary, sufficient or equivalent) "
+                "and distinct_from (why existing tasks cannot answer it). Reuse stable IDs."
             )
         return {
             "model": PROFESSOR,

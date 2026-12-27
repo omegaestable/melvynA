@@ -584,7 +584,7 @@ async def run(s):
                 )
         if m.get("solution"):
             system = m["solution"]["author"]
-            if m.get("assignment") and m.get("informed"):
+            if m.get("assignment") and m.get("informed") and not m.get("task_contracts"):
                 system += (
                     "\nInclude assignment ID "
                     + m["assignment"]

@@ -30,6 +30,21 @@ BRIDGE = (
     "step is a bound on the finite region, not the local product or CRT average. "
     "A counterexample to U_A alone does not disprove the prime statement."
 )
+SIGNED = (
+    "positive-multiplier-exclusion",
+    (
+        "Fix C>1, 1/2<theta<1. Q=product of primes <=k, X=(k-1)Q. For prime M<=exp(Ck), "
+        "y=M^theta, B=floor((M-floor(y)-1)/X)>=1, T counts m=1,...,B for which every "
+        "M-jQm (0<=j<k) is prime. If a signed sum S approximates T within 0.01, "
+        "S<1/2 is equivalent to T=0. Any proposed coefficients require a derivation."
+    ),
+    (
+        "Prove eventual T=0 uniformly, or construct an unbounded counterfamily. "
+        "First attack signed cancellation on actual positive multipliers, including B=1. "
+        "A density bound or an absolute mass bound alone leaves the task open."
+    ),
+    "docs/erdos-200-target.md",
+)
 BACKLOG = (
     (
         "finite-region",
@@ -165,6 +180,8 @@ def freeze(m, state, graph):
             from .erdos_brief import SLAB
 
             backlog = (SLAB, *BACKLOG)
+            if state.get("evidence_protocol") == 1:
+                backlog = (SIGNED, *BACKLOG, SLAB)
         options = [
             b
             for b in backlog
@@ -198,7 +215,7 @@ def freeze(m, state, graph):
 
         shared["literature"] = state.get("bibliography") or bibliography()
         shared["recent_leads"] = graph.recent(author=author)
-        shared["slab_controls"] = controls(index)
+        shared["slab_controls"] = [] if state.get("evidence_protocol") == 1 else controls(index)
     previous = ledger.get(key, {}).get("by_author", {}).get(author, {})
     comparison = state.get("synthesis", {})
     if (
@@ -224,8 +241,49 @@ def freeze(m, state, graph):
     if tid:
         entry = next(e for e in graph.interventions() if e["receipt"] == source)
         shared.update(active_assignment=t, previous_professor=entry["brief"])
-    if state.get("opening_evidence"):
+        if m.get("task_contracts"):
+            shared["task_contracts"] = m["task_contracts"]
+            if m.get("inherited_contracts"):
+                shared["inherited_contracts"] = m["inherited_contracts"]
+    if state.get("evidence_protocol"):
+        from .frontier import FLOOR, packet
+
+        shared["established"] = FLOOR
+        opening = state.get("opening_evidence", {}).get("proof_packet")
+        prior = shared["obligation"].pop("previous_attempt", {})
+        if prior.get("argument"):
+            shared["proof_packet"] = packet(
+                m["jobs"][0]["problem"],
+                prior["argument"],
+                context,
+                test,
+                source=prior["sha256"],
+                objections=prior["objections"],
+                omitted={"opening": digest(opening)} if opening else {},
+            )
+        elif tid and (derivation := entry["brief"].get("feedback", {}).get("retained")):
+            shared["proof_packet"] = packet(
+                m["jobs"][0]["problem"],
+                derivation,
+                context,
+                test,
+                source=digest(entry["brief"]),
+                objections=[entry["brief"]["feedback"]["failed_steps"]],
+                omitted={"opening": digest(opening)} if opening else {},
+            )
+            # Keep one copy of the complete argument in the mandatory packet.
+            shared["previous_professor"] = {"summary": entry["brief"]["summary"], "source": source}
+        elif opening:
+            shared["proof_packet"] = opening
+    elif state.get("opening_evidence"):
         shared["unverified_opening"] = state["opening_evidence"]
+    if state.get("config",{}).get("proof_pair"):
+        from .credentials import ProblemError
+
+        frozen=state["bibliography"]
+        if index or key!=SIGNED[0] or digest(frozen)!=state["config"]["proof_pair"]:
+            raise ProblemError("Frozen proof pair changed or already consumed")
+        shared={"proof_packet":frozen,"obligation":shared["obligation"]}
     m["obligation"] = key
     m["corpus_sha256"] = digest(shared)
     for job, direction in zip(m["jobs"], ("prove", "disprove"), strict=True):
@@ -248,6 +306,11 @@ def freeze(m, state, graph):
                 "State how success transfers to the original problem. Give a narrower GAP "
                 "and a falsifiable TEST. Avoid rederiving supplied reductions."
             )
+            if state.get("evidence_protocol") == 1:
+                job["focus"] += (
+                    " Prioritize rigorous proof or refutation. Use numerics only to test a "
+                    "specific inference. Explain what the result decides and return to the proof."
+                )
     return True
 
 
@@ -259,6 +322,16 @@ def record(state, log):
         key, {"visits": 0, "stale": 0, "evidence": []}
     )
     if item.get("run") == log.id or log.id in item.get("history", {}):
+        return
+    if log.manifest.get("evidence_protocol") == 1 and not any(
+        row["status"] == "ok"
+        and row["role"] in ("author", "repair")
+        and log.get(row["receipt"]).get("text", "").strip()
+        for row in log.rows()
+    ):
+        item.setdefault("operational_failures", {})[log.id] = {
+            r["slot"]: r["status"] for r in log.rows()
+        }
         return
     item.update(visits=item["visits"] + 1, run=log.id)
     if log.manifest.get("joint_research"):
@@ -277,14 +350,20 @@ def record(state, log):
         if result.get("text") and log.manifest.get("solution"):
             from .workflows import excerpt
 
-            branch["previous_attempt"] = {
-                "run": log.id,
-                "sha256": digest(result["text"]),
-                "unverified_excerpt": excerpt(result["text"], 2600),
-                "objections": [
-                    excerpt(r["finding"], 700) for r in result["review"] if r["verdict"] != "pass"
-                ],
-            }
+            prior = {"run": log.id, "sha256": digest(result["text"])}
+            objections = [r["finding"] for r in result.get("review", []) if r["verdict"] != "pass"]
+            if log.manifest.get("evidence_protocol") == 1:
+                lemma = log.result("lemma/" + name) or {}
+                objections.extend(
+                    r["finding"] for r in lemma.get("review", []) if r["verdict"] != "pass"
+                )
+                prior.update(argument=result["text"], objections=objections)
+            else:
+                prior.update(
+                    unverified_excerpt=excerpt(result["text"], 2600),
+                    objections=[excerpt(v, 700) for v in objections],
+                )
+            branch["previous_attempt"] = prior
         if result.get("standalone_pass") and result.get("independent_pair"):
             item["candidate"] = digest(result["text"])
         for role in (
@@ -366,5 +445,8 @@ def shared_cards(log, specialists_only=False):
                 text = log.get(row["receipt"])["text"]
                 from .workflows import excerpt
 
-                selected[job["team"]][slot] = {"note": excerpt(text, 6000), "source": digest(text)}
+                selected[job["team"]][slot] = {
+                    "note": text if log.manifest.get("evidence_protocol") else excerpt(text, 6000),
+                    "source": digest(text),
+                }
     return selected

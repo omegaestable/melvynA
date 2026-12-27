@@ -90,6 +90,11 @@ def prepare(path, state, models, graph):
                     last["skip"] = str(exc)
                     continue
                 configure(m)
+                if state.get("evidence_protocol"):
+                    from .frontier import PROMPT
+
+                    m["evidence_protocol"] = 1
+                    m["solution"]["repair"] += PROMPT
                 m.update(
                     adaptive_context=True,
                     paid_windows=state.get("paid_windows", {}),
@@ -126,6 +131,17 @@ def prepare(path, state, models, graph):
                         k: frozen["obligation"][k]
                         for k in ("id", "definitions", "acceptance", "source")
                     }
+                    if "proof_packet" in frozen:
+                        research["proof_packet"] = frozen["proof_packet"]
+                        prior = research.get("previous_professor")
+                        if (
+                            prior
+                            and digest(prior)
+                            == frozen["proof_packet"]["candidate"]["source_sha256"]
+                        ):
+                            research["previous_professor"] = frozen["previous_professor"]
+                    if "established" in frozen:
+                        research["established"] = frozen["established"]
                     research["literature"] = frozen["literature"]
                     research["slab_controls"] = frozen["slab_controls"]
                     if "unverified_parent" in frozen:
@@ -160,6 +176,15 @@ def prepare(path, state, models, graph):
     m["joint_research"] = True
     m["lemma_review"] = True
     m["solution"] = policy()
+    if state.get("evidence_protocol"):
+        from .frontier import PROMPT
+        from .scoped import INSTRUCTION
+
+        m["solution"]["repair"] += PROMPT
+
+        m["evidence_protocol"] = 1
+        for key in ("author", "repair"):
+            m["solution"][key] += INSTRUCTION
     m["policy"] = "Both teams share evidence. Rotate their common author family across cycles."
     for job in m["jobs"]:
         job["rotation"] = m["swarm"]["index"]
@@ -246,6 +271,7 @@ async def lead(path, state, client, models, graph):
                 "run": log.id,
                 "job": "opening",
                 "digest": digest(attempt.notes["opening"]),
+                "reviewers": [r["family"] for r in log.result("reviews/opening") or []],
             }
             state["status"] = "Candidate ready for human verification"
         elif text := attempt.notes["opening"]:
@@ -261,14 +287,35 @@ async def lead(path, state, client, models, graph):
                     role="opening",
                     source=f"{log.id}/opening#{row['receipt']}",
                 )
-            state["opening_evidence"] = {
-                "run": log.id,
-                "receipt": row["receipt"],
-                "unverified_excerpt": excerpt(text, 6500),
-                "review_findings": [excerpt(issue, 600) for issue in attempt.issues[:8]],
-                "instructions": "Reconstruct any step you use. Address objections before relying "
-                "on that step. Identify the opening contribution in your derivation or failure.",
-            }
+            if state.get("evidence_protocol"):
+                from .frontier import GAP, packet
+
+                body = attempt.best[1] if attempt.best else None
+                state["opening_evidence"] = {
+                    "run": log.id,
+                    "receipt": row["receipt"],
+                    "proof_packet": packet(
+                        council.ERDOS_200,
+                        body.manuscript if body else text,
+                        body.gap if body and body.gap.lower() != "none" else GAP,
+                        body.test if body else "Reconstruct the first unsupported implication",
+                        source=digest(text),
+                        objections=attempt.issues,
+                        dependencies={k: v.model_dump() for k, v in body.obligations.items()}
+                        if body
+                        else {},
+                    ),
+                }
+                save(path / "opening-proof.json", state["opening_evidence"])
+            else:
+                state["opening_evidence"] = {
+                    "run": log.id,
+                    "receipt": row["receipt"],
+                    "unverified_excerpt": excerpt(text, 6500),
+                    "review_findings": [excerpt(issue, 600) for issue in attempt.issues[:8]],
+                    "instructions": "Reconstruct any step you use. Address objections before relying "
+                    "on that step. Identify the opening contribution in your derivation or failure.",
+                }
     persist(path, state)
     save(path / "progress.json", dashboard(state))
 
@@ -298,9 +345,12 @@ async def direct(path, state, client, models):
         await discover()
     with closing(Theory(path)) as graph:
         if not state.get("seeded"):
-            graph.inherit()
+            if not cfg.get("proof_pair"):
+                graph.inherit()
             if cfg.get("informed"):
-                state["prior_visits"] = graph.prior_visits()
+                state["prior_visits"] = graph.prior_visits(
+                    manuscripts_only=bool(state.get("evidence_protocol"))
+                )
             if cfg.get("informed") and "bibliography" not in state:
                 state["bibliography"] = erdos_brief.bibliography()
             state["seeded"] = True
@@ -308,6 +358,9 @@ async def direct(path, state, client, models):
             persist(path, state)
         await lead(path, state, client, models, graph)
         while state["status"] == "running":
+            if cfg.get("proof_pair") and runs and runs[-1].get("done"):
+                state["status"]="Bounded proof pair complete"
+                break
             left = deadline(state) - time.time()
             if left <= 0 and (not runs or runs[-1].get("done")):
                 state["status"] = "Deadline reached"
@@ -357,6 +410,7 @@ async def direct(path, state, client, models):
                         with closing(Journal(panel["id"])) as interrupted:
                             panel.update(threads.snapshot(state, interrupted))
                             panel["contributions"] = graph.ingest(interrupted)
+                            threads.account(state, panel, interrupted)
                             panel.update(
                                 done=True, skip="Recovered interrupted background evidence"
                             )
@@ -380,6 +434,17 @@ async def direct(path, state, client, models):
                 item["contributions"] = graph.ingest(done)
                 threads.register(state, graph)
                 threads.account(state, item, done)
+                from .tasks import rebalance
+
+                rebalance(state, graph)
+                if (
+                    state.get("evidence_protocol")
+                    and item.get("assignment")
+                    and state["tasks"][item["assignment"]]["work_state"] == "blocked"
+                ):
+                    item.setdefault(
+                        "skip", "Assignment blocked. Revise or reconcile before escalation."
+                    )
                 swarm.observe(done, state)
                 item["done"] = True
                 item["summary"] = (
@@ -429,6 +494,7 @@ async def direct(path, state, client, models):
 
 
 def record_candidate(state, log):
+    from .scoped import verified_full
     from .solution import eligible
 
     for job in log.manifest["jobs"]:
@@ -438,9 +504,16 @@ def record_candidate(state, log):
         if log.manifest.get("solution"):
             if not eligible(result, job["problem"]):
                 continue
+            if log.manifest.get("evidence_protocol") == 1 and not verified_full(log, job, result):
+                continue
         elif result.get("status") not in ("candidate_proof", "candidate_disproof"):
             continue
-        state["candidate"] = {"run": log.id, "job": job["id"], "digest": digest(result["text"])}
+        state["candidate"] = {
+            "run": log.id,
+            "job": job["id"],
+            "digest": digest(result["text"]),
+            "reviewers": [r["family"] for r in result.get("review", [])],
+        }
         state["status"] = "Candidate ready for human verification"
         return
 
@@ -456,9 +529,12 @@ def report(graph, path, state):
             path / "followups.json",
             {**graph.followups(ROSTER["inkling"]), **graph.followups(ROSTER["deepseek"])},
         )
+    from .campaign_index import headline
+
     lines = [
         "# Mathematical progress",
         council.ERDOS_200,
+        *headline(state),
         "Model findings require independent verification. Novelty remains open.",
         "## Supported partial results",
     ]
@@ -478,8 +554,11 @@ def report(graph, path, state):
     for r in frontier[:8]:
         lines.append(f"- {r['id']} · {r['statement']} — {r.get('gap', '')}")
     lines.append("## Professor follow-up")
-    for key, t in state["tasks"].items():
-        lines.append(f"- {key} · {t['owner']} · {t['status']} · {t['task']['question']}")
+    for key, t in dashboard(state)["assignments"].items():
+        lines.append(
+            f"- {key} · {t['owner']} · {t['work_state']} · {t['review_state']} · "
+            f"{t['mathematical_disposition']} · {t['scope']} · {t['reason']} · Next test — {t['next_test']}"
+        )
     write(path / "mathematics.md", "\n\n".join(lines) + "\n")
 
 
@@ -493,8 +572,12 @@ def dashboard(state):
     notes = sum(r.get("contributions", 0) for r in runs)
     reserved = sum(r.get("reserved", 0) for r in runs)
     last = max((r.get("last_success", 0) for r in runs), default=0)
-    tasks = state.get("tasks", {})
+    from .campaign_index import overview
+
+    front = overview(state)
+    tasks = front["assignments"]
     return {
+        **front,
         "status": state["status"],
         "deadline": state["deadline"],
         "providers": providers,
@@ -530,10 +613,11 @@ def dashboard(state):
         "valid_interventions": sum(r.get("success", 0) for r in runs),
         "seconds_since_success": time.time() - last if last else None,
         "tasks_generated": len(tasks),
-        "resolved": sum(t["status"] == "resolved" for t in tasks.values()),
-        "outstanding": sum(t["status"] in ("open", "review required") for t in tasks.values()),
-        "task_status": Counter(t["status"] for t in tasks.values()),
-        "assignments": tasks,
+        "resolved": sum(
+            t["mathematical_disposition"] == "resolved_for_scope" for t in tasks.values()
+        ),
+        "outstanding": sum(t["mathematical_disposition"] == "open" for t in tasks.values()),
+        "task_status": front["task_funnel"]["mathematical_disposition"],
         "threads": state.get("threads", {}),
         "events": [
             {
@@ -570,8 +654,9 @@ def inspect_campaign(cid, command):
         with closing(Theory(path, readonly=True)) as graph:
             return graph.summary() if command == "theory" else graph.frontier()
     for r in state["runs"]:
-        if "models" not in r:
-            with closing(Journal(r["id"])) as log:
+        if "call_issues" not in r or not r.get("done"):
+            with closing(Journal(r["id"], readonly=True)) as log:
+                log.verify()
                 r.update(threads.snapshot(state, log))
                 r["planned"] = bool(log.manifest.get("professor_waves"))
     reconciliation.refresh(state)

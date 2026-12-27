@@ -7,63 +7,18 @@ from .collaboration import field
 from .credentials import ProblemError
 from .providers import ROSTER
 from .storage import Journal, digest
+from .tasks import assign, register
 
-
-def register(state, graph):
-    threads = state.setdefault("threads", {})
-    tasks = state.setdefault("tasks", {})
-    for entry in graph.interventions():
-        key = entry["receipt"]
-        if key in threads:
-            continue
-        run = next((r for r in state["runs"] if r["id"] == entry["run"]), {})
-        threads[key] = {
-            "run": entry["run"],
-            "slot": entry["slot"],
-            "claim": entry["claim"],
-            "parent": run.get("assignment"),
-            "author": entry["author"],
-        }
-        for task in entry["brief"].get("tasks", []):
-            tid = digest([key, task["id"]])[:20]
-            tasks[tid] = {
-                "thread": key,
-                "task": task,
-                "owner": "Kimi",
-                "status": "open",
-                "attempts": [],
-            }
-
-
-def assign(state, graph, m):
-    if any(j.get("isolated") for j in m["jobs"]):
-        return
-    from .theory import INACTIVE
-
-    queue = []
-    for i, t in state["tasks"].items():
-        if state.get("obligations", {}).get(i, {}).get("stale", 0) >= 2:
-            continue
-        claim = state["threads"][t["thread"]]["claim"]
-        if graph.get(claim)["status"] in INACTIVE:
-            t["status"] = "stale"
-        if t["status"] in ("open", "review required"):
-            queue.append((len(t["attempts"]) + len(state.get("prior_visits", {}).get(i, [])), i))
-    if not queue:
-        return
-    _, tid = min(queue)
-    t = state["tasks"][tid]
-    m["assignment"] = tid
-    for job in m["jobs"]:
-        t.setdefault("teams", {})[job["team"]] = job["group"]
-        job["focus"] += (
-            "\nPriority Professor assignment "
-            + tid
-            + ". "
-            + t["task"]["question"]
-            + " Supply the requested evidence. "
-            "Keep the distinction between a restricted result and the target."
-        )
+__all__ = [
+    "account",
+    "advances",
+    "assign",
+    "candidate",
+    "dossier",
+    "lock_branch",
+    "register",
+    "snapshot",
+]
 
 
 def dossier(state, graph, tid, author):
@@ -87,74 +42,21 @@ def dossier(state, graph, tid, author):
 
 def account(state, item, log):
     from .packets import record
+    from .scoped import account as account_scope
 
     record(state, log)
-    tid = item.get("assignment")
-    if tid and item["stage"] == "council":
-        task = state["tasks"][tid]
-        if log.id in task["attempts"]:
-            return
-        task["attempts"].append(log.id)
-        for job in log.manifest["jobs"]:
-            result = log.result("result/" + job["id"]) or {}
-            lemma = log.result("lemma/" + job["id"]) or {}
-            if (
-                log.manifest.get("informed")
-                and lemma.get("standalone_pass")
-                and lemma.get("independent_pair")
-                and lemma.get("parent") == result.get("sha256")
-                and lemma.get("sha256") == digest(lemma["text"])
-                and tid in lemma["text"]
-            ):
-                task.setdefault("local_reviews", []).append(
-                    {
-                        "run": log.id,
-                        "job": job["id"],
-                        "version": lemma["sha256"],
-                        "gap": lemma["gap"],
-                        "scope": "lemma",
-                    }
-                )
-            if (
-                result.get("standalone_pass")
-                and result.get("independent_pair")
-                and tid in result["text"]
-            ):
-                task.setdefault("reviewed_candidates", []).append(
-                    {"run": log.id, "job": job["id"], "version": digest(result["text"])}
-                )
+    account_scope(state, item, log)
+    if item.get("disposition") and log.manifest.get("obligation"):
+        state["obligations"][log.manifest["obligation"]]["disposition"] = item["disposition"]
     if item["stage"] != "exchange":
         return
     m = log.manifest
-    if tid:
-        task = state["tasks"][tid]
-        result = (log.result("inherited_task_coverage") or {}).get(task["task"]["id"])
-        if result:
-            task.update(assessment=result, assessment_run=log.id)
-            if result["status"] == "OPEN":
-                task["status"] = "open"
-            else:
-                task["status"] = "review required"
-                # This closes a work assignment only. It never promotes a claim.
-                reviewed = task.get("reviewed_candidates", [])
-                if any(
-                    c["run"] == m["council_parent"]["run"]
-                    and c["job"] + "/author"
-                    in m["jobs"][0]["research_memory"]["student_developments"]
-                    for c in reviewed
-                ):
-                    task["status"] = (
-                        "resolved" if result["status"] == "RESOLVED" else "refutation reported"
-                    )
     for task in state["tasks"].values():
         thread = state["threads"][task["thread"]]
-        if thread["run"] != log.id:
-            continue
-        coverage = (log.result("integration/1") or {}).get("coverage", {})
-        result = coverage.get(task["task"]["id"])
-        if result:
-            task.update(assessment=result, assessment_run=log.id)
-            # Still assign each new task to a specialist council.
+        if thread["run"] == log.id:
+            coverage = (log.result("integration/1") or {}).get("coverage", {})
+            if result := coverage.get(task["task"]["id"]):
+                task.update(assessment=result, assessment_run=log.id)
     if m.get("professor_waves"):
         item["planned"] = True
         item["question"] = m["blocker"]["question"]
@@ -282,6 +184,9 @@ def snapshot(state, log):
         "handoff": log.result("handoff_error"),
         "context_bytes": {},
         "uncertain": [],
+        "paid_slots": [],
+        "call_issues": [],
+        "returned_calls": 0,
     }
     for label, artifact in log.db.execute(
         "SELECT label,artifact FROM checkpoints WHERE label LIKE 'context/%' OR label LIKE 'sol_error/%'"
@@ -309,6 +214,19 @@ def snapshot(state, log):
         receipt = log.get(row["receipt"]) if row["receipt"] else {}
         if row["status"] != "ok":
             data["errors"].append([row["slot"], row["status"], receipt.get("error")])
+        if (
+            row["status"] == "ok"
+            and receipt.get("text", "").strip()
+            and receipt.get("actual") == model
+        ):
+            data["returned_calls"] += 1
+        else:
+            status = row["status"]
+            if status == "ok":
+                status = "blank" if not receipt.get("text", "").strip() else "wrong_model"
+            data["call_issues"].append(
+                {"slot": row["slot"], "status": status, "error": receipt.get("error")}
+            )
         usage = receipt.get("usage") or {}
         a = usage.get("input_tokens", usage.get("prompt_tokens"))
         b = usage.get("output_tokens", usage.get("completion_tokens"))
@@ -318,6 +236,7 @@ def snapshot(state, log):
             stats["missing_usage"] += 1
         if role not in ("sol", "professor", "opening"):
             continue
+        data["paid_slots"].append(row["slot"])
         data["charges"][role] = data["charges"].get(role, 0) + row["reserve"]
         if role == "opening":
             data["opening_status"] = row["status"]
@@ -345,4 +264,17 @@ def snapshot(state, log):
                 data["last_success"] = row["finished"]
             elif err := log.result("consultation/wave-" + wave + "/error"):
                 data["errors"].append([row["slot"], err])
+    for job in log.manifest.get("jobs", []):
+        body = log.result("result/" + job["id"]) or {}
+        if body.get("intent") in ("proof", "disproof") and body.get("text"):
+            data["latest_complete"] = {
+                "run": log.id,
+                "digest": digest(body["text"]),
+                "reviewers": [
+                    r["family"]
+                    for r in body["review"]
+                    if r["candidate"] == digest(body["text"])
+                    and r["statement"] == digest(job["problem"])
+                ],
+            }
     return data

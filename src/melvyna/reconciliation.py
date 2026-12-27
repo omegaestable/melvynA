@@ -55,7 +55,7 @@ def refresh(state):
     for item in state["runs"]:
         if not item.get("charges"):
             continue
-        with closing(Journal(item["id"])) as log:
+        with closing(Journal(item["id"], readonly=True)) as log:
             for row in log.rows():
                 if not row["reserve"]:
                     continue

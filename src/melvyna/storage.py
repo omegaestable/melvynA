@@ -43,14 +43,19 @@ def safe_input(value):
 
 
 class Journal:
-    def __init__(self, run_id, home=HOME):
+    def __init__(self, run_id, home=HOME, *, readonly=False):
         if not re.fullmatch("[a-f0-9]{16}", run_id):
             raise ProblemError("Invalid run ID")
         self.id = run_id
         self.path = home / "runs" / run_id
         if not (self.path / "run.db").is_file():
             raise ProblemError("Run not found")
-        self.db = sqlite3.connect(self.path / "run.db", timeout=10)
+        database = self.path / "run.db"
+        self.db = (
+            sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
+            if readonly
+            else sqlite3.connect(database, timeout=10)
+        )
         self.db.row_factory = sqlite3.Row
         self.manifest = self.get(self.db.execute("SELECT manifest FROM config").fetchone()[0])
         self.limits = self.manifest["limits"]

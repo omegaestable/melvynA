@@ -325,6 +325,71 @@ The historical public pilot uses the full Batch 3 hyperfield statement. The dire
 
 ### Inspect and recover
 
+For a paused continuous campaign, run `melvyna campaign-index CAMPAIGN`
+offline. It verifies the saved manifest, request fingerprints, receipts and
+checkpoint objects with read-only SQLite connections. The private
+`.melvyn/audits/CAMPAIGN/report.md` and `index.json` preserve the original task
+snapshot alongside the journal projection. A review is indexed under the
+manuscript bytes actually dispatched. A received verdict can differ from the
+strict parser's decision. A dispatch without a terminal checkpoint stays
+uncheckpointed. No command here authorizes a retry or a billing adjustment.
+
+For the multiscale opening and follow-up, `python examples/erdos200/audit_routes.py CAMPAIGN`
+also extracts the complete relevant sections into `A.md` and `B.md`, checks
+source identity and omissions, and builds `math-index.json`. This script is
+specific to manuscripts with these sections. It refuses to replace a different
+frozen packet. The compact JSON files include the elementary bound, candidate
+argument, objection list and next test. Only the exact Markdown bytes were
+submitted for the offline reviews. Attaching a report by digest does not
+verify the mathematics. Keep these files private.
+
+#### How to read the assignment ledger
+
+New continuous campaigns carry evidence protocol 1. The initial council
+targets uniform exclusion on the positive multiplier interval. The focused
+pair uses a skeptic in place of the enumeration seat. Computation has no
+dedicated scheduling weight and rotating slab examples are omitted. Use a
+finite check to test a specific inference, then return to proof or refutation.
+Older snapshots are
+projected conservatively. A historical resolution or a recorded local pass
+without matching acceptance evidence remains open for rechecking. Read the
+four task fields separately.
+
+| Field | What it records |
+| --- | --- |
+| `work_state` | Queued, assigned, attempted, blocked or complete |
+| `evidence_state` | None, partial, candidate, counterexample or computation |
+| `review_state` | Not requested, pending, passed, failed or not required |
+| `mathematical_disposition` | Open, resolved or refuted for this scope, stale or duplicate |
+
+The active queue holds at most four obligations. A new proposal needs an exact
+parent gap, implication, acceptance test, necessity or sufficiency, and a
+reason existing tasks do not cover it. Conflicts and incomplete proposals wait
+for triage. Eligible backlog entries fill vacancies in registration order.
+One matched pair takes one priority. A task stops after two distinct manuscript
+attempts until its statement or concrete test changes. Receipt failures and
+missing coverage are recorded separately. A council must state a disposition
+and reason for its obligation and any inherited contract it uses.
+
+Both lemma referees receive the original question, the same standalone text
+and the same scope test. They separately report correctness and whether every
+part of that test is met or refuted. Closure requires agreement with the
+author's disposition and matching source and review receipts. Two votes on a
+narrower lemma leave the assignment open. The root gate checks a separate
+complete manuscript against the original question. Neither gate certifies
+formal correctness.
+
+The [elementary bound](erdos-200-target.md#elementary-bound) stays visible at
+the top of the report. Revisions declare the coefficient, quantifiers, cases,
+hypotheses and dependencies they retain or change. Unexplained regressions
+keep the prior version in place. This check compares declarations and a few
+known text patterns. It cannot detect every hidden assumption. An oversized
+handoff drops only optional background with an omission record. If the
+selected derivation still cannot fit, the runner records the failure and
+requires decomposition.
+
+#### Status and reconciliation
+
 ```powershell
 melvyna health CAMPAIGN
 melvyna professor-status CAMPAIGN

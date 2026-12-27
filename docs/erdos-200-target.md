@@ -4,11 +4,26 @@
 
 Equivalently, for every fixed $C>1$, eventually there is no progression of $m+1$ primes ending below or at $\exp(Cm)$. Indeed a failure of little-o gives some $\epsilon>0$ and arbitrarily large $N$ with $L(N)\ge\epsilon\log N$. Take $m=L(N)-1$ and any $C>\max(1,2/\epsilon)$. Conversely such progressions for one fixed $C$ contradict little-o. A construction of $m$ rather than $m+1$ terms also suffices after increasing $C$.
 
+## Elementary bound
+
+**Established for every progression.** Write the terms as $a+id$ for $0\le i<k$.
+If $a<k$, the term at index $a$ is $a(1+d)$, composite. Hence $a\ge k$.
+Equality is possible, for example $3,5,7$. For every prime $p<k$ the first
+$p$ terms would cover all residues modulo $p$ if $p\nmid d$. Every term is
+strictly larger than $p$, so the zero residue is impossible. Thus
+
+$$
+\prod_{p<k}p\mid d,\qquad \log N\ge\log d\ge\sum_{p<k}\log p=(1+o(1))k
+$$
+
+for $k\to\infty$, by the prime number theorem. Bounded lengths are harmless.
+This proves **$L(N)\le(1+o(1))\log N$**. The missing improvement to little-oh
+would require exclusion at *every* fixed exponential scale. A density tending
+to zero can still allow a single exceptional progression.
+
 ## What the solver can take as input
 
-Let the terms be $a+id$ for $0\le i\le m$, all prime. If $p\le m$ is prime and $p\nmid d$, one of the first $p$ terms is divisible by $p$. It must equal $p$. At any positive index this would force an earlier prime to be smaller than $p$, which alone is possible. The decisive observation is that the **next** multiple occurs $p$ indices later and may fall outside the progression.
-
-To remove this boundary case, first apply the argument to $p\le m/2$. Two terms are then divisible by $p$, an impossibility. Thus $d$ is divisible by the primorial through $m/2$. By the prime number theorem, $d\ge\exp((1/2+o(1))m)>m$ for large $m$. Now for every $p\le m$ the term equal to $p$ could only be the first. The term at index $p$ would be a larger multiple of $p$, again impossible. Hence all primes through $m$ divide $d$ and $d\ge\exp((1+o(1))m)$.
+Put $m=k-1$. The divisibility statement gives $d\ge\exp((1+o(1))m)$.
 
 For any fixed $A>1$, drop the first term. The remaining $m$ terms all exceed $m^A$. Write $u=a+d$. For primes $p\le m$, we have $p\mid d$ and $p\nmid u$. For $m<p\le m^A$, none of $u+id$ for $0\le i<m$ can be divisible by $p$.
 

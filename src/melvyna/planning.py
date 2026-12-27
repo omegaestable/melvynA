@@ -710,7 +710,7 @@ def register(sub):
     from .reconciliation import register as billing_commands
 
     billing_commands(sub)
-    for name in ("health", "frontier", "theory", "professor-status"):
+    for name in ("campaign-index", "health", "frontier", "theory", "professor-status"):
         sub.add_parser(name).add_argument("id")
     p = sub.add_parser("autonomous", help="Run linked Erdős 200 councils without Codex")
     mode = p.add_mutually_exclusive_group(required=True)
@@ -721,6 +721,7 @@ def register(sub):
     duration.add_argument("--until-stopped", action="store_true", help="No local campaign deadline")
     p.add_argument("--request-seconds", type=int, help="Timeout per request for --until-stopped")
     p.add_argument("--rounds", type=int, default=3, help="Maximum councils (default 3)")
+    p.add_argument("--proof-pair", metavar="SHA256", help="One frozen proof pair, no exchanges")
     p.add_argument("--students-200", action="store_true")
     p.add_argument(
         "--continuous",

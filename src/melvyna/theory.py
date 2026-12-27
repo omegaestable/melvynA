@@ -573,11 +573,16 @@ class Theory:
             )
         return sorted(ranked, key=lambda row: -row["score"])
 
-    def prior_visits(self):
+    def prior_visits(self, *, manuscripts_only=False):
         """Count distinct source journals, never individual replies or inherited copies."""
         visits = defaultdict(set)
         for r in self._records.values():
-            if (key := r["metadata"].get("obligation")) and r["status"] not in INACTIVE:
+            if (
+                (key := r["metadata"].get("obligation"))
+                and r["status"] not in INACTIVE
+                and r["kind"] != "unfinished"
+                and (not manuscripts_only or r["kind"] == "proof")
+            ):
                 visits[key].add(r["source"].split("/")[0])
         return {key: sorted(ids) for key, ids in visits.items()}
 

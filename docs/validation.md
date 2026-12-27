@@ -39,6 +39,36 @@ See the [dated validation archive](validation-2026-12-25.md) for previous live c
 
 ## 26 December 2026 · working tree
 
+### Task evidence and offline proof audit
+
+The final offline run passed 275 tests with `FIRSTPROOF_REHEARSE=1`, including
+both scripted 30-case rehearsals. The paired olympiad protocol also passed
+its 17 checks separately. Ruff lint, formatting and `git diff --check` passed.
+The first full run exposed a historical visit-count regression. The corrected
+query keeps postdoc contributions visible while the new attempt cap counts
+only journals with manuscripts.
+
+Run `python -m pytest -q tests/test_evidence.py` for migration, deterministic
+assignment, interrupted coverage, exact scope, refutation, a narrower pass,
+changed blind bytes, full-candidate separation, proof packing and strength
+regressions. The synthetic late-band assignment tests the review mechanism
+alone. It does not retroactively resolve the source task.
+
+The [offline audit](runner.md#inspect-and-recover) verified all original files
+against their pre-audit hashes. The finite checks use integer boundaries,
+modular inverses, direct primality flags and an independent deletion sieve.
+The k=15 window has nine survivors after testing through 43, with maximum
+least hit 79. For k=17, theta=3/4 and B=1 the exact prime interval contains
+506,898 endpoints. None survives, and the maximum least hit is 311.
+These computations concern their finite ranges only.
+
+Two independent offline reports examined each frozen mathematical packet and
+the separate weighted-transfer revision. Their conclusions and qualifications
+stay in the private audit folder. The signed estimate and Erdős 200 remain
+open. No campaign ran, no historical receipt was reconciled and no new paid
+inference was requested. Docker, Lean, Lake and the pinned execution images
+were unavailable. No TeX or Lean verification was performed.
+
 ### Erdős 200 improvement session
 
 Read the [mathematical audit and handoff replay](erdos-200-campaign-audit.md) for the strongest claim, the two scoped reports, a qualification to one report and the unresolved endpoint exception. The [continuous preset](runner.md#professor-first-erdős-200) was previewed only. The paired olympiad protocol control passed before live checks. A rehearsal against the local graph and three dated arXiv leads loaded 14 Professor assignments and a 26,309-byte opening request. Input size depends on the snapshot. No OpenAI inference, campaign launch or billing reconciliation was performed.

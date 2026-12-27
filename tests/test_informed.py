@@ -162,6 +162,7 @@ def test_informed_followup_and_memory(tmp_path, roster):
         )
         assert not graph.followups(m["pool"][0])
         assert graph.prior_visits() == {"slab-exceptions": ["run"]}
+        assert graph.prior_visits(manuscripts_only=True) == {}
         plan, _ = prepare(tmp_path, state, roster, graph)
         assert plan["parent_test"]["claim"] == note
         assert plan["limits"]["calls"] == 27 and plan["postdoc_effort"] == "high"

@@ -136,6 +136,11 @@ async def dispatch(a):
         from .reconciliation import reconcile
 
         return reconcile(a)
+    if a.command == "campaign-index":
+        from .campaign_index import rebuild
+
+        print(rebuild(a.id))
+        return
     if a.command in ("health", "frontier", "theory", "professor-status"):
         from .director import inspect_campaign
 

@@ -133,7 +133,7 @@ def signature():
     return digest([CONTRIBUTION, AUTHOR, REVIEW, SCOPES, TRACKS, LENSES])
 
 
-def choose(groups, index):
+def choose(groups, index, *, proof_first=False):
     """Weighted fair queue with bounded exploration and temporary branch retirement."""
 
     def score(track):
@@ -145,6 +145,8 @@ def choose(groups, index):
         return weight * bonus / (visits + 1)
 
     for track in sorted(TRACKS, key=score, reverse=True):
+        if proof_first and track == "computation":
+            continue
         options = TRACKS[track][1]
         available = [(n, q) for n, q in options if groups.get(n, {}).get("until", 0) <= index]
         if available:
@@ -159,7 +161,8 @@ def configure(m, cfg, index, state):
     """Freeze one matched pair. Integer differences distribute odd-sized rotations."""
     from .council import SPECIALISTS, WAVES
 
-    track, name, question = choose(state.get("groups", {}), index)
+    proof_first = state.get("evidence_protocol") == 1
+    track, name, question = choose(state.get("groups", {}), index, proof_first=proof_first)
     offset = 2 * (index % (len(m["jobs"]) // 2))
     m["jobs"] = m["jobs"][offset : offset + 2]
     count, panels, parallel = cfg["students"], cfg["panels"], cfg["parallel"]
@@ -186,7 +189,7 @@ def configure(m, cfg, index, state):
             job["specialist_roles"] = [
                 "postdoc_seed",
                 "analyst",
-                "experimentalist",
+                "skeptic" if proof_first else "experimentalist",
                 "literature",
                 "lemma_prover" if i == 0 else "hypothesis_auditor",
             ]

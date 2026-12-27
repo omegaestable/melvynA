@@ -88,7 +88,11 @@ def options(a):
         if tuple((a.price_ceiling or []) + (a.sol_price_ceiling or [])) != RATES:
             raise ProblemError("Confirm the standard Astra and Sol ceilings: 16 60 and 4 15")
         opening = OPENING_COST
+    if a.proof_pair and (not focused or panels!=2 or a.until_stopped or flags or gap
+                         or a.ultramath_synthesis or a.hours>2 or parallel>4):
+        raise ProblemError("Use --continuous --postdocs 2 --parallel 4 --hours 2 without additional providers")
     return {
+        **({"proof_pair":a.proof_pair} if a.proof_pair else {}),
         "institution": a.continuous,
         "informed": a.continuous,
         "focused": focused,
@@ -124,6 +128,9 @@ def persist(path, state):
         "Model findings remain unverified. Dollar figures are reservations.",
     ]
     if state["config"].get("institution"):
+        from .campaign_index import headline
+
+        lines[2:2] = headline(state)
         if candidate := state.get("candidate"):
             page = (
                 "opening/evidence.md" if candidate["job"] == "opening" else candidate["job"] + ".md"
@@ -410,6 +417,8 @@ async def drive(path, state, client, models):
 
 async def launch(a):
     if a.resume:
+        if a.proof_pair:
+            raise ProblemError("Resume uses the frozen proof packet")
         if a.professor_first or a.until_stopped or a.request_seconds is not None:
             raise ProblemError("Resume uses the original opening and deadline settings")
         if not re.fullmatch("[a-f0-9]{16}", a.resume):
@@ -419,7 +428,11 @@ async def launch(a):
             raise ProblemError("Unknown campaign")
     else:
         cfg = options(a)
-        if cfg["informed"]:
+        if cfg.get("proof_pair"):
+            from .proof_pair import load_pair
+            archive=load_pair(cfg["proof_pair"])
+            print("One signed exclusion pair, maximum 27 project calls, no exchanges.",digest(archive))
+        elif cfg["informed"]:
             from .erdos_brief import bibliography
 
             archive = bibliography(
@@ -490,6 +503,7 @@ async def launch(a):
             path,
             {
                 "config": cfg,
+                **({"evidence_protocol": 1} if cfg["continuous"] else {}),
                 **({"bibliography": archive} if cfg["informed"] else {"archive": archive}),
                 "deadline": None if a.until_stopped else time.time() + 3600 * a.hours,
                 "status": "running",
