@@ -257,8 +257,11 @@ async def streamed_receipt(response, expected):
 
 
 class Client:
-    def __init__(self, *, transport=None, key_loader=load_key, timeout=360):
+    def __init__(
+        self, *, transport=None, key_loader=load_key, timeout=360, wait_for_completion=False
+    ):
         self.key_loader = key_loader
+        self.wait_for_completion = wait_for_completion
         self.http = httpx.AsyncClient(
             transport=transport,
             trust_env=False,
@@ -364,7 +367,7 @@ class Client:
         data = None
         try:
             # A large reasoning allowance can take longer than a worker turn.
-            options = {"timeout": None} if openai else {}
+            options = {"timeout": None} if openai or self.wait_for_completion else {}
             headers["Content-Type"] = "application/json"
             async with self.http.stream(
                 "POST", url, headers=headers, content=encode(payload).encode(), **options

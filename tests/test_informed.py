@@ -140,6 +140,9 @@ def test_standard_cpu_control_isolated(tmp_path, monkeypatch):
 
 
 def test_informed_followup_and_memory(tmp_path, roster):
+    # Theory inherits sibling campaigns. Keep unrelated pytest runs out of scope.
+    tmp_path = tmp_path / "campaigns" / "current"
+    tmp_path.mkdir(parents=True)
     for model in roster.values():
         model.supported_reasoning_efforts = ["low", "high"]
     cfg = config("--until-stopped", "--request-seconds", "2400")

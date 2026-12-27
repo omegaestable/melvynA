@@ -73,12 +73,31 @@ SLAB = (
 )
 
 
-def bibliography(search=None):
+def bibliography(search=None, *, focused=False):
     result = {
         "sources_to_recheck": SOURCES,
         "scope_audit": AUDIT,
         "numerical_control": endpoint_scan.evidence(),
     }
+    if focused:
+        result["sources_to_recheck"] = {
+            **SOURCES,
+            "Gallagher, A larger sieve, Theorem 1, "
+            "https://matwbn.icm.edu.pl/ksiazki/aa/aa18/aa1819.pdf": (
+                "Use the number of allowed residue classes and require a positive denominator. "
+                "For k<p<=k^A, p not dividing d, sum log(p)/(p-k) is O_A(log^2 k). "
+                "It cannot pay log(length) of order k in the padded interval."
+            ),
+            "Local scoped audit 6e01d677534e418c, docs/erdos-200-campaign-audit.md": (
+                "Reconstruct before use. Multiscale B=1 exceptional fraction at most "
+                "exp(-(1/(8 log 2)-o(1))k(loglog k)^2/log k) still permits exp((1-o(1))k) "
+                "exceptions. For 2.001<=a<=2.02 and X=(k-1)Q, prime endpoints in "
+                "(5X/4,3X/2) avoiding hits through ak reportedly number "
+                "X/log X times exp(-(a log a-(a-1)log(a-1)+o(1))k/log k). "
+                "Check the exceptional character uniformly. The separate repaired transfer "
+                "reports error 10^-10 B^-4. It does not bound the signed sum."
+            ),
+        }
     if search is not None:
         result["search"] = {
             "query": council.ERDOS_QUERY,

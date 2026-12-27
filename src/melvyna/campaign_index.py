@@ -35,6 +35,17 @@ def overview(state):
         {"run": r["id"], "tasks": r["coverage_errors"]} for r in runs if r.get("coverage_errors")
     ]
     candidate = state.get("candidate")
+    outstanding = [t for t in tasks.values() if t["mathematical_disposition"] == "open"]
+    routing = Counter(
+        "blocked"
+        if t["work_state"] == "blocked"
+        else "deferred"
+        if t["triage"] == "deferred"
+        else "needs_triage"
+        if t["triage"]
+        else t["queue"]
+        for t in outstanding
+    )
     return {
         "target": council.ERDOS_200,
         "theorem_status": "candidate awaiting human verification" if candidate else "unresolved",
@@ -49,6 +60,21 @@ def overview(state):
         if active
         else None,
         "task_funnel": {k: Counter(t[k] for t in tasks.values()) for k in (*AXES, "queue")},
+        "open_task_routing": routing,
+        "mathematical_work": {
+            "current_tests": [
+                {k: r[k] for k in ("id", "obligation", "math_mode", "priority")}
+                for r in runs
+                if r.get("priority") and not r.get("done")
+            ],
+            "modes": Counter(r["math"]["mode"] for r in runs if r.get("math")),
+            "author_claims_unverified": Counter(
+                r["math"]["author_claim"] for r in runs if r.get("math")
+            ),
+            "scoped_lemma_passes": sum(bool(r.get("math", {}).get("lemma_pass")) for r in runs),
+            "open_attempted": sum(bool(t["attempts"]) for t in outstanding),
+            "open_unattempted": sum(not t["attempts"] for t in outstanding),
+        },
         "call_issues": issues,
         "coverage_errors": blocked,
         "unknown_billing": [
@@ -94,6 +120,25 @@ def headline(state):
         lines.append(
             f"- {axis} · " + (", ".join(f"{k} {n}" for k, n in sorted(counts.items())) or "none")
         )
+    if routing := front["open_task_routing"]:
+        lines.append(
+            "- Open assignments by eligibility · "
+            + ", ".join(f"{k} {n}" for k, n in sorted(routing.items()))
+        )
+    work = front["mathematical_work"]
+    for test in work["current_tests"]:
+        lines.append(f"- {test['math_mode']} · {test['obligation']} · {test['priority']}")
+    if work["modes"]:
+        lines.append(
+            f"- Open Professor tasks · {work['open_attempted']} attempted · "
+            f"{work['open_unattempted']} unattempted · "
+            f"{work['scoped_lemma_passes']} scoped lemma passes across all councils"
+        )
+        for label, field in (
+            ("Council priorities", "modes"),
+            ("Unverified author claims", "author_claims_unverified"),
+        ):
+            lines.append(f"- {label} · " + ", ".join(f"{k} {v}" for k, v in work[field].items()))
     lines.append(f"**Latest complete manuscript** · {front['latest_complete_candidate'] or 'none'}")
     counts = Counter(i["status"] for i in front["call_issues"])
     lines.append(

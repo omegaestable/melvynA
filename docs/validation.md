@@ -8,6 +8,28 @@ ruff check src tests examples
 ruff format --check src tests examples
 ~~~
 
+## Focused Erdős 200 campaign · 27 December 2026
+
+Offline only. The full rehearsal passed 283 tests before the final agenda
+changes. The subsequent campaign regression run passed 58 tests. The final
+focused checks passed 13 tests including the square-root cutoff, complete
+periods, interleaved handoffs, paid exchange planning and timeout handling.
+These runs overlap. The rehearsal sets FIRSTPROOF_REHEARSE=1.
+
+The new math tests expand small squarefree supports using exact rational
+arithmetic. They check a prime square on the upper boundary and a step with
+extra prime factors. The mock council includes a 17,000-character derivation,
+an author-declared repeat, a changing proof and a simulated paid plan. These
+fixtures check control flow and arithmetic identities. They cannot verify
+asymptotic cancellation, mathematical novelty or real provider performance.
+
+An offline inheritance rehearsal using the stopped local graphs, a placeholder
+opening and the saved worker catalog found four active Professor assignments,
+four eligible reserves and ten deferred lines. With three synthetic search
+records the opening request occupied 29,063 bytes including the 128-byte
+allowance. Inspect the actual frozen request on the next authorized run.
+No new provider inference or paid reservation was needed for these checks.
+
 ## Maintenance checks
 
 Run `uv run --locked pytest -q tests/test_maintenance.py` from the checkout.

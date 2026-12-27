@@ -160,7 +160,8 @@ def freeze(m, state, graph):
         )
 
     child = None
-    if m.get("informed") and not tid and index % 8 in (3, 4):
+    focused = m.get("math_protocol") == 2
+    if not focused and m.get("informed") and not tid and index % 8 in (3, 4):
         pending = graph.followups(author)
         remaining = [k for k in pending if k not in ledger]
         if remaining:
@@ -172,6 +173,10 @@ def freeze(m, state, graph):
         t = task["task"]
         key, context, test = tid, t["question"], t["expected_evidence"]
         source = task["thread"]
+    elif focused:
+        from .erdos_agenda import goal
+
+        key, context, test, source = goal(m, state)
     elif child:
         context, test, source = child["gap"], child["test"], child["source"]
     else:
@@ -213,10 +218,12 @@ def freeze(m, state, graph):
         from .endpoint_scan import controls
         from .erdos_brief import bibliography
 
-        shared["literature"] = state.get("bibliography") or bibliography()
+        shared["literature"] = state.get("bibliography") or bibliography(focused=focused)
         shared["recent_leads"] = graph.recent(author=author)
         shared["slab_controls"] = [] if state.get("evidence_protocol") == 1 else controls(index)
     previous = ledger.get(key, {}).get("by_author", {}).get(author, {})
+    if focused:
+        m["previous_proofs"] = list(ledger.get(key, {}).get("proof_keys", []))
     comparison = state.get("synthesis", {})
     if (
         comparison.get("unverified_native")
@@ -241,6 +248,8 @@ def freeze(m, state, graph):
     if tid:
         entry = next(e for e in graph.interventions() if e["receipt"] == source)
         shared.update(active_assignment=t, previous_professor=entry["brief"])
+        if routing := state["tasks"][tid].get("supervisor_routing"):
+            shared["supervisor_routing_unverified"] = routing
         if m.get("task_contracts"):
             shared["task_contracts"] = m["task_contracts"]
             if m.get("inherited_contracts"):
@@ -249,9 +258,49 @@ def freeze(m, state, graph):
         from .frontier import FLOOR, packet
 
         shared["established"] = FLOOR
+        if state.get("config", {}).get("task_routing") == 1:
+            shared["mathematical_checks"] = (
+                "For the endpoint slice, m=1 failure does not force every multiplier to fail. "
+                "At k=7, M=4139, theta=3/4, Q=210, B=2, check 3509=121*29 at m=1 "
+                "and seven primes at m=2. At k=11, theta=3/4, B=1, all 2317 prime "
+                "endpoints in [25094,49519] have a hit by 79 (trial division). "
+                "A larger finite witness to the same nonimplication, or "
+                "changing the threshold on S when |S-T|<=.01, leaves the same gap. "
+                "Identify an independent arithmetic estimate, prove it or break it. "
+                "For the finite-region route with m terms, one can seek exclusion at "
+                "H=floor(exp(Cm)) with (m-1)d<=H/2. Enlarge C beyond a hypothetical "
+                "counterfamily's exponent before choosing A. This bypasses short start "
+                "intervals for little-o only. For p>m not dividing d, m forbidden classes "
+                "leave p-m allowed. Gallagher's larger sieve uses log(p)/(p-m), so "
+                "the claimed bound of m starts from log(p)/m is unsupported."
+            )
+            if key == SIGNED[0]:
+                shared["mathematical_checks"] += (
+                    " For B=1 and P the product over k<p<=(1+eta)k, prescribing "
+                    "M/Q=k mod p for all these primes forces P to divide M-kQ. "
+                    "For fixed eta>1, P exceeds the whole window and M=kQ is composite. "
+                    "For 0<eta<1, kQ+P fits but need not be prime. Test variable residues "
+                    "against the actual endpoint window before drawing a conclusion."
+                )
         opening = state.get("opening_evidence", {}).get("proof_packet")
+        if focused:
+            from .erdos_agenda import GUARDS
+
+            shared["mathematical_checks"] = shared.get("mathematical_checks", "") + " " + GUARDS
         prior = shared["obligation"].pop("previous_attempt", {})
         if prior.get("argument"):
+            if focused:
+                from .solution import partial_fields
+
+                fields = partial_fields(prior["argument"])
+                if fields:
+                    shared["retry"] = {
+                        "gap": fields["GAP"],
+                        "test": fields["TEST"],
+                        "instruction": "Try this test first if relevant. Recompute the failed step. "
+                        "Reject an invalid test explicitly and use a different method. "
+                        "The frozen obligation remains the acceptance criterion.",
+                    }
             shared["proof_packet"] = packet(
                 m["jobs"][0]["problem"],
                 prior["argument"],
@@ -273,20 +322,35 @@ def freeze(m, state, graph):
             )
             # Keep one copy of the complete argument in the mandatory packet.
             shared["previous_professor"] = {"summary": entry["brief"]["summary"], "source": source}
-        elif opening:
+            if focused:
+                shared["previous_professor"]["next_moves"] = entry["brief"]["feedback"].get(
+                    "next_moves", ""
+                )
+        elif opening and (not focused or key == "opening-crux"):
             shared["proof_packet"] = opening
+        elif opening:
+            shared["opening_reference_sha256"] = digest(opening)
     elif state.get("opening_evidence"):
         shared["unverified_opening"] = state["opening_evidence"]
-    if state.get("config",{}).get("proof_pair"):
+    if state.get("config", {}).get("proof_pair"):
         from .credentials import ProblemError
 
-        frozen=state["bibliography"]
-        if index or key!=SIGNED[0] or digest(frozen)!=state["config"]["proof_pair"]:
+        frozen = state["bibliography"]
+        if index or key != SIGNED[0] or digest(frozen) != state["config"]["proof_pair"]:
             raise ProblemError("Frozen proof pair changed or already consumed")
-        shared={"proof_packet":frozen,"obligation":shared["obligation"]}
+        shared = {"proof_packet": frozen, "obligation": shared["obligation"]}
     m["obligation"] = key
     m["corpus_sha256"] = digest(shared)
     for job, direction in zip(m["jobs"], ("prove", "disprove"), strict=True):
+        if focused:
+            from .erdos_agenda import focus
+
+            job.update(
+                research_memory=shared,
+                isolated=False,
+                focus=focus(m, key, job["team"], visits(key)),
+            )
+            continue
         job.update(
             research_memory=shared,
             isolated=False,
@@ -350,6 +414,14 @@ def record(state, log):
         if result.get("text") and log.manifest.get("solution"):
             from .workflows import excerpt
 
+            if log.manifest.get("math_protocol") == 2:
+                from .erdos_agenda import proof_key
+                from .solution import partial_fields
+
+                if fields := partial_fields(result["text"]):
+                    signature = proof_key(fields)
+                    if signature not in item.setdefault("proof_keys", []):
+                        item["proof_keys"].append(signature)
             prior = {"run": log.id, "sha256": digest(result["text"])}
             objections = [r["finding"] for r in result.get("review", []) if r["verdict"] != "pass"]
             if log.manifest.get("evidence_protocol") == 1:
@@ -409,6 +481,60 @@ def record(state, log):
                 if not log.call(j["id"] + "/" + role)
             ],
         }
+
+
+def paired_notes(log, specialists_only=False):
+    """Interleave complete responses from both teams in mathematical priority order."""
+    jobs = log.manifest["jobs"]
+    selected = {j["team"]: {} for j in jobs}
+    roles = [] if specialists_only else ["postdoc", "postdoc_builder", "postdoc_tester"]
+    for role in [
+        *roles,
+        "postdoc_seed",
+        "lemma_prover",
+        "hypothesis_auditor",
+        "skeptic",
+        "analyst",
+        "literature",
+    ]:
+        for job in jobs:
+            if role not in roles and role not in job["specialist_roles"]:
+                continue
+            slot = job["id"] + "/" + role
+            row = log.call(slot)
+            if not row or row["status"] != "ok":
+                continue
+            reply = log.get(row["receipt"])
+            if reply.get("actual") == row["model"] and reply["text"].strip():
+                selected[job["team"]][slot] = reply["text"]
+    return selected
+
+
+def fit_notes(log, slot, packet, key, fits):
+    """On every revision reserve the manuscript and objections before optional notes."""
+    from itertools import zip_longest
+
+    notes = packet[key]
+    selected = {team: {} for team in notes}
+    omitted = {}
+    order = [list(values) for values in notes.values()]
+    for pair in zip_longest(*order):
+        for team, ref in zip(notes, pair, strict=True):
+            if ref is None:
+                continue
+            text = notes[team][ref]
+            selected[team][ref] = text
+            if not fits({**packet, key: selected}):
+                del selected[team][ref]
+                omitted[ref] = digest(text)
+    log.checkpoint(
+        "notes/" + slot,
+        {
+            "included": [k for entries in selected.values() for k in entries],
+            "omitted_sha256": omitted,
+        },
+    )
+    return {**packet, key: selected}
 
 
 def shared_cards(log, specialists_only=False):

@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .credentials import ProblemError
+from .erdos_program import DEFERRED, ROUTING_V1, SECONDARY
 from .storage import digest
 
 CAPACITY = 4
@@ -198,6 +199,22 @@ def register(state, graph):
                 source_claim=entry["claim"],
                 order=len(tasks),
             )
+            routing = proposal
+            fingerprint = digest([key, proposal])
+            focused = state.get("config", {}).get("math_protocol") == 2
+            if (
+                state.get("config", {}).get("task_routing") == 1
+                and not any(k in proposal for k in PROPOSAL)
+                and (
+                    annotation := ROUTING_V1.get(fingerprint)
+                    or (SECONDARY.get(fingerprint) if focused else None)
+                )
+            ):
+                # Preserve the source task verbatim for identity and coverage checks.
+                routing = annotation
+                t.supervisor_routing = dict(annotation)
+                if focused and fingerprint in SECONDARY:
+                    t.secondary = True
 
             def norm(v):
                 return " ".join(v.split())
@@ -223,14 +240,18 @@ def register(state, graph):
                 state.get("evidence_protocol")
                 and t.mathematical_disposition == "open"
                 and (
-                    not all(proposal.get(k, "").strip() for k in PROPOSAL)
-                    or proposal.get("necessity") not in ("necessary", "sufficient", "equivalent")
+                    not all(routing.get(k, "").strip() for k in PROPOSAL)
+                    or routing.get("necessity") not in ("necessary", "sufficient", "equivalent")
                 )
             ):
                 t.triage = "Specify parent gap, implication, necessity and distinction"
             if t.triage:
                 t.reason = t.triage
                 t.next_test = "Triage proposal against current obligations"
+                if focused and fingerprint in DEFERRED and t.mathematical_disposition == "open":
+                    t.triage = "deferred"
+                    t.reason = "Historical line deferred pending a specific mathematical dependency"
+                    t.next_test = DEFERRED[fingerprint]
             tasks[tid] = t.model_dump()
     rebalance(state, graph)
 
@@ -260,13 +281,13 @@ def rebalance(state, graph):
         tasks[tid] = t.model_dump()
     free = CAPACITY - sum(r["queue"] == "active" for r in tasks.values())
     waiting = sorted(
-        (r["order"], key)
+        (bool(r.get("secondary")), r["order"], key)
         for key, r in tasks.items()
         if r["queue"] == "backlog"
         and not r["triage"]
         and r["work_state"] in ("queued", "attempted")
     )
-    for _, key in waiting[: max(0, free)]:
+    for _, _, key in waiting[: max(0, free)]:
         tasks[key]["queue"] = "active"
 
 
@@ -284,7 +305,8 @@ def assign(state, graph, m):
         return (
             len(row["attempts"]),
             bool(parent),
-            row["task"].get("necessity") not in ("necessary", "equivalent"),
+            row.get("supervisor_routing", row["task"]).get("necessity")
+            not in ("necessary", "equivalent"),
             row["order"],
             key,
         )

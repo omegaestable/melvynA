@@ -239,8 +239,12 @@ async def dispatch(a):
         from .autonomous import ROOT, launch
 
         if (ROOT / a.id / "state.json").is_file():
-            a.resume = a.id
-            return await launch(a)
+            flags = ["autonomous", "--resume", a.id]
+            if a.live:
+                flags.append("--live")
+            if a.allow_openai:
+                flags.append("--allow-openai")
+            return await launch(parser().parse_args(flags))
         log = Journal(a.id)
         if log.manifest.get("opening_protocol"):
             log.close()

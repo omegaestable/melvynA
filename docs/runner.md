@@ -276,6 +276,20 @@ Read `.melvyn/campaigns/ID/report.md` for findings, reservations and links. Afte
 
 ### Six-hour continuous preset
 
+New continuous campaigns let dispatched model calls finish without a local
+generation timeout. A timed campaign still checks the deadline and stage
+reserves before starting work. A slow response can therefore arrive after
+the deadline, and a stalled connection can hold a slot indefinitely.
+Discovery and literature lookups remain bounded. Provider failures, output
+limits and empty responses are still possible. Inspect pending journals
+before considering an interruption. Never replay an uncertain dispatch.
+
+Older timed campaigns retain their original limits unless the operator uses
+`melvyna autonomous --resume CAMPAIGN --no-request-timeout --live` while
+the runner is stopped. This records the change in the parent state for
+future calls. The original campaign deadline and frozen child requests stay
+intact. Mixed campaigns still require their original provider authorization.
+
 Run `.\erdos-six-hours.cmd` for a credential-free preview. Add `--live` after checking quota and rates. This runs for up to six hours with no Astra opening, a $50 OpenAI cap, $38 for up to four qualified Astra waves and $12 for Sol. Open Math OS quota is separate. The process can run without Codex. Keep the terminal open and the machine awake.
 
 ### Professor-first Erd?s 200
@@ -288,23 +302,31 @@ Use the continuous launcher for a new indefinite campaign. The first command pre
 .\.venv\Scripts\melvyna.exe autonomous --resume CAMPAIGN --allow-openai --live
 ```
 
-The launcher sets `--professor-first --until-stopped --request-seconds 2400`, 20 panels, parallelism 10, the weighted blocker and a $100 total OpenAI cap. It uses $16/$60 for Astra and $4/$15 for Sol per million input/output tokens. Check [Standard rates](https://developers.openai.com/api/docs/pricing) and any project premiums before launch. Discovery cannot verify prices or balances. Private Platform projects are optional and off in both launchers.
+The launcher sets `--professor-first --until-stopped`, 20 panels, parallelism 10, the weighted blocker and a $100 total OpenAI cap. It uses $16/$60 for Astra and $4/$15 for Sol per million input/output tokens. Check [Standard rates](https://developers.openai.com/api/docs/pricing) and any project premiums before launch. Discovery cannot verify prices or balances. Private Platform projects are optional and off in both launchers.
 
 The opening reserves $8.192 for 32,000 input units and up to 128,000 output tokens. New continuous runs freeze the [scope audit](erdos-200-campaign-audit.md), source summaries, exact endpoint counts, a public arXiv metadata refresh and local graph evidence before inference. The search sends a fixed public query only. Abstracts are unverified leads. A search failure leaves the curated brief available. Inspect `research-memory.json` and `opening-research.json` under the campaign ID. An oversized refresh is omitted from the opening first. First Proof stays closed-book.
 
-The first inference sends the exact question and this brief to GPT-6.3 Astra at max. Two blind referees check a complete proposal. An interrupted opening retains its reservation and cannot be repurchased on resume. Later exchanges require Kimi confirmation. The $100 plan allows up to seven further Astra calls at $9.216 and 27 Sol calls at $0.984. A full exchange uses two Sol attempts, a fresh Kimi check, one eligible Astra call and up to one Sol follow-up. Changed evidence on a previously consulted question can use spare Sol capacity while protecting still-affordable full waves. A repeated question cannot buy another Astra call. Reservations are never recycled from usage estimates.
+The first inference sends the exact question and the brief to GPT-6.3 Astra at max. Two blind referees check a complete proposal. An interrupted opening retains its reservation and cannot be repurchased on resume. The $100 plan allows up to seven further Astra calls at $9.216 and 27 Sol calls at $0.984. A full exchange uses two Sol attempts, a fresh Kimi check, one eligible Astra call and up to one Sol follow-up. The scheduler protects still-affordable full waves. Reservations are never recycled from usage estimates.
 
-There is no campaign deadline. The preset bounds each inference at 40 minutes. Omitting `--request-seconds` with `--until-stopped` also removes that local cutoff. A timeout after dispatch can leave an unknown charge. Provider limits, a reviewed root candidate, five foreground councils without new contributions, exhausted obligations or unavailable providers can still stop work. Ctrl+C pauses the campaign. Resume the parent only. Starting the launcher again creates a new campaign and a new budget. The cap does not auto-renew. Worker research can continue after the OpenAI allocation is spent.
+There is no campaign deadline or local inference timeout in this preset. An explicit `--request-seconds` with `--until-stopped` sets a per-call limit. A timeout after dispatch can leave an unknown charge. Provider limits, a reviewed root candidate, five foreground councils without new contributions, exhausted obligations or unavailable providers can still stop work. Ctrl+C pauses the campaign. Resume the parent only. Starting the launcher again creates a new campaign and a new budget. The cap does not auto-renew. Worker research can continue after the OpenAI allocation is spent.
 
 ### Completion and shared evidence
 
-Without `--students`, each side starts one Kimi mathematical attempt alongside four specialists including literature and numerical checks. A second Kimi on each side sees both sets of findings and assigns two follow-ups. Kimi uses high effort when offered. Both sides feed one manuscript, with at most two fresh attacks, two rewrites and six blind reports. This gives at most 27 calls per pair, 270 per ten-pair rotation before exchanges. Actual latency and mathematical yield require measurement. Explicit `--students` retains the wide layout with 20?200 assignments per panel on average, at most 3,000, even populations, 2?100 even panels and parallelism 1?64. GLM has one review lane. During paid calls further pairs can use all but two slots if parallelism is at least four. They cannot start paid calls.
+Without `--students`, each side starts one Kimi mathematical attempt alongside four specialists. The skeptic sees the analyst's work. The other specialists derive an estimate, apply a named source or prove or challenge the key lemma. The second Kimi on each side sees both sets of findings. One tries to close the proof and the other attacks and repairs it. A builder and tester then work from their side's Kimi response. Kimi uses high effort when offered. Both sides feed one manuscript, with at most two fresh attacks, two rewrites and six blind reports. This gives at most 27 calls per pair, 270 per ten-pair rotation before exchanges. GLM has one review lane. During paid calls further pairs can use all but two slots at parallelism four or higher. Those pairs cannot start paid calls. Explicit `--students` retains the wide layout and its prior scheduling policy.
 
-Each pair freezes the exact target, one obligation, its source and acceptance test. Four of eight pair indices prioritize outstanding Professor tasks. Two select family-specific Kimi gaps with a concrete test and a parent derivation, alternating newer and older tests across cycles. Remaining work includes the [covering estimate](erdos-200-slab.md), finite-region exclusion, pointwise hits, actual prime constructions and graph questions. A missing queue falls back to other work. Read `followups.json`, `obligations.json` and `mathematics.md` for open tests, parent links, attempted seats, blanks, objections and remaining gaps. The `card/` checkpoints store receipt hashes and half-open Unicode offsets. Two visits without a new derivation hash retire an item for this campaign. A paraphrase may evade detection.
+#### Focused mathematical agenda
+
+New focused campaigns freeze math protocol 2. A ten-pair cycle gives six pairs to direct proof work, two to challenging premises and two to independent routes. Each author family gets three, one and one respectively. The first pair attacks the opening's unresolved implication when available. Four positions first draw from eligible Professor assignments. Empty positions return to a short list of exact obligations, including the [fixed-step estimate](erdos-200-signed.md), the positive multiplier criterion, hostile steps and a prime construction. Less visited targets get priority within each mode. The two sides share one acceptance test and use different questions. A returning family gets its full prior draft, objections and the previous test when available.
+
+The Kimi questions in `followups.json` are proposed tests. They do not create assignments. Each Professor prompt asks for a single priority with complementary proof and counterexample work. The exchange dossier uses two specific failed arguments and a countertest from a completed Kimi attempt and a response on that same side. The historical weighted blocker cannot substitute for those attempts. Repetition, missing coverage, unclassified partial work and missing evidence prevent automatic escalation. A new Kimi diagnosis must still confirm a hard blocker before paid work. Repeated mathematical questions cannot purchase a fresh exchange in this mode.
+
+Whole successful notes are interleaved by role and side under the receiving model's request limit. The manuscript, objections and proof packet take priority. Check `notes/<slot>` for included slots and hashes of omitted notes. Returned cards still identify their receipts and exact source offsets. The author identifies the mathematical change inside DERIVATION using `DELTA: PROOF`, `REFUTATION`, `REDUCTION` or `REPEAT` and a reason. A repeat or a previously seen proposition and derivation with only reporting changes skips optional lemma review. This comparison cannot detect every paraphrase. Complete candidates keep the full review path.
+
+Read `mathematical_work` in `progress.json` for priorities, unverified author claims, scoped lemma passes and counts of attempted and untouched open assignments. Inspect `obligations.json` and `mathematics.md` for the actual arguments, receipts, failures and tests. An assignment can remain open after useful work. Neither a label nor a response count establishes a mathematical advance.
 
 For timed runs the minimum council window is 1,890 seconds, including 480 for integration, 300 for drafting, 900 for review and 30 for export. After a third partial draft, unused review slots can check a separable lemma. A vote on that lemma leaves the parent open.
 
-Run `melvyna endpoint-scan` for the exact local control. The director also rotates through 88 finite covering tests, comparing two bins per pair. For each unit class it checks proper factors through both the square and eighth-power cutoffs. This differs from testing divisibility alone when a term equals the tested prime.
+Run `melvyna endpoint-scan` for the exact local control. The older rotation included 88 finite covering tests, comparing two bins per pair. For each unit class it checks proper factors through both the square and eighth-power cutoffs. This differs from testing divisibility alone when a term equals the tested prime.
 
 Adding `--live` to `endpoint-scan` requests one fresh private project and one standard DeepSeek chat with a fixed numerical task and a 180-second observation window. Compare `comparison.json` with the private trial history. An execution tool event and a matching answer are separate observations. The prompt requests CPU limits. The runner cannot enforce those limits on the Platform. No arbitrary returned code runs locally. A cap refusal requires available private capacity. Avoid deleting projects to make room.
 
@@ -345,8 +367,7 @@ verify the mathematics. Keep these files private.
 
 #### How to read the assignment ledger
 
-New continuous campaigns carry evidence protocol 1. The initial council
-targets uniform exclusion on the positive multiplier interval. The focused
+New continuous campaigns carry evidence protocol 1. The focused agenda starts from the opening crux or the fixed-step test. The focused
 pair uses a skeptic in place of the enumeration seat. Computation has no
 dedicated scheduling weight and rotating slab examples are omitted. Use a
 finite check to test a specific inference, then return to proof or refutation.
@@ -365,11 +386,25 @@ four task fields separately.
 The active queue holds at most four obligations. A new proposal needs an exact
 parent gap, implication, acceptance test, necessity or sufficiency, and a
 reason existing tasks do not cover it. Conflicts and incomplete proposals wait
-for triage. Eligible backlog entries fill vacancies in registration order.
+for triage. Eligible backlog entries fill vacancies in priority and registration order.
 One matched pair takes one priority. A task stops after two distinct manuscript
 attempts until its statement or concrete test changes. Receipt failures and
 missing coverage are recorded separately. A council must state a disposition
 and reason for its obligation and any inherited contract it uses.
+
+For new continuous campaigns, four older assignments have explicit
+[routing annotations](../src/melvyna/erdos_program.py). They cover the
+uniform truncation, the slab cover, the restricted signed estimate and its
+rough-integer countertest. Each annotation requires a match to the source
+receipt and the entire original proposal. It supplies mathematical context
+only. The acceptance test and both review requirements remain unchanged.
+The focused agenda adds four second choices on the positive phase, early
+hits, high ranks and the square cutoff. Ten older lines have specific
+reopening tests and remain open but deferred. These counts describe the
+audited set of 18 source tasks. A fresh checkout can have fewer local
+receipts. Older campaigns and frozen proof pairs retain their policies. Check
+`open_task_routing` in the health report to distinguish active work,
+eligible backlog, deferred work, blocked attempts and proposals awaiting triage.
 
 Both lemma referees receive the original question, the same standalone text
 and the same scope test. They separately report correctness and whether every
@@ -413,6 +448,21 @@ Use zero only for confirmed zero billing. This immutable annotation cannot refun
 
 See the [weighted-conductor program](erdos-200-weighted-program.md) for the exact unverified reduction, pinned Professor derivation, associated assignments, Sol audit and open tests. New continuous campaigns seed a local graph from curated results, the verified historical journal where available and non-running sibling graphs, including paused snapshots. Each node has provenance, premises and a status. Corrections and refutations invalidate recorded dependents. Unreported mathematical dependencies cannot be inferred reliably. The legacy archive of excerpts remains available for older workflows. Each continuous council freezes a common corpus and one obligation for both teams. The two teams use the same author family within a pair, rotating together across cycles. Both synthesis postdocs see both sides' findings. Exchanges receive the shared evidence and current obligation. Blind reviewers receive the target and anonymous candidate alone. Two independent passing reports record a review milestone only. They cannot establish truth, originality or a Lean build.
 
-The group labels use initial weights of 40% development, 20% open obligations, 15% verification, 15% alternatives and 10% computation. Distinct reviewed results increase a group's share. Stalled groups rest for ten pair indices. A Professor assignment receives a stable ID, constructive and adversarial teams, Kimi oversight and a record of attempts. A reported resolution requires further review. A changed Kimi gap, new student evidence and a fresh confirmed hard mathematical diagnosis can qualify a subsequent exchange. Model IDs, panel numbers and run IDs alone cannot unlock repeated spending. Similarity is heuristic. Ambiguous requests never receive automatic paid retries.
+In the wide layout the group labels use initial weights of 40% development, 20% open obligations, 15% verification, 15% alternatives and 10% computation. Distinct reviewed results increase a group's share. Stalled groups rest for ten pair indices. A Professor assignment receives a stable ID, constructive and adversarial teams, Kimi oversight and a record of attempts. A reported resolution requires further review. A changed Kimi gap, new student evidence and a fresh confirmed hard mathematical diagnosis can qualify a subsequent exchange. Model IDs, panel numbers and run IDs alone cannot unlock repeated spending. Similarity is heuristic. Ambiguous requests never receive automatic paid retries.
 
 Worker preflight measures serialized UTF-8 bytes against discovered windows with output and framing reserves. Paid discovery verifies pinned IDs and records any reported window. Missing paid context metadata leaves the conservative authorization ceiling in force. Byte accounting is exact for the serialized body and conservative for token counts. Complete arguments stay local. The handoff can drop uncited background cards and split explicitly labeled self-contained lemmas with a lossless reconstruction check. Mathematical independence still needs review. An indivisible argument beyond the available ceiling is recorded for decomposition. Historical campaigns retain their existing workflow on resume.
+
+### One frozen Erdos 200 proof pair
+
+With the private audit and its verification manifest present, run
+`python -c "from melvyna.proof_pair import prepare_pair; print(prepare_pair('CAMPAIGN_ID'))"`
+using the audited campaign ID. Use the returned digest in the offline preview.
+
+```
+melvyna autonomous --erdos-200 --continuous --postdocs 2 --parallel 4 --hours 2 --proof-pair SHA256
+```
+
+This starts no inference by default. The pair shares the reviewed mathematics and
+the signed cancellation obligation. It skips inherited campaign memory and stops
+after the first pair. A proof for B=1 alone leaves the uniform claim open.
+Live work requires separate authorization and provider checks.

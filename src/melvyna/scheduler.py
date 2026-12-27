@@ -200,6 +200,22 @@ class Scheduler:
         output = self.cap["output"]
         if role in ("author", "referee_a", "referee_b"):
             output = self.cap.get("draft_review_output", output)
+        if (
+            self.manifest.get("math_protocol") == 2
+            and self.manifest.get("joint_research")
+            and role in ("author", "repair", "strategy", "postdoc")
+            and isinstance(packet, dict)
+            and packet.get("team_tests" if role != "postdoc" else "attempts")
+        ):
+            from .packets import fit_notes
+
+            def fits(trial):
+                request = worker_request(self, model, system, trial, output=output, effort=effort)
+                return request_bytes(request) <= worker_limit(self, model, output)
+
+            packet = fit_notes(
+                self.log, slot, packet, "attempts" if role == "postdoc" else "notes", fits
+            )
         req = worker_request(self, model, system, packet, output=output, effort=effort)
         if (
             self.manifest.get("evidence_protocol") == 1
@@ -424,6 +440,9 @@ class Scheduler:
                 duration = min(600, duration)
             if self.log.unbounded_time:
                 duration = self.cap.get("until_stopped_request_seconds")
+            # Admission still checks the campaign and stage reserves above.
+            if getattr(self.client, "wait_for_completion", False):
+                duration = None
             async with asyncio.timeout(duration):
                 if role == "sol":
                     receipt = await self.client.generate(req, sol=True)
@@ -538,6 +557,13 @@ class Scheduler:
                 "(what success would establish), necessity (necessary, sufficient or equivalent) "
                 "and distinct_from (why existing tasks cannot answer it). Reuse stable IDs."
             )
+            if self.manifest.get("math_protocol") == 2:
+                brief = brief.replace("1 to 4 assignments", "exactly 1 assignment")
+                brief += (
+                    "\nKeep a single priority. First try to prove or refute it yourself. "
+                    "Give the two teams complementary tests of that same implication. "
+                    "Reuse the existing ID for an unchanged question. Do not split off routine checks."
+                )
         return {
             "model": PROFESSOR,
             "reasoning": {"effort": "max"},

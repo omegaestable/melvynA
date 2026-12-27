@@ -6,7 +6,7 @@ import time
 from collections import Counter
 from contextlib import closing
 
-from . import council, erdos_brief, funding, packets, reconciliation, swarm, threads
+from . import council, erdos_agenda, erdos_brief, funding, packets, reconciliation, swarm, threads
 from .credentials import ProblemError
 from .providers import PROFESSOR, ROSTER, SOL
 from .research_memory import SEED
@@ -44,6 +44,10 @@ def prepare(path, state, models, graph):
                 gap, notes = threads.candidate(parent, mid)
                 if not notes:
                     continue
+                focused = parent.manifest.get("math_protocol") == 2
+                if focused and not gap:
+                    last["skip"] = "Need a specific Kimi obstruction and a tested response"
+                    continue
                 if any(r.get("uncertain") and r.get("assignment") == tid for r in runs):
                     blocked = "Uncertain paid receipt on this branch requires reconciliation"
                 prior = [
@@ -54,6 +58,11 @@ def prepare(path, state, models, graph):
                     duplicate(gap, q) for q in [original["question"], *prior]
                 )
                 repeat = bool(prior and not changed)
+                if focused:
+                    if not changed:
+                        last["skip"] = "No distinct mathematical blocker"
+                        continue
+                    original.update(erdos_agenda.obstruction(parent, notes))
                 if repeat and not (cfg.get("informed") and len(gap) >= 20):
                     last["skip"] = "No distinct narrower Kimi gap"
                     continue
@@ -75,7 +84,7 @@ def prepare(path, state, models, graph):
                         break
                     # Kimi can still assess a specialist pair after the paid cap closes.
                     budget = {**cfg, "flags": []}
-                if changed or repeat:
+                if not focused and (changed or repeat):
                     original["independent_diagnosis"] += (
                         "\nOriginal obligation: "
                         + original["question"]
@@ -90,6 +99,8 @@ def prepare(path, state, models, graph):
                     last["skip"] = str(exc)
                     continue
                 configure(m)
+                if focused:
+                    m["math_protocol"] = 2
                 if state.get("evidence_protocol"):
                     from .frontier import PROMPT
 
@@ -144,6 +155,8 @@ def prepare(path, state, models, graph):
                         research["established"] = frozen["established"]
                     research["literature"] = frozen["literature"]
                     research["slab_controls"] = frozen["slab_controls"]
+                    if focused:
+                        research["mathematical_checks"] = frozen["mathematical_checks"]
                     if "unverified_parent" in frozen:
                         research["unverified_parent"] = frozen["unverified_parent"]
                 if tid:
@@ -168,8 +181,9 @@ def prepare(path, state, models, graph):
             m["postdoc_effort"] = "high"
     for job in m["jobs"]:
         job["isolated"] = False
-    # Each author family gets both kinds of work in every four-pair cycle.
-    if m["swarm"]["index"] % 4 in (1, 2):
+    focused = cfg.get("math_protocol") == 2 and state.get("evidence_protocol") == 1
+    prioritize_tasks = erdos_agenda.plan(m) if focused else m["swarm"]["index"] % 4 in (1, 2)
+    if prioritize_tasks:
         threads.assign(state, graph, m)
     if not packets.freeze(m, state, graph):
         return None, "exhausted"
@@ -185,6 +199,13 @@ def prepare(path, state, models, graph):
         m["evidence_protocol"] = 1
         for key in ("author", "repair"):
             m["solution"][key] += INSTRUCTION
+            if focused:
+                m["solution"][key] += erdos_agenda.AUTHOR
+        if focused:
+            m["solution"]["breakthrough"] += (
+                "\nAttack the prior GAP directly. Use a different argument each revision. "
+                "Give an explicit bound or obstruction, and preserve the TASK scope."
+            )
     m["policy"] = "Both teams share evidence. Rotate their common author family across cycles."
     for job in m["jobs"]:
         job["rotation"] = m["swarm"]["index"]
@@ -228,6 +249,9 @@ async def lead(path, state, client, models, graph):
             plan["limits"]["until_stopped_request_seconds"] = cfg["request_seconds"]
         if cfg.get("informed"):
             research = erdos_brief.opening(graph, state["bibliography"])
+            if cfg.get("math_protocol") == 2:
+                research["test_to_extend"] = erdos_agenda.HIGH
+                research["checks"] = erdos_agenda.GUARDS
             req = opening_request(council.ERDOS_200, research)
             if request_bytes(req) + 128 > plan["opening_input"]:
                 # Drop only refresh metadata before touching mathematical evidence.
@@ -352,14 +376,16 @@ async def direct(path, state, client, models):
                     manuscripts_only=bool(state.get("evidence_protocol"))
                 )
             if cfg.get("informed") and "bibliography" not in state:
-                state["bibliography"] = erdos_brief.bibliography()
+                state["bibliography"] = erdos_brief.bibliography(
+                    focused=cfg.get("math_protocol") == 2
+                )
             state["seeded"] = True
             threads.register(state, graph)
             persist(path, state)
         await lead(path, state, client, models, graph)
         while state["status"] == "running":
             if cfg.get("proof_pair") and runs and runs[-1].get("done"):
-                state["status"]="Bounded proof pair complete"
+                state["status"] = "Bounded proof pair complete"
                 break
             left = deadline(state) - time.time()
             if left <= 0 and (not runs or runs[-1].get("done")):
@@ -391,6 +417,12 @@ async def direct(path, state, client, models):
                     "assignment": m.get("assignment"),
                     "planned": bool(m.get("professor_waves")),
                 }
+                if m.get("math_mode"):
+                    item.update(
+                        priority=m["jobs"][0]["research_memory"]["obligation"]["acceptance"],
+                        obligation=m["obligation"],
+                        math_mode=m["math_mode"],
+                    )
                 runs.append(item)
                 persist(path, state)
             log.unbounded_time = state["deadline"] is None
@@ -543,7 +575,7 @@ def report(graph, path, state):
     if state["config"].get("informed"):
         lines.append("## Attempts and outstanding tests")
         lines.append(
-            "[Visit history and unreturned seats](obligations.json) · [Untried Kimi tests](followups.json)"
+            "[Visit history and unreturned seats](obligations.json) · [Proposed Kimi tests](followups.json)"
         )
         for key, item in state.get("obligations", {}).items():
             lines.append(f"- {key} · {item['visits']} visits · {item.get('acceptance', '')}")

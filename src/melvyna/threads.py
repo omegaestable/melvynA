@@ -46,6 +46,12 @@ def account(state, item, log):
 
     record(state, log)
     account_scope(state, item, log)
+    if item["stage"] == "council" and log.manifest.get("math_protocol") == 2:
+        from .erdos_agenda import summary
+
+        item["math"] = summary(log)
+        if item["math"]["author_claim"] in ("repeat", "missing", "unclassified"):
+            item.setdefault("skip", "No specific mathematical advance identified for escalation")
     if item.get("disposition") and log.manifest.get("obligation"):
         state["obligations"][log.manifest["obligation"]]["disposition"] = item["disposition"]
     if item["stage"] != "exchange":
@@ -106,6 +112,10 @@ def candidate(log, author):
                     gap = candidate_gap
             elif text and not field(text, "REPEATS"):
                 notes[row["slot"]] = {"text": text, "receipt": row["receipt"]}
+    if log.manifest.get("math_protocol") == 2:
+        from .erdos_agenda import obstruction
+
+        gap = obstruction(log, notes).get("question", "")
     return gap, notes
 
 

@@ -1073,6 +1073,12 @@ async def review_lemma(s, job, result, contributors):
     best, derivation, gap, test = fields.values()
     if best.upper() == "NONE" or len(derivation) < 40 or not result.get("version"):
         return
+    if s.manifest.get("math_protocol") == 2:
+        from .erdos_agenda import delta
+
+        if delta(result, s.manifest.get("previous_proofs", ())) == "repeat":
+            s.log.checkpoint("omitted/" + label, {"reason": "Repeated partial result"})
+            return
     manuscript = best + "\n\n" + derivation
     seats = job["seats"]
     roles = ("referee_a", "referee_b")

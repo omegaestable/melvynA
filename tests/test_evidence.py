@@ -396,3 +396,36 @@ def test_exact_arithmetic_against_independent_residue_deletion():
                 assert [lo + i for i, v in enumerate(live) if v] == [12136651, 13646467]
         assert not any(is_prime(lo + i) for i, v in enumerate(live) if v)
     assert is_prime(12136651) and 13646467 % 1471 == 0
+
+
+def test_bounded_proof_pair(tmp_path, monkeypatch, roster):
+    import time
+
+    from melvyna import autonomous, cli
+    from melvyna.proof_pair import load_pair
+    from melvyna.storage import HOME
+
+    monkeypatch.chdir(tmp_path)
+    packet = {"target": council.ERDOS_200, "argument": "Test cancellation"}
+    key = digest(packet)
+    path = HOME / "prepared" / key / "proof.json"
+    save(path, packet)
+    args = f"autonomous --erdos-200 --continuous --postdocs 2 --parallel 4 --hours 2 --proof-pair {key}"
+    cfg = autonomous.options(cli.parser().parse_args(args.split()))
+    data = state()
+    data.update(config=cfg, bibliography=load_pair(key), deadline=time.time() + 7200)
+    for model in roster.values():
+        model.supported_reasoning_efforts = ["low", "high"]
+    asyncio.run(director.direct(tmp_path, data, Agents(), roster))
+    assert len(data["runs"]) == 1
+    assert data["runs"][0]["done"]
+    with closing(Journal(data["runs"][0]["id"])) as log:
+        assert log.limits["calls"] == 27
+        for row in log.rows():
+            if not row["role"].startswith("referee"):
+                req = log.get(row["request"])
+                body = json.loads(req["messages"][-1]["content"])
+                assert body["research_memory"]["proof_packet"] == packet
+    save(path, dict(packet, argument="changed"))
+    with pytest.raises(ProblemError, match="Changed proof packet"):
+        load_pair(key)

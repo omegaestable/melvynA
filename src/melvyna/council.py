@@ -340,6 +340,16 @@ def note_packet(s, system, job, key, notes, board, role, extra=None):
     packet = {"original": job["problem"], "focus": job["focus"], key: {}, **(extra or {})}
     if "research_memory" in job:
         packet["research_memory"] = job["research_memory"]
+    if s.manifest.get("math_protocol") == 2:
+        if role not in ("postdoc", "author"):
+            # The follow-up pair must see the actual Kimi proof, even without card labels.
+            packet[key] = {
+                k: v
+                for k, v in notes.items()
+                if (role not in ("postdoc_builder", "postdoc_tester") or k == "postdoc")
+                and not v.startswith("[unfinished, verify before use]")
+            }
+        return packet
     if s.manifest.get("obligation") and role in (
         "postdoc",
         "independent_check",
@@ -405,6 +415,7 @@ async def run(s):
     from . import swarm
 
     m = s.manifest
+    focused = m.get("math_protocol") == 2
     adaptive = m.get("swarm")
     if adaptive and adaptive["signature"] != swarm.signature():
         raise ProblemError("Swarm role cards changed")
@@ -433,6 +444,8 @@ async def run(s):
             s.log.checkpoint("reassignment/" + slot, packet["reassignment"])
         saved = s.log.result("seat/" + slot)
         if saved:
+            if focused and (used := s.log.result("notes/" + slot)):
+                supplied[slot] = used["included"]
             return Receipt.model_validate({k: saved[k] for k in ("status", "text", "error")})
         if mid not in s.models:
             r = Receipt(status="failed", error="absent")
@@ -441,6 +454,8 @@ async def run(s):
                 r = await s.ask(slot, role, mid, system, packet)
             except ProblemError as e:
                 r = Receipt(status="failed", error=str(e))
+        if focused and (used := s.log.result("notes/" + slot)):
+            supplied[slot] = used["included"]
         s.log.checkpoint(
             "seat/" + slot, {"model": mid, "status": r.status, "text": r.text, "error": r.error}
         )
@@ -451,8 +466,14 @@ async def run(s):
         task = {**SPECIALISTS, **EXTRA, **m.get("additional_roles", {})}[role]
         system = POLICY + "\n" + task + "\n" + BRIEF
         if adaptive:
+            task = m.get("math_roles", {}).get(role, task)
             system = POLICY + "\n" + task + "\n" + swarm.CONTRIBUTION
-            if role not in WAVES[0]:
+            if focused:
+                system += (
+                    "\nUse plain field labels. Give a specific FAILURE: and TEST: with the "
+                    "derivation. Keep the argument concise without dropping essential steps."
+                )
+            elif role not in WAVES[0]:
                 system += f"\nTake the {j['team']} side. Work in at most 350 words."
         if m.get("professor_brief") and notes:
             system += "\n" + FOLLOWUP[mid]
@@ -539,13 +560,32 @@ async def run(s):
                 )
         attempts = note_packet(s, system, j, "attempts", notes, board, "postdoc")
         if joint:
-            from .packets import shared_cards
+            from .packets import paired_notes, shared_cards
 
             await rendezvous.wait()
-            attempts["attempts"] = shared_cards(s.log, specialists_only=True)
+            collect = paired_notes if focused else shared_cards
+            attempts["attempts"] = collect(s.log, specialists_only=True)
             system += (
                 "\nUse the other team's evidence too. Resolve a conflict or extend its best lemma."
             )
+            if focused:
+                system = (
+                    POLICY
+                    + "\n"
+                    + swarm.CONTRIBUTION
+                    + "\n"
+                    + MEMORY
+                    + (
+                        "\nUse both teams' evidence. Recompute the disputed inference. "
+                        "Give one GAP: line for the remaining step in this test or NONE if solved. "
+                        "Do not spawn unrelated questions. Supply the complete derivation. "
+                    )
+                    + (
+                        "Build a proof of the missing implication and give the explicit loss."
+                        if j["team"] == "constructive"
+                        else "Break the proposed proof under its exact hypotheses and derive a repair."
+                    )
+                )
         consult = ask(
             j,
             "postdoc",
@@ -592,10 +632,12 @@ async def run(s):
                 )
         packet = note_packet(s, system, j, "notes", notes, board, "author")
         if joint:
-            packet["notes"] = shared_cards(s.log)
+            packet["notes"] = collect(s.log)
             packet["focus"] = (
                 "Resolve the original question using both teams. The assigned obligation is an intermediate step. Derive the bridge to the full conclusion or bypass that route."
             )
+            if focused:
+                packet["team_tests"] = {job["team"]: job["focus"] for job in m["jobs"]}
         draft = await ask(j, "author", seats["author"], system, packet)
         if draft.status == "ok":
             board.add(name + "/author", seats["author"], draft.text, supplied[name + "/author"])

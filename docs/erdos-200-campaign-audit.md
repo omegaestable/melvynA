@@ -4,6 +4,29 @@
 
 ## Which implications survive
 
+**27 December update.** The [fixed-step test](erdos-200-signed.md) now
+gives a separate route covering all admissible steps. The [finite-region
+checks](erdos-200-target.md) include the padding argument, the larger-sieve
+denominator and the obstruction to forcing identical residues. The earlier
+slab and endpoint analyses below retain their original scopes.
+
+Two local readers of the later multiscale argument supported a bound on the
+exceptional fraction at \(B=1\) of
+\(\exp[-(1/(8\log 2)-o(1))k(\log\log k)^2/\log k]\).
+That still allows \(\exp((1-o(1))k)\) exceptions. For the separate early
+endpoint argument they supported the logarithmic scale
+\((X/\log X)\exp[-(a\log a-(a-1)\log(a-1)+o(1))k/\log k]\)
+for prime endpoints in \((5X/4,3X/2)\) surviving through \(ak\), with
+\(2.001\le a\le2.02\). This uses the analytic inputs in the stated forms,
+including control of an exceptional character. It gives neither a uniform
+relative asymptotic nor a result at \(2.05\). The repaired multiplier
+approximation has reported error \(10^{-10}B^{-4}\). Its remaining signed
+inequality still requires independent arithmetic input.
+
+These are scoped reading reports from the local audit 6e01d677534e418c
+(A, B and transfer revision). They supply leads to reconstruct, with no
+automatic changes to the status of historical tasks or the root theorem.
+
 For \(k\) primes starting at \(a\), necessarily \(a\ge k\), since otherwise the term at index \(a\) is \(a(1+d)\). Hence every prime \(p<k\) divides the step, as a multiple in the first \(p\) terms would exceed \(p\). At \(p=k\) the first term could equal \(p\). The prime number theorem applied to the compulsory product gives \(L(N)\le(1+o(1))\log N\).
 
 Suppose little-o fails. Retain the final \(k=\lfloor n/2\rfloor\) terms of unbounded \(n\)-term examples at height \(M\le\exp(Cn)\). Each retained term exceeds \(M/2\) and eventually \(M^\theta\) for fixed \(1/2<\theta<1\). Every prime through \(k\) divides the step. Increasing the fixed height constant accommodates the shortening. Conversely, unbounded such examples violate little-o. Thus one must handle all positive \(B\) in the [endpoint reduction](erdos-200-prime-endpoint.md). Resolving \(B=1\) alone leaves a gap.

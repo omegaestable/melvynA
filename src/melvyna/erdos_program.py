@@ -19,6 +19,90 @@ AUDITS = {
     "period_barrier": "a73328e6c7ea41dd",
 }
 
+# Supervisor annotations for four historical proposals. Keys bind both the
+# original receipt and the entire task, including its exact acceptance test.
+# Necessity is relative to the route in parent_gap, never to the root theorem.
+ROUTING_V1 = {
+    "30a11be5cc5802827c935a4e1e0f1e98361be609b3e1c2b4f5bd8d33b8720bd3": {
+        "parent_gap": "The slab estimate still permits exceptional unit classes at B=1.",
+        "implication": "A product in the required slab forces a composite at step Q. "
+        "An uncovered unit need not be a surviving prime endpoint.",
+        "necessity": "sufficient",
+        "distinct_from": "Every unit in each bin is stronger than a bound on the number missed.",
+    },
+    "30ca8fef97f4f69a9c3e691874d1045c03a7aae9293ebd168e480ebbe84c72df": {
+        "parent_gap": "Bound the signed error for the restricted step-Q endpoint filter.",
+        "implication": "With the other tails proved, a loss below log(3)-1 excludes a survivor "
+        "in the specified interval only.",
+        "necessity": "sufficient",
+        "distinct_from": "Requires cancellation between supports after frequency grouping.",
+    },
+    "ab8a4dbc1702c4993cf4370a48a4385271fdf3ad89c529f1134efef9e46d6d8e": {
+        "parent_gap": "Can the proposed smooth majorant exclude all rough integers in its core?",
+        "implication": "An unbounded family contradicts that exclusion. Check the weight and "
+        "tail estimates before drawing a conclusion about the signed bound.",
+        "necessity": "sufficient",
+        "distinct_from": "Tests the enlarged integer domain, including composite endpoints. "
+        "Only actual prime progressions at the required height refute the root.",
+    },
+    "be6a50e8bc15b16b5bab7d7fd8b98f6066b5707dd10cdf6151b1b60263125d87": {
+        "parent_gap": "The proposed simultaneous truncation needs uniform error across B.",
+        "implication": "Verify the deletion step before relying on its reduced support. "
+        "The remaining signed sum still needs a separate estimate.",
+        "necessity": "necessary",
+        "distinct_from": "Checks the transition between degree regimes for all multipliers, "
+        "not just the one-point case.",
+    },
+}
+
+
+# Second choices for the focused agenda. These are routing judgments only.
+SECONDARY = {
+    "c8871fb0ab18923ce61d85991060c4acb903683b9de4479db7f219524cc8f451": {
+        "parent_gap": "Distinguish m=1 from m=0 on actual B=1 endpoints.",
+        "implication": "Given the pointwise approximation at both points, a gap above 3/4 "
+        "excludes an all-prime step-Q tuple on that slice.",
+        "necessity": "sufficient",
+        "distinct_from": "This compares two multiplier values for the original filter.",
+    },
+    "8b40034c1274cdcea3cbee591ae157dbd98542f8efaf312c2566ad0570c2030b": {
+        "parent_gap": "Can one dispense with all late primes in the dyadic argument?",
+        "implication": "A prime endpoint with only late hits for unbounded k defeats that "
+        "early cutoff while still having a composite term.",
+        "necessity": "sufficient",
+        "distinct_from": "The cutoff grows faster than any fixed power of k.",
+    },
+    "91a797a1d34ede510bc71428a5e2a5714e0d3fe376b520c8164669f691cc273c": {
+        "parent_gap": "Bound the residual rank sum in WindowCorrelation.",
+        "implication": "With the low ranks and tails controlled, a signed upper bound below "
+        "the decision threshold would exclude this window.",
+        "necessity": "sufficient",
+        "distinct_from": "This is the k^8 rank decomposition, separate from the k^3 conductor test.",
+    },
+    "1c2b7e44e9bd79ae9f883e7a3e15f6e2102048601dc9af65b2e97e3e0fdf4ba1": {
+        "parent_gap": "Can all prime endpoints in the stated interval be hit through k^2?",
+        "implication": "A family refutes that cutoff. Excluding this interval still leaves "
+        "other B=1 endpoints. The extra prescribed prime is optional.",
+        "necessity": "sufficient",
+        "distinct_from": "Requires prime endpoints at k^2, unlike the k^3 rough integer test.",
+    },
+}
+
+# Preserve the exact original question and a specific reason to revisit it.
+# A changed proposal cannot inherit a decision about an older manuscript.
+DEFERRED = {
+    "6b4445889926afe0f390f0202e1d0959ba0712ffbf0488d2c7c54b0a78c9dacb": "Compare the original deletion with the repaired transfer only if its stronger mass bound is used.",
+    "107da344d2ce03322940af67d347e66b2a1163ce9e5505a8c5bfdd28cf168bef": "Supply the endpoint family and show how a relative floor yields the required absolute saving.",
+    "56b546b38a26ab7e4f4a983456da735fa8ea0ac90890daa44c97b67a66be0a70": "Identify which unsigned aggregation survives the known resampling obstruction.",
+    "a1dcd3dfc778d668795227dea036ef973c90d4e805b22b6d5bff95fcadcd8426": "Justify needing the prescribed W1 family beyond the later early-endpoint estimate.",
+    "b6faa059b47e0750ca015f0f20f9b3ba4a70f19809d3eb05dfb86a6737e28694": "Give a positive-shift mechanism that distinguishes m=1 from the zero pattern before optimizing bands.",
+    "25266d7a9e680078496b30d2a92b5bea47d13733ad313a5946c6854d49976036": "Identify an admissible endpoint selection for which the trace cover would meet the required loss.",
+    "4e9da902bedf023f0624c6d3713a50bb93661f8b074b28b134699b625c734b96": "Pin the endpoint selection and calculate the absolute saving required from the exceptional integral.",
+    "5fc0d06ef6787ff4fc6fcbcf9e71e4645562d9b08da9f8779ba438d3460d80a9": "Specify how the parity estimate outside o(K) integers would handle exceptional lengths.",
+    "63da0394a0472b4bab3d86a9c7f4b9f6853c4c496ac49780b6fded04f5846e0c": "Reopen if a construction needs the prescribed small log-product range. It does not reach k^2.",
+    "e993808230d05857692761c8b9307e1ca1b7bd2fe7d605a09cb46041b9f62f7c": "Compare the exact exceptional-character bracket against the scoped audit before commissioning another audit.",
+}
+
 
 def seed(graph):
     with graph.db:

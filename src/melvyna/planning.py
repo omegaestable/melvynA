@@ -719,7 +719,15 @@ def register(sub):
     duration = p.add_mutually_exclusive_group()
     duration.add_argument("--hours", type=float, default=12)
     duration.add_argument("--until-stopped", action="store_true", help="No local campaign deadline")
-    p.add_argument("--request-seconds", type=int, help="Timeout per request for --until-stopped")
+    requests = p.add_mutually_exclusive_group()
+    requests.add_argument(
+        "--request-seconds", type=int, help="Timeout per request for --until-stopped"
+    )
+    requests.add_argument(
+        "--no-request-timeout",
+        action="store_true",
+        help="Wait for dispatched calls on continuous campaigns, including on resume",
+    )
     p.add_argument("--rounds", type=int, default=3, help="Maximum councils (default 3)")
     p.add_argument("--proof-pair", metavar="SHA256", help="One frozen proof pair, no exchanges")
     p.add_argument("--students-200", action="store_true")

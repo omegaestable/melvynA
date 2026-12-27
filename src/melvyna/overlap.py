@@ -51,6 +51,12 @@ async def during_exchange(path, state, models, graph, client, primary, *, poll=5
                 "assignment": m.get("assignment"),
                 "during": item["id"],
             }
+            if m.get("math_mode"):
+                record.update(
+                    priority=m["jobs"][0]["research_memory"]["obligation"]["acceptance"],
+                    obligation=m["obligation"],
+                    math_mode=m["math_mode"],
+                )
             runs.insert(-1, record)
             persist(path, state)
         log.unbounded_time = state["deadline"] is None
@@ -83,6 +89,7 @@ async def during_exchange(path, state, models, graph, client, primary, *, poll=5
 class SharedLanes:
     def __init__(self, client):
         self.client = client
+        self.wait_for_completion = getattr(client, "wait_for_completion", False)
         self.lanes = {ROSTER[REFEREE]: asyncio.Semaphore(1), ROSTER["kimi"]: asyncio.Semaphore(2)}
 
     async def generate(self, request, **options):

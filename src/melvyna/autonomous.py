@@ -33,6 +33,8 @@ def options(a):
         raise ProblemError("Use --students with --continuous")
     if a.until_stopped and not a.continuous:
         raise ProblemError("--until-stopped requires --continuous")
+    if a.no_request_timeout and not a.continuous:
+        raise ProblemError("--no-request-timeout requires --continuous")
     if a.request_seconds is not None and (
         not a.until_stopped or not 60 <= a.request_seconds <= 14400
     ):
@@ -88,11 +90,23 @@ def options(a):
         if tuple((a.price_ceiling or []) + (a.sol_price_ceiling or [])) != RATES:
             raise ProblemError("Confirm the standard Astra and Sol ceilings: 16 60 and 4 15")
         opening = OPENING_COST
-    if a.proof_pair and (not focused or panels!=2 or a.until_stopped or flags or gap
-                         or a.ultramath_synthesis or a.hours>2 or parallel>4):
-        raise ProblemError("Use --continuous --postdocs 2 --parallel 4 --hours 2 without additional providers")
+    if a.proof_pair and (
+        not focused
+        or panels != 2
+        or a.until_stopped
+        or flags
+        or gap
+        or a.ultramath_synthesis
+        or a.hours > 2
+        or parallel > 4
+    ):
+        raise ProblemError(
+            "Use --continuous --postdocs 2 --parallel 4 --hours 2 without additional providers"
+        )
     return {
-        **({"proof_pair":a.proof_pair} if a.proof_pair else {}),
+        **({"proof_pair": a.proof_pair} if a.proof_pair else {}),
+        **({"task_routing": 1} if a.continuous and not a.proof_pair else {}),
+        **({"math_protocol": 2} if focused and not a.proof_pair else {}),
         "institution": a.continuous,
         "informed": a.continuous,
         "focused": focused,
@@ -104,6 +118,7 @@ def options(a):
         "hours": a.hours,
         "until_stopped": a.until_stopped,
         "request_seconds": a.request_seconds,
+        "wait_for_completion": a.continuous and a.request_seconds is None,
         "opening_usd": opening,
         "expanded": a.students_200,
         "flags": flags,
@@ -430,13 +445,18 @@ async def launch(a):
         cfg = options(a)
         if cfg.get("proof_pair"):
             from .proof_pair import load_pair
-            archive=load_pair(cfg["proof_pair"])
-            print("One signed exclusion pair, maximum 27 project calls, no exchanges.",digest(archive))
+
+            archive = load_pair(cfg["proof_pair"])
+            print(
+                "One signed exclusion pair, maximum 27 project calls, no exchanges.",
+                digest(archive),
+            )
         elif cfg["informed"]:
             from .erdos_brief import bibliography
 
             archive = bibliography(
-                council.literature_search(council.ERDOS_QUERY, newest=True) if a.live else None
+                council.literature_search(council.ERDOS_QUERY, newest=True) if a.live else None,
+                focused=cfg.get("math_protocol") == 2,
             )
             print(
                 "Research memory:",
@@ -477,6 +497,8 @@ async def launch(a):
                 duration = "no campaign deadline" if a.until_stopped else f"{a.hours:g} hours"
                 if a.request_seconds:
                     duration += f", {a.request_seconds}s per request"
+                elif cfg["wait_for_completion"]:
+                    duration += ", no local generation timeout"
                 print(
                     f"Offline continuous plan: {duration}, {cfg['students']} rotation slots, "
                     f"{cfg['panels']} Kimi panels, {cfg['panels'] // 2} joint attempts per rotation, "
@@ -524,11 +546,22 @@ async def launch(a):
             return
         if state["config"]["flags"] and not a.allow_openai:
             raise ProblemError("Mixed resume requires --allow-openai. Original cap remains fixed.")
+        cfg = state["config"]
+        if a.no_request_timeout and not cfg.get("continuous"):
+            raise ProblemError("--no-request-timeout requires a continuous campaign")
+        if a.no_request_timeout and not cfg.get("wait_for_completion"):
+            # The original deadline, child manifests, reservations and receipts stay frozen.
+            state["wait_for_completion_since"] = time.time()
+            cfg["wait_for_completion"] = True
+            persist(path, state)
         if state["status"] == "paused":
             state["status"] = "running"
             persist(path, state)
         try:
-            client = Client(timeout=None) if state["deadline"] is None else Client()
+            if cfg.get("wait_for_completion"):
+                client = Client(wait_for_completion=True)
+            else:
+                client = Client(timeout=None) if state["deadline"] is None else Client()
             async with client:
                 await drive(path, state, client, await client.discover())
         except asyncio.CancelledError:
