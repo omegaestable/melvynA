@@ -1,5 +1,8 @@
 # Finite primitive rough composite progressions
 
+For the current [screened-start test](../../docs/erdos-200-screened-starts.md), use [the exact question](screened-starts.md) and [blocker](screened-starts.json). Run `python examples/erdos200/screened_starts.py` for the small finite counts. The [grid question](grid-question.md) and [proof](grid-proof.md) isolate the polynomial estimate for separate blind review. These files carry no general prime-count bound.
+
+
 This experiment searches for `k`-term progressions of composite integers
 whose prime factors all exceed `k` and whose first term is coprime to their
 positive difference. It verifies a finite boundary of the countermodel

@@ -454,7 +454,9 @@ class Scheduler:
             if role not in ("professor", "sol", "opening") and not self.manifest.get(
                 "opening_protocol"
             ):
-                duration = min(600, duration)
+                duration = min(
+                    self.cap.get("postdoc_seconds", 600) if role == "postdoc" else 600, duration
+                )
             if self.log.unbounded_time:
                 duration = self.cap.get("until_stopped_request_seconds")
             # Admission still checks the campaign and stage reserves above.
@@ -544,6 +546,15 @@ class Scheduler:
             and packet.get("obstruction") == self.approved_blocker()
             and packet.get("original") == m["jobs"][0]["problem"]
             and (self.log.result("diagnosis") or {}).get("confirmed")
+            and (
+                (m.get("expert_protocol") != 2 and not m.get("direct_blocker"))
+                or (
+                    phase == "wave-1"
+                    and plan.get("after_consultation")
+                    and self.log.result("consultation/wave-1/tasks")
+                    and (self.log.call("consult") or {}).get("status") == "ok"
+                )
+            )
         ):
             raise ProblemError("Unapproved Sol exchange")
         rate_in, rate_out = plan["rates"]
@@ -562,7 +573,16 @@ class Scheduler:
             value["prior_waves"] = prior
         mode = self.manifest.get("professor_mode", "research")
         brief = PROFESSOR_BRIEF
-        if self.manifest.get("adaptive_context") and mode == "research":
+        if self.manifest.get("direct_blocker"):
+            brief = brief.replace("1 to 4 assignments", "exactly 1 assignment").replace(
+                "under\n12000 UTF-8 bytes total", "with the full mathematical derivation"
+            )
+            brief += (
+                "\nSpend your effort on proving or refuting the one stated implication. "
+                "Keep the same question if unresolved. Use retained for the full argument. "
+                "Assign a single decisive check on that argument, with proof and counterexample tests."
+            )
+        elif self.manifest.get("adaptive_context") and mode == "research":
             brief = brief.replace("under\n12000 UTF-8 bytes total", "with a complete derivation")
             brief += (
                 "\nPut common definitions and exact hypotheses first in retained. Then use "
@@ -584,6 +604,11 @@ class Scheduler:
                     "Give the two teams complementary tests of that same implication. "
                     "Reuse the existing ID for an unchanged question. Do not split off routine checks."
                 )
+                if self.manifest.get("closure_first"):
+                    brief += (
+                        "\nUse exactly one lowercase word for necessity: necessary, sufficient "
+                        "or equivalent, relative to parent_gap. Put qualifications in implication."
+                    )
         req = {
             "model": PROFESSOR,
             "reasoning": {"effort": "max"},
@@ -605,9 +630,15 @@ class Scheduler:
         mode = self.manifest.get("professor_mode", "research")
         if mode not in PROFESSOR_MODE or (mode == "feedback" and wave != 1):
             raise ProblemError("Unapproved Professor mode or wave")
-        finding = (
-            self.log.result("diagnosis/sol" if self.manifest.get("sol") else "diagnosis") or {}
-        )
+        if self.manifest.get("expert_protocol") == 2 or self.manifest.get("direct_blocker"):
+            from .expert import gate_receipt
+
+            gate_receipt(self.log, prior)
+            finding = self.log.result("diagnosis")
+        else:
+            finding = (
+                self.log.result("diagnosis/sol" if self.manifest.get("sol") else "diagnosis") or {}
+            )
         for i in range(1, wave):
             integration = self.log.result(f"integration/{i}") or {}
             if (

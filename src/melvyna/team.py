@@ -51,7 +51,7 @@ or you are unsure, or RESEARCH if the baseline itself has a mathematical gap. Fo
 precise passage and a checkable reason. This is an editorial comparison, never a proof vote."""
 
 
-def expand(m):
+def expand(m, *, compact=False):
     if m.get("allow_openai") or not m.get("solution"):
         raise ProblemError("Expanded team requires a worker-only solve policy")
     m["team"] = {k: BASE_POLICY + "\n" + v + NOTE for k, v in LENSES.items()}
@@ -63,9 +63,12 @@ def expand(m):
             "with the identical STATUS line.",
             "with first line exactly STATUS: PROOF for intent proof or STATUS: DISPROOF for intent disproof. The baseline omits this line.",
         )
+    if compact:
+        m["team"] = {k: m["team"][k] for k in ("bridge", "countermodel")}
     m["limits"]["calls"] += len(m["team"])
-    m["limits"].update(parallel=4, author_seconds=420)
-    m["model_parallel"] = {job["seats"]["author"]: 4 for job in m["jobs"]}
+    width = 2 if compact and m["kind"] == "research" else 4
+    m["limits"].update(parallel=width, author_seconds=420)
+    m["model_parallel"] = {job["seats"]["author"]: width for job in m["jobs"]}
 
 
 def pack(s, model, prompt, base, notes):
@@ -115,6 +118,8 @@ async def develop(s, job, base, routes, author_prompt):
             raise ProblemError("Incompatible native contribution")
         notes = {"unverified_native": lead["text"], **notes}
     for wave in (("reverse", "structure", "extremal"), ("bridge", "countermodel"), ("synthesis",)):
+        if wave[0] not in s.manifest["team"]:
+            continue
 
         async def attempt(role, notes=notes):
             # The first three branches get no proposed solution.
@@ -136,7 +141,7 @@ async def develop(s, job, base, routes, author_prompt):
         {
             "included": {k: digest(v) for k, v in packet["evidence"].items()},
             "omitted": omitted,
-            "note": notes["synthesis"],
+            "note": notes.get("synthesis", ""),
         },
     )
     return packet

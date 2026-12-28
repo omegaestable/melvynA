@@ -432,7 +432,7 @@ async def run(s):
 
     async def ask(j, role, mid, system, packet, *, diagnostic=None):
         slot = j["id"] + "/" + (diagnostic or role)
-        if m.get("expert_protocol") and role != "author":
+        if m.get("expert_protocol") and role != "author" and not m.get("closure_first"):
             from .erdos_agenda import ATTRIBUTION
 
             system += ATTRIBUTION
@@ -488,6 +488,8 @@ async def run(s):
             + MEMORY
             + "\nUse local role names as IDs. Follow any reassignment before repeating a known result."
         )
+        if m.get("closure_first"):
+            system = f"{POLICY}\n{task}\n{swarm.CONTRIBUTION}\nCite the exact borrowed step using local note IDs."
         extra = {"reassignment": reassignment} if reassignment else {}
         if role == "literature" and search:
             extra["unverified_leads"] = [
@@ -541,7 +543,7 @@ async def run(s):
                         )
                 board.add(slot, seats[role], contribution, supplied[slot])
 
-        if adaptive:
+        if adaptive and j["specialist_roles"]:
             await swarm.pipeline(s, j, specialist, seats, board, publish)
             s.log.checkpoint(f"work/{name}/0", dict(notes))
         for index, wave in enumerate(() if adaptive else m.get("campaign_waves", WAVES)):
@@ -566,7 +568,8 @@ async def run(s):
         if joint:
             from .packets import paired_notes, shared_cards
 
-            await rendezvous.wait()
+            if m.get("expert_protocol") != 2:
+                await rendezvous.wait()
             collect = paired_notes if focused else shared_cards
             attempts["attempts"] = collect(s.log, specialists_only=True)
             system += (
@@ -590,6 +593,25 @@ async def run(s):
                         else "Break the proposed proof under its exact hypotheses and derive a repair."
                     )
                 )
+                if m.get("expert_protocol") == 2:
+                    system = (
+                        POLICY
+                        + "\n"
+                        + swarm.CONTRIBUTION
+                        + "\n"
+                        + MEMORY
+                        + "\nWork independently on the assigned hard implication. "
+                        "Give a self-contained DERIVATION: with hypotheses, FAILURE: with the "
+                        "first quantitative loss, exactly one GAP: with a narrower open question "
+                        "or NONE, and TEST: with a discriminating calculation. A known equivalence "
+                        "does not count as a new argument. Aim for 6000 UTF-8 bytes."
+                    )
+                    if m.get("closure_first"):
+                        system = (
+                            f"{POLICY}\n{swarm.CONTRIBUTION}\nChoose your own argument. "
+                            "Compute the exact loss in FAILURE. Give one GAP line with a narrower "
+                            "question or NONE. Spend the rest on the hardest inference."
+                        )
         consult = ask(
             j,
             "postdoc",
@@ -606,7 +628,7 @@ async def run(s):
             crux = await consult
         publish("postdoc", crux)
         if expanded:
-            roles = ("postdoc_builder", "postdoc_tester")
+            roles = j.get("test_roles", ("postdoc_builder", "postdoc_tester"))
             replies = await asyncio.gather(
                 *(specialist(j, role, seats["author"], notes, board) for role in roles)
             )
@@ -628,6 +650,13 @@ async def run(s):
                 )
         if m.get("solution"):
             system = m["solution"]["author"]
+            if m.get("expert_protocol") == 2:
+                system += (
+                    f"\nInside DERIVATION write TASK {m['obligation']}: OPEN followed by "
+                    "the precise mathematical reason on that same line if unsolved. "
+                    "Resolve disagreement between the two tests. Preserve the strongest "
+                    "valid estimate and its actual hypothesis. Identify what would break it."
+                )
             if m.get("assignment") and m.get("informed") and not m.get("task_contracts"):
                 system += (
                     "\nInclude assignment ID "
@@ -680,7 +709,14 @@ async def run(s):
                 )
             except ProblemError as exc:
                 result = {**latest_assessment(s, name), "interruption": str(exc)}
-            if m.get("lemma_review") and result.get("version") == m["solution"]["versions"]:
+            if m.get("lemma_review") and (
+                result.get("version") == m["solution"]["versions"]
+                or (
+                    m.get("expert_protocol") == 2
+                    and result.get("version")
+                    and result.get("intent") == "partial"
+                )
+            ):
                 if m.get("expert_protocol"):
                     from .workflows import repair_definitions
 

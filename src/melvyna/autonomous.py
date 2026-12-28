@@ -41,9 +41,15 @@ def options(a):
         raise ProblemError("Use --request-seconds 60–14400 with --until-stopped")
     panels = 20 if a.postdocs is None else a.postdocs
     focused = a.continuous and a.students is None
+    if a.expert_led and not (focused and a.allow_openai and a.price_ceiling and a.blocker):
+        raise ProblemError("Expert-led work requires a funded focused continuous Astra campaign")
     if a.sol_supervision and not (focused and a.allow_openai and a.sol_price_ceiling):
         raise ProblemError("Sol supervision requires a funded focused continuous campaign")
-    students = 8 * panels if focused else (500 if a.students is None else a.students)
+    students = (
+        (2 if a.expert_led else 8) * panels
+        if focused
+        else (500 if a.students is None else a.students)
+    )
     parallel = 24 if a.parallel is None else a.parallel
     if not (
         2 <= panels <= 100
@@ -108,8 +114,13 @@ def options(a):
     return {
         **({"proof_pair": a.proof_pair} if a.proof_pair else {}),
         **({"task_routing": 1} if a.continuous and not a.proof_pair else {}),
-        **({"math_protocol": 2, "expert_protocol": 1} if focused and not a.proof_pair else {}),
+        **(
+            {"math_protocol": 2, "expert_protocol": 2 if a.expert_led else 1}
+            if focused and not a.proof_pair
+            else {}
+        ),
         **({"sol_supervision": True} if a.sol_supervision else {}),
+        **({"closure_first": 1} if a.expert_led else {}),
         "institution": a.continuous,
         "informed": a.continuous,
         "focused": focused,
@@ -443,6 +454,7 @@ async def launch(a):
             raise ProblemError("Resume uses the frozen proof packet")
         if (
             a.professor_first
+            or a.expert_led
             or a.until_stopped
             or a.request_seconds is not None
             or a.sol_supervision
@@ -475,7 +487,12 @@ async def launch(a):
                 digest(archive)[:12],
                 "curated literature, exact scan and local theory graph",
             )
-            if cfg["focused"]:
+            if a.expert_led:
+                print(
+                    "Expert-led pair with 2 independent Kimi attempts, 2 targeted tests, 1 joint draft. "
+                    "A fresh Kimi hard-blocker decision precedes Astra max. No paid fallback."
+                )
+            elif cfg["focused"]:
                 print(
                     "Focused pair: 4 Kimi attempts, 12 other development calls, up to 11 manuscript and review calls."
                 )
@@ -500,8 +517,13 @@ async def launch(a):
             )
             if cfg.get("sol_supervision"):
                 print(
-                    "Every three completed councils: two Sol attacks and one advisory synthesis."
-                    f" {funding.supervision_batches(cfg, [])} batches fit alongside the full exchanges."
+                    (
+                        "After a pair without a delivered consultation, subject to surplus, "
+                        if a.expert_led
+                        else "Every three completed councils, "
+                    )
+                    + "two Sol attacks and one advisory synthesis."
+                    + f" {funding.supervision_batches(cfg, [])} batches fit alongside the full exchanges."
                 )
         if cfg["opening_usd"]:
             print(f"First inference: GPT-6.3 Astra at max. USD {cfg['opening_usd']:.3f} reserved.")
@@ -523,7 +545,12 @@ async def launch(a):
                     f"parallel ceiling {cfg['parallel']}, OpenAI cap USD {a.usd:g}, "
                     f"Professor waves {cfg['funding'].get('waves', 0)}"
                 )
-                if cfg.get("expert_protocol"):
+                if a.expert_led:
+                    print(
+                        "Up to 15 council calls. A funded exchange reuses the tested routes. "
+                        "Sol follows a delivered Astra proposal when configured."
+                    )
+                elif cfg.get("expert_protocol"):
                     print(
                         "One definition repair with two fresh reviews can use three spare seats within the 27-call limit."
                     )

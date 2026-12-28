@@ -8,7 +8,56 @@ ruff check src tests examples
 ruff format --check src tests examples
 ~~~
 
-## Erdős 200 expert routing · 27 December 2026
+## Erdős 200 expert-led launcher · 27 December 2026
+
+The [three-hour audit](erdos-200-three-hour-audit.md) reconstructs seven
+verified child journals, 89 dispatches, 88 usable replies and one pending
+Kimi seat. Astra completed one opening and received no follow-up.
+The private index has 89 timeline rows, six versioned handoffs and one
+completed Kimi calculation awaiting integration. The historical parent
+remains paused. No dispatch, billing reconciliation or paid retry was
+performed during this refactor.
+
+The [offline replay](../examples/erdos200/replay_expert_led.py) measured
+96,305 bytes on the saved Sol request, 93,468 after dropping uncited
+search metadata and 90,244 on the projected minimum Astra request.
+The projected opening with Sol advice and the new scoped estimates fits
+at 27,077 bytes including the guard. Historical output is a sizing sample.
+A fresh Kimi decision is still required. No network delivery, provider
+availability, price, latency or mathematical success rate was tested.
+
+The [routing regressions](../tests/test_expert_led.py) use synthetic replies.
+They cover the opening, two independent Kimi attempts, an actual test of
+the selected attempt, a second team's distinct blocker, high effort,
+missing task coverage, a changed briefing, an overfull request, wrong
+model, an unknown paid receipt, no duplicate dispatch, cross-session
+recovery, protected budgets, a complete exchange and the next assigned
+pair. Windows JSON output also round-trips mathematical symbols through a pipe.
+The [finite checks](../tests/test_sparse_hits.py) use exact rational
+arithmetic for hit counts, CRT factorial moments, sieve normalization,
+support masks and the sign twist. They do not establish asymptotics.
+
+The opt-in offline rehearsal with `FIRSTPROOF_REHEARSE=1` passed all
+317 tests then present. The expanded default suite passed 319 with two
+opt-in rehearsals skipped. The final focused run passed 32 tests, including
+the added missing-coverage case. Counts overlap. All 17 paired control
+checks passed. Ruff lint, format checks and `git diff --check` passed.
+
+Two independent blind Codex readers each reviewed both partial arguments
+against the original question. Both accepted both scoped results on the
+final versions below. The first includes the requested explicit lower
+limit on the auxiliary cutoff. The second credits Sol's earlier CRT
+construction. Full reports stay private under
+`.melvyn/audits/489ab72fb1744a9f/`. These are natural-language readings.
+There were no campaign reviewer votes on these notes, TeX builds, Lean
+checks or novelty determinations. The global little-o problem remains open.
+
+| Partial argument | SHA-256 of reviewed UTF-8 file |
+| --- | --- |
+| [Rare starts](erdos-200-sparse-hits.md) | `bf5c573694a26941f59aab0fb2f9023ef6aa61206ab629152975275d9d35764e` |
+| [Two signed sums](erdos-200-two-sums.md) | `6fa24650a5b7624052506cd959a20c513c23413d4c7abdd5c96723ae83125fab` |
+
+## Earlier Erdős 200 expert routing · 27 December 2026
 
 Read the [campaign audit](erdos-200-expert-audit.md) for the mathematical
 result, interrupted calls and costs. These checks were offline. The full

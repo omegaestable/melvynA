@@ -475,6 +475,8 @@ class Theory:
                 **(
                     {"obligation": log.manifest["obligation"]}
                     if log.manifest.get("informed") and log.manifest.get("obligation")
+                    else {"obligation": log.manifest["route"], "finished": row["finished"]}
+                    if log.manifest.get("expert_protocol") == 2 and log.manifest.get("route")
                     else {}
                 ),
             )
@@ -585,6 +587,39 @@ class Theory:
             ):
                 visits[key].add(r["source"].split("/")[0])
         return {key: sorted(ids) for key, ids in visits.items()}
+
+    def attempt(self, key, author):
+        """Retrieve a whole failed calculation for this exact branch and contributor.
+
+        A truncated card or a blind verdict is never a substitute for the argument.
+        """
+        from .packets import extract
+        from .providers import ROSTER
+
+        for r in reversed(self._records.values()):
+            meta = r["metadata"]
+            if (
+                r["kind"] != "candidate"
+                or r["status"] in INACTIVE
+                or meta.get("obligation") != key
+                or r["owner"] != author
+                or meta.get("model") != ROSTER["kimi"]
+                or meta.get("role") != "postdoc"
+                or not r["derivation"]
+            ):
+                continue
+            spans = extract(r["derivation"], "", "", "")["fields"]
+            if not {"DERIVATION", "FAILURE", "GAP", "TEST"} <= {v["label"] for v in spans}:
+                continue
+            return {
+                "claim": r["id"],
+                "source": r["source"],
+                "status": "unverified",
+                "argument": r["derivation"],
+                "sha256": digest(r["derivation"]),
+                "instruction": "Recompute this failed calculation. Try its test or explain why "
+                "it is invalid. Do not offer the same failure as progress.",
+            }
 
     def followups(self, author):
         """Family-local, source-addressed Kimi tests, including inherited attempts."""

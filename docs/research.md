@@ -2,6 +2,12 @@
 
 **Design and current scope.** Give each problem a durable mathematical record. Each agent receives only the part of that record it needs. The [runner](runner.md) implements a bounded version of this workflow with two initial routes, one author, a fresh attempt at each unresolved step, up to two rewrites and two independent referees per complete version. This page also describes the broader research practice, including human checks and future extensions. The software cannot judge novelty or certify arbitrary proofs.
 
+## Decide what to attack next
+
+Let the first workers choose their arguments independently. When they agree, test the shared assumption most likely to fail. When they disagree, locate the first incompatible inference and compute it from the definitions. Record exactly what changed. Preserve a valid lemma even when a more ambitious claim fails. Do not spend another author turn on an unavailable vote.
+
+For ordinary work use [one focused solve](runner.md#solve-a-question). If a difficult implication survives two distinct failed attempts, freeze the failure calculations and a countertest for [one consultation](runner.md#exceptional-consultation). The Professor first tries the step and can propose one useful test. Reuse a prior task if the acceptance criterion is unchanged. A later correction or objection needs a fresh derivation. The [audit](harness-audit.md) gives examples where reviewers caught real mistakes, missed a shared premise or objected incorrectly.
+
 ## Choose the smallest useful workflow
 
 | Request | Work performed | Deliverable |
@@ -76,7 +82,7 @@ An argument can be publishable only after scholarly review, even when a formal s
 
 ## When the Professor enters
 
-The [full First Proof preset](runner.md#seven-hour-public-campaign) has one separately authorized initial attempt per selected problem. It receives the exact frozen question and solving instructions alone. Challenge any proposed route and subject the candidate to the same blind gate. The opening cannot qualify a consultation. Apply the following blocker rules to every later call and to standalone research.
+The [full First Proof preset](protocols.md#seven-hour-public-campaign) has one separately authorized initial attempt per selected problem. It receives the exact frozen question and solving instructions alone. Challenge any proposed route and subject the candidate to the same blind gate. The opening cannot qualify a consultation. Apply the following blocker rules to every later call and to standalone research.
 
 The gate combines operator-supplied mathematical evidence with deterministic checks on disclosure, scope, budget, time and prior dispatches. The operator must verify the substance of the following conditions.
 
@@ -86,9 +92,9 @@ The gate combines operator-supplied mathematical evidence with deterministic che
 
 Send the minimal self-contained statement, definitions, established inputs with evidence, two failed attempts, exact failure locations and **one** question. Ask for a derivation, counterexample, weaker sufficient lemma or precise explanation of the missing ingredient. Default to one consultation per problem, zero in routine work and Open Math OS-only benchmarks. Never use the Professor for triage, programming, citation lookup, notation, grading, tool repair or tie-breaking. If unavailable, preserve the blocker. Do not substitute another model.
 
-An explicitly authorized investigation may reserve up to four Professor rounds for the same obstruction. The default ceiling is 128,000 tokens including reasoning. Two fresh author-family workers reconstruct and challenge each assignment. An optional [Sol exchange](runner.md#connected-research) develops their results before Kimi rechecks the obstruction. Require a fresh Kimi `BLOCKED` diagnosis, an assessment of each task ID and a narrower question before proceeding. Exhaustion triggers worker development even without visible advice. Transport uncertainty stops paid dispatches. GLM and the other author family remain available for blind review.
+An explicitly authorized investigation may reserve up to four Professor rounds for the same obstruction. The default ceiling is 128,000 tokens including reasoning. Two fresh author-family workers reconstruct and challenge each assignment. An optional [Sol exchange](protocols.md#connected-research) develops their results before Kimi rechecks the obstruction. Require a fresh Kimi `BLOCKED` diagnosis, an assessment of each task ID and a narrower question before proceeding. Exhaustion triggers worker development even without visible advice. Transport uncertainty stops paid dispatches. GLM and the other author family remain available for blind review.
 
-For a single [feedback-only consultation](runner.md#continue-a-frozen-panel), ask the Professor to preserve useful derivations, locate failed steps and delegate the actual solution. This mode requires the structured feedback and forbids a second Professor wave. A completed consultation still leaves every mathematical claim subject to verification.
+For a single [feedback-only consultation](protocols.md#continue-a-frozen-panel), ask the Professor to preserve useful derivations, locate failed steps and delegate the actual solution. This mode requires the structured feedback and forbids a second Professor wave. A completed consultation still leaves every mathematical claim subject to verification.
 
 The response becomes an unverified proposal. A worker reconstructs it, the skeptic attacks it, and the standard checks apply. Record whether the obstruction was actually removed and at what incremental cost. See [provider settings](open-math-os.md#fixed-professor).
 

@@ -16,7 +16,7 @@ def history(home=HOME):
     campaigns = defaultdict(Counter)
     for path in sorted((home / "runs").glob("*/run.db")):
         try:
-            with closing(Journal(path.parent.name, home)) as log:
+            with closing(Journal(path.parent.name, home, readonly=True)) as log:
                 m = log.manifest
                 if m["mode"] != "live":
                     skipped["non_live"] += 1
@@ -80,7 +80,8 @@ def history(home=HOME):
                             counts["arm/" + arm["status"]] += 1
                 else:
                     counts.update(
-                        "task/" + task["status"] for task in data.get("tasks", {}).values()
+                        "task/" + (task.get("mathematical_disposition") or task["status"])
+                        for task in data.get("tasks", {}).values()
                     )
             except (OSError, ValueError, TypeError, KeyError):
                 skipped["unreadable_state"] += 1

@@ -1,4 +1,4 @@
-"""Optional, separately metered Sol work on three finished Erdős councils."""
+"""Optional, separately metered Sol work on completed Erdős councils."""
 
 import json
 from contextlib import closing
@@ -86,15 +86,18 @@ def due(state, models):
     if not (cfg.get("expert_protocol") and cfg.get("sol_supervision") and cfg["flags"]):
         return
     used = {key for r in runs for key in r.get("councils", [])}
+    size = 1 if cfg.get("expert_protocol") == 2 else 3
+    answered = {r.get("source_council") for r in runs if r.get("success")}
     group = [
         r
         for r in runs
         if r["stage"] == "council"
         and r.get("done")
         and r["id"] not in used
+        and (size != 1 or r["id"] not in answered)
         and r.get("math", {}).get("author_claim") not in (None, "missing")
-    ][:3]
-    if len(group) != 3:
+    ][:size]
+    if len(group) != size:
         return
     reason = state.get("paid_stop") or state.get("paid_unavailable")
     if any(r.get("uncertain") for r in runs):
@@ -109,7 +112,11 @@ def due(state, models):
     i = cfg["flags"].index("--sol-price-ceiling")
     rates = list(map(float, cfg["flags"][i + 1 : i + 3]))
     cap = limits(3, seconds=5400, output=SOL_OUTPUT, reserve=0)
-    cap.update(input=funding.PAID_INPUT, parallel=1, usd=float(3 * funding.usd(cost)))
+    cap.update(
+        input=cfg["funding"].get("input_bytes", funding.PAID_INPUT),
+        parallel=1,
+        usd=float(3 * funding.usd(cost)),
+    )
     if cfg.get("request_seconds"):
         cap["until_stopped_request_seconds"] = cfg["request_seconds"]
     return {
@@ -117,7 +124,7 @@ def due(state, models):
         "mode": "live",
         "allow_openai": True,
         "adaptive_context": True,
-        "expert_protocol": 1,
+        "expert_protocol": cfg["expert_protocol"],
         "catalog": snapshot(models),
         "limits": cap,
         "paid_windows": state.get("paid_windows", {}),
@@ -129,7 +136,14 @@ def due(state, models):
             "original": council.ERDOS_200,
             "established": FLOOR,
             "principal_tests": {
-                t[0]: t[1:3] for t in (erdos_agenda.HIGH, erdos_agenda.PIVOT, erdos_agenda.CROSS)
+                t[0]: t[1:3]
+                for t in (
+                    erdos_agenda.SPARSE_TARGET
+                    if cfg.get("expert_protocol") == 2
+                    else erdos_agenda.HIGH,
+                    erdos_agenda.PIVOT,
+                    erdos_agenda.CROSS,
+                )
             },
             "unverified_councils": [council_card(r) for r in group],
         },
@@ -166,7 +180,9 @@ async def run(log, client):
         and cost == plan["reserve"] > 0
         and m["prompts"] == PROMPTS
         and m["record"]["original"] == council.ERDOS_200
-        and len(set(m["councils"])) == 3
+        and len(set(m["councils"]))
+        == len(m["councils"])
+        == (1 if m.get("expert_protocol") == 2 else 3)
         and s.cap["calls"] == plan["calls"] == 3
     ):
         raise ProblemError("Unapproved Sol supervision")
@@ -206,4 +222,88 @@ def record(state, item, log):
     export(log)
     if decision := log.result("advisory"):
         item["advisory"] = decision
-        state.setdefault("sol_advice", {})[decision["priority"]] = {"source": log.id, **decision}
+        advice_by_route = state.setdefault("sol_advice", {})
+        advice_by_route.pop(decision["priority"], None)
+        advice_by_route[decision["priority"]] = {"source": log.id, **decision}
+
+
+def inherit_advice(path, state, graph=None):
+    """Recover mathematical evidence without resuming or charging a paused campaign."""
+    import sqlite3
+    from pathlib import Path
+
+    from .expert import recover_proposal, unfinished_attempts
+
+    latest = {}
+    tested = set()
+    paused = {}
+    for file in Path(path).parent.glob("*/state.json"):
+        if file.parent == path:
+            continue
+        try:
+            old = json.loads(file.read_bytes())
+            if old["status"] == "running":
+                continue
+            for item in old["runs"]:
+                if item.get("advice_source") and item.get("done") and item.get("math_checkpoint"):
+                    tested.add(item["advice_source"])
+                if (
+                    old["status"] == "paused"
+                    and (
+                        item["stage"] == "council"
+                        or (graph is not None and item["stage"] == "exchange")
+                    )
+                    and not item.get("done")
+                ):
+                    with closing(Journal(item["id"], readonly=True)) as log:
+                        log.verify()
+                        if digest(log.manifest) != item.get("digest"):
+                            raise ProblemError("Paused child manifest mismatch")
+                        if item["stage"] == "exchange":
+                            if receipt := recover_proposal(graph, log):
+                                state.setdefault("recovered_proposals", {})[log.id] = receipt
+                            continue
+                        for note in unfinished_attempts(log):
+                            key = (note["route"], note["author"])
+                            if note["finished"] > paused.get(key, {}).get("finished", 0):
+                                paused[key] = {
+                                    **note,
+                                    "argument": log.get(note["receipt"])["text"],
+                                }
+                if (
+                    item["stage"] != "supervision"
+                    or not item.get("done")
+                    or not item.get("advisory")
+                ):
+                    continue
+                with closing(Journal(item["id"], readonly=True)) as log:
+                    log.verify()
+                    m = log.manifest
+                    row = log.call("supervision/synthesize")
+                    if not (
+                        digest(m) == item["digest"]
+                        and m["kind"] == "sol_supervision"
+                        and m["record"]["original"] == council.ERDOS_200
+                        and row
+                        and row["model"] == SOL
+                        and row["status"] == "ok"
+                    ):
+                        continue
+                    receipt = log.get(row["receipt"])
+                    decision = advice(receipt["text"])
+                    if not (
+                        receipt["actual"] == SOL
+                        and decision
+                        and decision == log.result("advisory") == item["advisory"]
+                    ):
+                        continue
+                    key = decision["priority"]
+                    if row["finished"] > latest.get(key, (0,))[0]:
+                        latest[key] = (row["finished"], {"source": log.id, **decision})
+        except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, ProblemError):
+            state.setdefault("advice_unavailable", []).append(file.parent.name)
+    state["sol_advice"] = {
+        item["priority"]: item for _, item in sorted(latest.values(), key=lambda pair: pair[0])
+    }
+    state["prior_advice_tests"] = sorted(tested)
+    state["paused_attempts"] = list(paused.values())

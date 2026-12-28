@@ -401,7 +401,7 @@ def compare(wrapper, run, trials, members, minutes, grades, startup_seconds=0):
         models = {k: Model.model_validate(v) for k, v in m["catalog"].items()}
         ladder.validate(wrapper, models, ladder.statements())
         cases = {j["case"]: j["problem"] for j in m["jobs"]}
-        main, baseline = "team", "standard"
+        main, baseline = "team", "solo" if m["version"] == 11 else "standard"
         rows = list(ladder_rows(m, run)) if run else []
     else:
         cases = firstproof.batch_three(firstproof.inputs()[1])

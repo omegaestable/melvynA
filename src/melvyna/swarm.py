@@ -193,6 +193,11 @@ def configure(m, cfg, index, state):
                 "literature",
                 "lemma_prover" if i == 0 else "hypothesis_auditor",
             ]
+            if cfg.get("expert_protocol") == 2:
+                # Each postdoc starts from the frozen question and corpus. The
+                # two tests address the returned proofs, not a speculative plan.
+                job["specialist_roles"] = []
+                job["test_roles"] = ["postdoc_builder" if i == 0 else "postdoc_tester"]
     m.update(
         students=sum(counts),
         additional_roles=extra,

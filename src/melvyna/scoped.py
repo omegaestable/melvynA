@@ -128,11 +128,21 @@ def check_lemma(log, job, body, lemma, contract):
             reply.get("actual") != seats[role]
             or row["model"] != seats[role]
             or blind_packet(log, row) != packet
-            or log.get(row["request"])["messages"][0]["content"] != review(role, "lemma") + REFEREE
+            or log.get(row["request"])["messages"][0]["content"]
+            != review(role, "lemma") + REFEREE + log.manifest.get("review_guidance", "")
         ):
             continue
         decision, report = split_decision(reply["text"])
-        reports.append(parse_review(report, job["problem"], text, role, family(seats[role])))
+        reports.append(
+            parse_review(
+                report,
+                job["problem"],
+                text,
+                role,
+                family(seats[role]),
+                review_format=log.manifest.get("review_format", 1),
+            )
+        )
         decisions.append(decision)
         slots.append(slot)
     passed = gate(
@@ -149,6 +159,11 @@ def check_lemma(log, job, body, lemma, contract):
         "slots": slots,
         "decisions": decisions,
     }
+
+
+def partial_task_text(text):
+    """Normalize a field boundary, retaining all duplicate or conflicting declarations."""
+    return re.sub(r"(?m)^DERIVATION:[ \t]+(?=TASK )", "", text)
 
 
 def account(state, item, log):
@@ -172,7 +187,7 @@ def account(state, item, log):
             declared.add(m["obligation"])
         if m.get("expert_protocol") and result.get("intent") == "partial":
             # An inline "DERIVATION: TASK ..." is still an explicit declaration.
-            text = re.sub(r"(?m)^DERIVATION:[ \t]+(?=TASK )", "", text)
+            text = partial_task_text(text)
         coverage = task_coverage(
             [{"id": key} for key in declared],
             re.sub(r"(?m)^%[ \t]*TASK ", "TASK ", text),
@@ -263,6 +278,8 @@ def account(state, item, log):
             else None
         )
         decision = status["status"]
+        if m.get("expert_protocol") == 2:
+            item["disposition"] = status
         info = check or {
             "slots": [slot],
             "artifact": digest(result["text"]),
@@ -270,6 +287,11 @@ def account(state, item, log):
             "reviewer_families": [],
         }
         votes = info.pop("decisions", [])
+        proposed_test = None
+        if m.get("closure_first") and intent == "partial":
+            from .solution import partial_fields
+
+            proposed_test = (partial_fields(result["text"]) or {}).get("TEST")
         if check:
             evidence = "counterexample" if decision == "REFUTED" else "candidate"
         t = transition(
@@ -278,7 +300,7 @@ def account(state, item, log):
             status["reason"],
             run=log.id,
             evidence_state=evidence,
-            next_test=(lemma or {}).get("test") or t.acceptance,
+            next_test=(lemma or {}).get("test") or proposed_test or t.acceptance,
             acceptance_votes=votes,
             **info,
         )

@@ -1,6 +1,10 @@
 # Erdős 200 research notes
 
-Start with the [campaign audit](erdos-200-campaign-audit.md), [uniform covering estimate](erdos-200-slab.md), [exact target](erdos-200-target.md), [weighted program](erdos-200-weighted-program.md) and [session record](erdos-200-session-2026-12-23.md). Each note retains its original provenance and scope. Titles below describe investigations and do not imply acceptance.
+Start with the [screened-start calculation](erdos-200-screened-starts.md) and [latest harness audit](harness-audit.md). The discrete polynomial bound is conditional on the actual bin counts. The older signed Taylor assignment was recovered from an interrupted exchange and still needs a mathematical test.
+
+The [exact target](erdos-200-target.md) remains open. The [three-hour campaign audit](erdos-200-three-hour-audit.md) traces the failed escalations and the next test. The [rare-start bound](erdos-200-sparse-hits.md) removes two regions of the fixed-step expansion. The [two-sum argument](erdos-200-two-sums.md) shows how much cancellation the remaining supports already exhibit.
+
+Earlier work includes the [prior audit](erdos-200-campaign-audit.md), [uniform covering estimate](erdos-200-slab.md), [weighted program](erdos-200-weighted-program.md) and [session record](erdos-200-session-2026-12-23.md). Each note retains its original provenance and scope. Titles below describe investigations and do not imply acceptance.
 
 - [Exact high-prime correlations on the actual endpoint interval](erdos-200-affine-high-prime-correlation.md)
 - [Almost-prime progressions and the growing-dimension range](erdos-200-almost-prime-literature.md)

@@ -196,9 +196,14 @@ async def reviews(s, job, candidate, version, contributors):
             kind = "completeness" if s.manifest.get("solution") else scope(intent, candidate)
             system = review(role, kind)
             s.log.checkpoint("scope/" + slot, {"scope": kind, "sha256": digest(candidate)})
+        system += s.manifest.get("review_guidance", "")
         r = await s.ask(slot, role, seats[role], system, packet)
-        if r.status != "ok":
-            s.log.checkpoint("missing/" + slot, {"error": r.error or r.status})
+        expected = "offline-script" if s.manifest.get("mode") == "scripted" else seats[role]
+        if r.status != "ok" or r.actual != expected:
+            s.log.checkpoint(
+                "missing/" + slot,
+                {"error": r.error or ("wrong model" if r.status == "ok" else r.status)},
+            )
             return None
         report = parse_review(
             r.text,
@@ -427,6 +432,29 @@ class Exchange:
                 note["text"],
                 source={"run": parent["run"], "receipt": note["receipt"]},
             )
+        if self.m.get("expert_protocol") == 2:
+            from .expert import verify_routes
+
+            verify_routes(self.log)
+            for slot, note in self.m["tested_routes"].items():
+                if slot not in self.board.notes:
+                    self.board.add(
+                        slot,
+                        note["model"],
+                        note["text"],
+                        source={"run": parent["run"], "receipt": note["receipt"]},
+                    )
+                if self.board.notes[slot]["text"] != note["text"]:
+                    raise ProblemError("Changed mathematical route")
+                self.recent.append(slot)
+            self.ready = True
+            self.log.checkpoint(
+                "tested_routes",
+                {
+                    "parent": parent["run"],
+                    "receipts": {k: v["receipt"] for k, v in self.m["tested_routes"].items()},
+                },
+            )
 
     def register_routes(self, routes, ready, supplied):
         self.ready = ready
@@ -492,9 +520,20 @@ class Exchange:
         system = f"{POLICY}\n{DIAGNOSIS}\n{MEMORY}"
         if phase or base.get("task_list"):
             system += "\n" + INTEGRATE
+        if (self.m.get("expert_protocol") == 2 or self.m.get("direct_blocker")) and not phase:
+            system += (
+                "\nRecompute the two named failures. Attack this exact blocker now. "
+                "Decline escalation for a restatement, bookkeeping loss, already defeated "
+                "premise or an available alternative. Give the decisive calculation first. "
+                "Name the quantified inequality or construction that would change the answer."
+            )
         packet = self.worker_packet(system, base, required=required, model=self.kimi)
         reply = await self.s.ask(slot, "postdoc", self.kimi, system, packet)
-        if self.m.get("expert_protocol") and reply.status == "ok" and reply.actual != self.kimi:
+        if (
+            (self.m.get("expert_protocol") or self.m.get("direct_blocker"))
+            and reply.status == "ok"
+            and reply.actual != self.kimi
+        ):
             raise ProblemError("Unverified postdoc identity")
         finding = self.log.checkpoint(
             "diagnosis" + phase, diagnosis(reply, self.ready, self.blocker, self.kimi)
@@ -510,7 +549,9 @@ class Exchange:
         if self.m.get("informed") or self.m.get("expert_protocol"):
             from .erdos_brief import compact_for_paid
 
-            return compact_for_paid(memory, evidence)
+            return compact_for_paid(
+                memory, evidence, clear_search=self.m.get("expert_protocol") == 2
+            )
         return focused_memory(memory, evidence)
 
     async def sol(self, phase, base, assignment, required):
@@ -585,7 +626,11 @@ class Exchange:
             extra["original"] = self.base["original"]
             if self.latest and not rounds:
                 extra["assigned_obligation"] = self.latest
-            if self.recent:
+            if (
+                self.recent
+                and self.m.get("expert_protocol") != 2
+                and not self.m.get("direct_blocker")
+            ):
                 latest = self.board.notes[self.recent[-1]]
                 current = latest["gap"] or current
                 if self.m.get("expert_protocol"):
@@ -703,7 +748,8 @@ class Exchange:
                 return self.latest
         if not self.m.get("allow_openai") or not assessment["confirmed"]:
             return self.latest
-        if self.m.get("sol"):
+        direct = self.m.get("expert_protocol") == 2 or self.m.get("direct_blocker")
+        if self.m.get("sol") and not direct:
             self.recent = self.recent[-1:]
             for phase, assignment in (
                 ("develop", "Prove or repair the missing implication identified by Kimi."),
@@ -793,7 +839,13 @@ class Exchange:
                 or answer.finish_reason == "completed"
                 or answer.error not in ("truncated", "no_visible_answer")
             )
-            if self.m.get("adaptive_context") and self.m.get("sol") and not uncertain and complete:
+            if (
+                self.m.get("adaptive_context")
+                and self.m.get("sol")
+                and not direct
+                and not uncertain
+                and complete
+            ):
                 assessment = await self.assess(
                     {
                         **base,
@@ -803,18 +855,37 @@ class Exchange:
                     self.recent,
                 )
                 complete = bool(assessment["opinion"])
-            if self.m.get("sol") and not uncertain and complete:
+            if self.m.get("sol") and not uncertain and complete and not (direct and recovery):
                 try:
                     complete &= await self.sol(
                         f"wave-{wave}",
                         base,
-                        "Improve the latest Kimi argument using the two new student tests. Resolve the assignments.",
+                        (
+                            "Recompute the Professor's proposal using the two tests. Give a proof or "
+                            "counterexample. For each task give TASK <id>: OPEN, REFUTED or RESOLVED "
+                            "and a same-line mathematical reason. End with TEST: and GAP: lines."
+                        )
+                        if direct
+                        else "Improve the latest Kimi argument using the two new student tests. Resolve the assignments.",
                         [previous_kimi, *self.recent],
                     )
                 except HandoffFull as exc:
                     # The cheaper Kimi context may fit even when the paid ceiling does not.
                     complete = False
                     self.log.checkpoint(f"sol_error/wave-{wave}", {"error": str(exc)})
+            if self.m.get("direct_blocker"):
+                # One wave only. The author integrates both tests and any Sol repair.
+                # No second decision can authorize another consultation.
+                self.log.checkpoint(
+                    "followup/1",
+                    {
+                        "tests": self.recent,
+                        "complete": complete,
+                        "recovery": recovery,
+                        "requires_reconciliation": uncertain,
+                    },
+                )
+                break
             finding = await self.assess(base, f"/wave-{wave}", self.recent)
             assigned = base.get("task_list", {}).get("tasks", [])
             coverage = task_coverage(assigned, finding["opinion"])
@@ -883,14 +954,13 @@ async def solve(s, job):
         candidate = job["proof"]
         disposition = job.get("intent", "submitted")
         contributors = set(job.get("author_families", []))
-    elif m.get("quick"):
+    elif m.get("quick") or job.get("solo"):
         contributors = {family(seats["author"]), *job.get("author_families", [])}
         packet = {"original": problem}
         if job.get("sources"):
             packet["sources"] = job["sources"]
-        text = await require(
-            s, name + "/author", "author", seats["author"], card("author") + "\n" + QUICK, packet
-        )
+        prompt = m["solution"]["author"] if job.get("solo") else card("author") + "\n" + QUICK
+        text = await require(s, name + "/author", "author", seats["author"], prompt, packet)
         disposition, candidate = manuscript(text)
     else:
         contributors = {family(seats[k]) for k in ("author", "strategy", "skeptic")}
@@ -901,6 +971,8 @@ async def solve(s, job):
         if job.get("sources"):
             packet["sources"] = job["sources"]
         exchange = Exchange(s, job) if m.get("blocker") else None
+        if m.get("direct_blocker"):
+            packet["obstruction"] = m["blocker"]
         if exchange and exchange.latest:
             packet["task_list"] = exchange.latest
         supplied = {}
@@ -913,7 +985,12 @@ async def solve(s, job):
                         "transcription_check": study["status"],
                         "unverified_proposal": excerpt(study["text"], 3200),
                     }
-            if parent := m.get("workshop_parent"):
+            if m.get("expert_protocol") == 2:
+                # These are the two actual, independently recorded failures.
+                # They stay under their original panel IDs on the exchange board.
+                routes = [v["text"] for v in m["tested_routes"].values()]
+                ready = exchange.ready
+            elif parent := m.get("workshop_parent"):
                 routes = [role + "\n" + parent["notes"][role]["text"] for role in ("build", "test")]
                 ready = True
             else:
@@ -940,8 +1017,10 @@ async def solve(s, job):
                 attempts = await pair(attempt("strategy"), attempt("skeptic"))
                 routes = [lead(r) for r in attempts]
                 ready = all(r.status == "ok" and r.text.strip() for r in attempts)
-                if m.get("expert_protocol"):
+                if m.get("expert_protocol") or m.get("direct_blocker"):
                     ready = ready and all(r.actual == seats["author"] for r in attempts)
+                if m.get("direct_blocker"):
+                    ready = ready and len({r.text.strip() for r in attempts}) == 2
         else:
             routes = await pair(
                 *(
@@ -959,7 +1038,8 @@ async def solve(s, job):
             routes = await workshop(s, job, packet, routes)
         if m.get("blocker"):
             contributors.add(family(m["postdoc"]))
-            exchange.register_routes(routes, ready, supplied)
+            if m.get("expert_protocol") != 2:
+                exchange.register_routes(routes, ready, supplied)
             try:
                 latest_brief = await exchange.run(packet)
             except ProblemError as exc:
@@ -971,6 +1051,10 @@ async def solve(s, job):
                     raise
                 s.log.checkpoint("exchange/stopped", {"reason": str(exc)})
                 latest_brief = exchange.latest
+            if m.get("expert_protocol") == 2 and (failed := s.log.result("handoff_error")):
+                # Preserve the entire undelivered packet. Further writer passes
+                # cannot repair a byte ceiling.
+                raise ProblemError(failed["error"])
             routes = [entry["text"] for entry in exchange.board.notes.values()]
         workshop_fallback = (
             m.get("workshop_parent") and latest_brief is None and not exchange.history
@@ -1061,7 +1145,7 @@ async def solve(s, job):
             raise ProblemError("author failed: " + (draft.error or draft.status))
 
     if (
-        m.get("team")
+        "cleaner" in m.get("team", {})
         and job.get("expanded", True)
         and candidate
         and disposition in ("proof", "disproof")
@@ -1076,7 +1160,7 @@ async def solve(s, job):
         disposition,
         candidate,
         packet,
-        draft_ok=m["kind"] == "audit" or m.get("quick") or draft.status == "ok",
+        draft_ok=m["kind"] == "audit" or m.get("quick") or job.get("solo") or draft.status == "ok",
     )
 
 
@@ -1121,6 +1205,7 @@ async def review_lemma(s, job, result, contributors, *, preliminary=False):
     async def inspect(role, slot):
         try:
             system = review(role, "lemma") + (REFEREE if contract else "")
+            system += s.manifest.get("review_guidance", "")
             reply = await s.ask(slot, role, seats[role], system, packet)
         except ProblemError as exc:
             s.log.checkpoint("missing/" + slot, {"error": str(exc)})
@@ -1129,7 +1214,14 @@ async def review_lemma(s, job, result, contributors, *, preliminary=False):
             s.log.checkpoint("missing/" + slot, {"error": reply.error or "unusable report"})
             return None
         text = split_decision(reply.text)[1] if contract else reply.text
-        return parse_review(text, job["problem"], manuscript, role, family(seats[role]))
+        return parse_review(
+            text,
+            job["problem"],
+            manuscript,
+            role,
+            family(seats[role]),
+            review_format=s.manifest.get("review_format", 1),
+        )
 
     reports = [
         r
@@ -1291,12 +1383,23 @@ async def finish(s, job, contributors, disposition, candidate, packet, *, draft_
                 ", ".join(missing) or "Only one reviewer assigned."
             )
         s.log.checkpoint("assessed/" + base, result)
+        if working and m.get("expert_protocol") == 2:
+            from .expert import redirect_partial
+
+            if redirect_partial(s.log, job, result):
+                return result
         if (
             accepted
             or is_workshop
             or m["kind"] == "audit"
             or m.get("compact")
             or m.get("quick")
+            or job.get("solo")
+            or (
+                m.get("review_guidance")
+                and not working
+                and not any(r.verdict in ("gap", "invalid") for r in reports)
+            )
             or version == versions
             or (
                 not solution

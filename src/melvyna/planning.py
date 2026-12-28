@@ -88,6 +88,11 @@ def parser():
     sub.add_parser("demo", help="Offline proof audit with two scripted controls")
     sub.add_parser(
         "history", help="Offline run failures, outcomes, assignments and native activity"
+    ).add_argument(
+        "--impact",
+        nargs="*",
+        metavar="RUN",
+        help="Offline review, handoff and model counts on all or selected live journals",
     )
     check_reviews = sub.add_parser(
         "recheck", help="Reparse a recorded Professor-first review pair offline"
@@ -127,6 +132,18 @@ def parser():
     solve.add_argument("--effort", default="high")
     solve.add_argument("--blocker", type=Path, help="Qualified hard obstruction for Kimi")
     solve.add_argument(
+        "--allow-openai", action="store_true", help="Allow one Kimi-gated Astra consultation"
+    )
+    solve.add_argument("--usd", type=float, default=0)
+    solve.add_argument("--price-ceiling", nargs=2, type=float, metavar=("INPUT", "OUTPUT"))
+    solve.add_argument(
+        "--sol-price-ceiling",
+        nargs=2,
+        type=float,
+        metavar=("INPUT", "OUTPUT"),
+        help="Allow one Sol response after the two tests of Astra's proposal",
+    )
+    solve.add_argument(
         "--from-ultramath",
         metavar="TRIAL",
         help="Test one finished same-question DeepSeek swarm lead with --team",
@@ -134,7 +151,7 @@ def parser():
     solve.add_argument(
         "--team",
         action="store_true",
-        help="Add six mathematical specialists and one checked editorial pass",
+        help="Add a proof of the missing link and an independent counterexample test",
     )
     solve.add_argument(
         "--live", action="store_true", help="Dispatch the previewed research workflow"
@@ -268,7 +285,7 @@ def parser():
     match.add_argument("--minutes", type=int, default=10)
     match.add_argument("--startup-seconds", type=int, default=0)
     match.add_argument("--grades", nargs=2, type=Path, metavar=("FIRST", "SECOND"))
-    ladder = subbench.add_parser("ladder", help="Freeze matched ProverBench standard/team solves")
+    ladder = subbench.add_parser("ladder", help="Freeze matched ProverBench solo/team solves")
     ladder.add_argument(
         "--fetch", action="store_true", help="Verify and project pinned source on first use"
     )
@@ -277,6 +294,19 @@ def parser():
     ladder.add_argument("--count", type=int, choices=range(1, 9), default=2)
     ladder.add_argument("--seed", type=int, default=42)
     ladder.add_argument("--effort", choices=("low", "high"), default="high")
+    profile = ladder.add_mutually_exclusive_group()
+    profile.add_argument(
+        "--compact",
+        action="store_true",
+        default=True,
+        help="One solo draft and a focused team with the same blind gate (default)",
+    )
+    profile.add_argument(
+        "--expanded",
+        dest="compact",
+        action="store_false",
+        help="Rebuild the older version 10 standard versus expanded comparison",
+    )
     ladder.add_argument("--out", type=Path, default=HOME / "ladder.json")
     rotate = subbench.add_parser("rotations", help="Print balanced specialist assignments offline")
     rotate.add_argument("--seed", type=int, default=20261221)
@@ -423,7 +453,35 @@ def council_handoff(run_id, author):
         parent.close()
 
 
-def research_manifest(args, models):
+def solve_manifest(a, models):
+    """Share research validation, including the aggregate reserve at the final input cap."""
+    from .solution import focus
+
+    args = parser().parse_args(["run", "research", "--problem", str(a.problem), "--live"])
+    for name in (
+        "author",
+        "effort",
+        "blocker",
+        "allow_openai",
+        "usd",
+        "price_ceiling",
+        "sol_price_ceiling",
+    ):
+        setattr(args, name, getattr(a, name))
+    if args.allow_openai and not args.price_ceiling:
+        raise ProblemError("A consultation requires --price-ceiling INPUT OUTPUT")
+    m = research_manifest(args, models, single=True)
+    focus(m)
+    m["explain"] = False
+    m["limits"]["calls"] -= 1
+    if a.team:
+        from .team import expand
+
+        expand(m, compact=True)
+    return m
+
+
+def research_manifest(args, models, *, single=False):
     if not 0 <= args.http_retry_budget <= 10:
         raise ProblemError("HTTP retry budget must be between 0 and 10")
     if not 1 <= args.professor_waves <= 4:
@@ -597,6 +655,13 @@ def research_manifest(args, models):
         models[ROSTER["kimi"]].options(effort)
         m.update(blocker=blocker.model_dump(), postdoc=ROSTER["kimi"])
         m["limits"]["calls"] += 1
+        if single:
+            from .solution import configure
+
+            configure(m)
+            models[ROSTER["kimi"]].options("high")
+            m.update(direct_blocker=1, postdoc_effort="high")
+            m["limits"]["postdoc_seconds"] = 1800
     m["limits"]["http_retry_budget"] = args.http_retry_budget
     m["limits"]["calls"] += args.http_retry_budget
     if args.professor_feedback_only and args.professor_waves != 1:
@@ -652,7 +717,7 @@ def research_manifest(args, models):
             professor_waves=waves,
         )
         m["limits"].update(
-            calls=m["limits"]["calls"] + 4 * waves,
+            calls=m["limits"]["calls"] + (3 if single else 4) * waves,
             usd=args.usd,
             seconds=5400 + 3600 * waves,
         )
@@ -664,12 +729,16 @@ def research_manifest(args, models):
                 "model": SOL,
                 "effort": "xhigh",
                 "rates": args.sol_price_ceiling,
-                "calls": 2 + waves,
+                "calls": 1 if single else 2 + waves,
                 "reserve": cost,
             }
-            total_reserve += cost * (2 + waves)
-            m["limits"]["calls"] += 3 + waves
-            m["limits"]["seconds"] += 5400
+            total_reserve += cost * m["sol"]["calls"]
+            if single:
+                m["sol"]["after_consultation"] = True
+                m["limits"]["calls"] += 1
+            else:
+                m["limits"]["calls"] += 3 + waves
+                m["limits"]["seconds"] += 5400
         if not waves:
             if total_reserve > args.usd:
                 raise ProblemError("Sol reservations exceed the authorized cap")
@@ -742,6 +811,12 @@ def register(sub):
         help="Explicit wide rotation (20–200 per panel). Omit for focused pairs.",
     )
     p.add_argument("--postdocs", type=int, help="Even number of panels per rotation")
+    p.add_argument(
+        "--expert-led",
+        action="store_true",
+        help="Two Kimi attempts, targeted tests and a fresh Kimi gate before Astra. "
+        "Requires a funded focused continuous campaign.",
+    )
     p.add_argument(
         "--ultramath-synthesis",
         action="store_true",

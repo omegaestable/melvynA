@@ -65,6 +65,8 @@ class Board:
         # Preserve case, signs, relation direction and mathematical punctuation.
         key = " ".join(claim.split())
         cited = {item.strip() for item in field(text, "USES").split(",")}
+        if self.log.manifest.get("expert_protocol") == 2:
+            cited = {item.strip(" \x60[]") for item in cited}
         panel = slot.split("/")[0]
         repeat = field(text, "REPEATS")
         reported = next(

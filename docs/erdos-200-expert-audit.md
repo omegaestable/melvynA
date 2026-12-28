@@ -152,7 +152,7 @@ and is outside this comparison.
 
 Rough constructions test a stronger sieve. Slabs address the restricted
 endpoint case. Reopen a filter audit only when the current argument uses it.
-The [runner](runner.md#focused-mathematical-agenda) records these priorities
+The [runner](protocols.md#focused-mathematical-agenda) records these priorities
 separately from the inherited assignment count. For a future authorized
 campaign, measure how many distinct blocked implications reach Astra,
 which tests survive review and what changed in the proof.

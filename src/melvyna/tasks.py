@@ -12,6 +12,9 @@ CAPACITY = 4
 ATTEMPTS = 2
 AXES = ("work_state", "evidence_state", "review_state", "mathematical_disposition")
 PROPOSAL = ("parent_gap", "implication", "necessity", "distinct_from")
+# Only the signed Taylor test is equivalent. The tilt estimate is sufficient.
+# The fingerprint includes both the originating receipt and the complete proposal.
+SIGNED_TAYLOR = "aa77b718065de1cf7c2ca9f4e4c3c45c579ea4760c10e3818255703573f59a7b"
 
 
 class Task(BaseModel):
@@ -202,6 +205,9 @@ def register(state, graph):
             routing = proposal
             fingerprint = digest([key, proposal])
             focused = state.get("config", {}).get("math_protocol") == 2
+            if state.get("config", {}).get("closure_first") and fingerprint == SIGNED_TAYLOR:
+                routing = {**proposal, "necessity": "equivalent"}
+                t.supervisor_routing = routing
             if (
                 state.get("config", {}).get("task_routing") == 1
                 and not any(k in proposal for k in PROPOSAL)
@@ -292,9 +298,10 @@ def rebalance(state, graph):
                     next_test="Revise the statement or supply a new test",
                 )
         tasks[tid] = t.model_dump()
-    free = CAPACITY - sum(r["queue"] == "active" for r in tasks.values())
+    focused = state.get("config", {}).get("closure_first")
+    free = (1 if focused else CAPACITY) - sum(r["queue"] == "active" for r in tasks.values())
     waiting = sorted(
-        (bool(r.get("secondary")), r["order"], key)
+        (bool(r.get("secondary")), -r["order"] if focused else r["order"], key)
         for key, r in tasks.items()
         if r["queue"] == "backlog"
         and not r["triage"]
@@ -304,7 +311,7 @@ def rebalance(state, graph):
         tasks[key]["queue"] = "active"
 
 
-def assign(state, graph, m):
+def assign(state, graph, m, *, preferred_run=None):
     if m.get("assignment") or any(j.get("isolated") for j in m["jobs"]):
         return
     rebalance(state, graph)
@@ -316,6 +323,7 @@ def assign(state, graph, m):
         parent = state["threads"][row["thread"]].get("parent")
         # Prefer untried prerequisites and tests that can eliminate a necessary condition.
         return (
+            bool(preferred_run and state["threads"][row["thread"]]["run"] != preferred_run),
             len(row["attempts"]),
             bool(parent),
             row.get("supervisor_routing", row["task"]).get("necessity")

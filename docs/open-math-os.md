@@ -1,6 +1,6 @@
 # Open Math OS field guide
 
-**Reference snapshot, 24 December 2026.** The [official reference](https://os.openmathmodel.org/v1/doc) and [OpenAPI document](https://os.openmathmodel.org/v1/openapi.json) are the API sources. On 25 December 2026 the direct project returned six entries, including two unassigned Mistral models. The CLI uses the direct Model API and supports [read-only Platform discovery](runner.md#platform-access). See [validation](validation.md) for the observed behavior.
+**Rechecked 28 December 2026.** The [official reference](https://os.openmathmodel.org/v1/doc) and [OpenAPI document](https://os.openmathmodel.org/v1/openapi.json) reported API version 0.73.0. Project discovery again showed the four assigned models and two unassigned Mistral entries. No roster change. The CLI uses the direct Model API and supports [read-only Platform discovery](protocols.md#platform-access). See [validation](validation.md) for the observed behavior.
 
 ## Credentials
 
@@ -12,7 +12,7 @@ Use separate clients with explicit, immutable origins. A key never travels to an
 | `OPENAI_API_KEY` | OpenAI bearer, only to `https://api.openai.com/v1`. | Authorized full campaign openings, eligible consultations and explicit Sol exchanges |
 | `OPENMATHOS_PLATFORM_KEY` | Platform key, prefix `nuc_oc_`, acts as the account across its teams. Same Open Math OS base, distinct client and permissions. | Optional, explicitly scoped native operations only |
 
-**Local loading.** The runner checks environment variables first, then explicitly named ignored files `.secrets/openmathos.txt` and `.secrets/openai.txt`. Use either one raw value or the single nonblank value following a line containing only `---` for Open Math OS or `...` for OpenAI. Missing, conflicting and ambiguous values fail without echoing them. The loader checks for ignored, untracked files before reading. The OpenAI key is read only on eligible dispatch. Offline work requires neither credential.
+**Local loading.** The runner checks environment variables first, then explicitly named ignored files `.secrets/openmathos.txt` and `.secrets/openai.txt`. Use either one raw value or the single nonblank value following a line containing only `---` for Open Math OS or `...` for OpenAI. Missing, conflicting and ambiguous values fail without echoing them. The loader checks for ignored, untracked files before reading. Priced previews may read the separate OpenAI key for model discovery. Adding a key grants no inference permission. Offline work requires neither credential.
 
 The Open Math OS key type is important. A Platform key can discover models, yet it cannot stand in for a project Model key at inference. A Model key cannot operate a cloud project. Missing Platform access does not block the direct council. No API key belongs in a committed example, issue, release or PR.
 
@@ -53,7 +53,7 @@ Do not assume these endpoints grant the app's web search, Lean, shell, project f
 
 ## Native Platform API and Ultramath
 
-The [native pilot and synthesis](runner.md#public-replay-and-native-diagnostics) are optional. On 25 December the Platform advertised up to 16 members per run and offered DeepSeek, Kimi, GLM and both Mistral IDs, with Inkling absent from the swarm list. Direct roster and role restrictions remain separate. Its authority is wider. Allowlist operations, team, project and scratch paths. Keep it out of worker environments. A native session may have project memory. Use a clean, dedicated project for any comparison and record the isolation achieved.
+The [native pilot and synthesis](protocols.md#public-replay-and-native-diagnostics) are optional. On 25 December the Platform advertised up to 16 members per run and offered DeepSeek, Kimi, GLM and both Mistral IDs, with Inkling absent from the swarm list. Direct roster and role restrictions remain separate. Its authority is wider. Allowlist operations, team, project and scratch paths. Keep it out of worker environments. A native session may have project memory. Use a clean, dedicated project for any comparison and record the isolation achieved.
 
 | Step | Operation and check |
 | --- | --- |
@@ -72,11 +72,11 @@ The [Nucleus runtime](https://github.com/openmathmodel/open-math-harness/tree/68
 
 [OpenAI's model catalog](https://developers.openai.com/api/docs/models) names [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) as the flagship. Pin `gpt-6.3-astra` in the OpenAI Responses client, set `reasoning.effort` to `max`, omit `reasoning.mode` and use a bounded output budget. The [reasoning guide](https://developers.openai.com/api/docs/guides/reasoning#reasoning-mode) explicitly excludes Pro mode for this model. Do not copy the earlier ProofCouncil Astra Pro configuration. Record requested and returned IDs. No dated snapshot was listed, so the fixed ID cannot guarantee immutable weights. A model upgrade requires a deliberate configuration revision and a new comparison block.
 
-For [new full First Proof campaigns](runner.md#seven-hour-public-campaign), send the exact problem and solving instructions once at max effort. New [Erdős openings](runner.md#professor-first-erdős-200) also include the frozen research brief. The opening is unverified and cannot justify another paid call. For a later consultation send only a [qualified obstruction](research.md#when-the-professor-enters), with `store: false` and no tools by default. This setting alone does not establish zero retention. Keep unpublished materials inside their approved provider boundary. Track reasoning usage without double counting it as additional output. This role is excluded from availability probes that generate text.
+For [new full First Proof campaigns](protocols.md#seven-hour-public-campaign), send the exact problem and solving instructions once at max effort. New [Erdős openings](runner.md#professor-first-erdős-200) also include the frozen research brief. The opening is unverified and cannot justify another paid call. For a later consultation send only a [qualified obstruction](research.md#when-the-professor-enters), with `store: false` and no tools by default. This setting alone does not establish zero retention. Keep unpublished materials inside their approved provider boundary. Track reasoning usage without double counting it as additional output. This role is excluded from availability probes that generate text.
 
 Outside this preset, an explicitly authorized blocker investigation may use up to four Professor calls. Each remains `gpt-6.3-astra` at `max` effort. The default `max_output_tokens` is 128,000 including reasoning. Explicit lower initial ceilings double up to this limit. Two author-family workers test the assignments before Kimi rechecks the blocker. The runner checks the aggregate conservative spend before launch and stores every Professor wave under one exact-problem lock.
 
-The optional [Sol exchange](runner.md#connected-research) uses the separate OpenAI client and catalog, pinned to `gpt-6.2-sol` with xhigh effort and text input. It leaves the Open Math OS roster unchanged. Both OpenAI roles request streamed Responses. The journal retains any visible fragments, request identifier and returned usage on interruption. Unknown usage remains unreconciled and the reserved amount stays committed.
+The optional [Sol exchange](protocols.md#connected-research) uses the separate OpenAI client and catalog, pinned to `gpt-6.2-sol` with xhigh effort and text input. It leaves the Open Math OS roster unchanged. Both OpenAI roles request streamed Responses. The journal retains any visible fragments, request identifier and returned usage on interruption. Unknown usage remains unreconciled and the reserved amount stays committed.
 
 ## Setup references
 

@@ -113,6 +113,49 @@ CROSS = (
     "docs/erdos-200-grouping.md",
 )
 PRIORITIES = (HIGH[0], PIVOT[0], CROSS[0])
+SPARSE_HITS = (
+    "Host extension of Sol's hit budget, docs/erdos-200-sparse-hits.md. Fixed-step "
+    "exact test only. Recheck before use. Write L=log k, l=log L, a=min(1,C/2), "
+    "s>0 fixed, B=2kL+(log C-C-2-2log 2-2s)k, "
+    "r=floor(k-(C+1+log(2a/C)-a+s)k/L), h=#distinct hit primes. "
+    "The product budget sum_hit log p<=Ck^2 gives h<=(C/2+o(1))k^2/L. "
+    "For Y=k^(u+o(1)), u>1, count m=floor(log H/log Y) subsets of hits "
+    "(subsets of size m). CRT bounds the fraction with M=k^(2+o(1)) hits through "
+    "Y by 2(sum_{p<=Y}v_p/(M-m+1))^m<=exp((-C/u+o(1))k). Thus h>=x k^2/L "
+    "costs exp((-x+o(1))k) by u decreasing to C/x. Average the elementary "
+    "symmetric sum through r on a fine mesh, maximizing log x-x at a. For "
+    "log D<=B use Rankin t=1/2-(l-log(C)/2)/(2L). The hit weight sum p^-t "
+    "is <=(1+o(1))k by filling primes through Ck^2 first. Only exp((-C/2+o(1))k) "
+    "of starts have k^2/L^6 hits through k^2 L^8. Else use t-C/L for o(k) hit "
+    "weight. Hence H delta times the absolute sum discarded by either cutoff "
+    "is <=exp(-sk/2). Work on the remaining SIGNED H delta sum over log D>B AND "
+    "omega(D)>r. Need <=1/2 uniformly. Improving the cutoffs again alone cannot "
+    "exclude even one survivor. Show what changes on the untranslated interval "
+    "when a putative survivor has no hits. Test the proposed inequality against "
+    "the missed-start twist. Do not transfer this to the weighted filter."
+)
+TWO_SUMS = (
+    "Exact product only, docs/erdos-200-two-sums.md. Recheck this host test. Choose a CRT class "
+    "avoiding each v_p>1/2. Its modulus is <=exp((1+o(1))k), so averaging hits over that "
+    "class at k^3<p<=exp(k/log k) gives a start n0 with >=(1-o(1))W hits. Set T to ALL "
+    "its hits. Split any retained signed sum into E and O by parity of the number of "
+    "primes shared by D and T. If discarded absolute mass in H delta units is <=1, "
+    "then E-O>=2^|T| prod_T(1-v_p)-1>=exp((log 2-o(1))W). Flip g_p on T, all factors "
+    "remain nonnegative, and keep n0. Yet |E+O|<=H+1. This already forces very strong "
+    "relative cancellation. Identify an arithmetic constraint on E+O at unit scale "
+    "that fails for the twist. A sign-insensitive inequality cannot suffice."
+)
+SPARSE_TARGET = (
+    HIGH[0],
+    EXACT + " " + SPARSE_HITS + " " + TWO_SUMS,
+    (
+        "For some fixed s>0 and every fixed C>1, prove H delta times the signed sum on "
+        "log D>B AND omega(D)>r is <=1/2 uniformly in d for large k, or give an unbounded "
+        "violating family for one C. Address exceptional steps and the full transfer. "
+        "A further absolute truncation alone leaves this test open."
+    ),
+    "docs/erdos-200-sparse-hits.md",
+)
 ENDPOINT_TEST = (
     "Restricted k^3 filter only. Recheck the following proposed obstruction, then attack "
     "the actual signed sum. Mix p<=k, a set E of larger primes of product <=exp((1-eta)k) "
@@ -200,7 +243,7 @@ def reports_repeat(text):
     )
 
 
-def obstruction(log, notes):
+def obstruction(log, notes, *, exclude=(), question=None):
     """Pair a returned Kimi attempt with its own tested response, in frozen team order."""
     from .packets import extract
     from .providers import ROSTER
@@ -232,6 +275,8 @@ def obstruction(log, notes):
         kimi = fields(reply["text"])
         gap = kimi.get("GAP", "")
         if reply["actual"] != ROSTER["kimi"] or not 20 <= len(gap) <= 2000:
+            continue
+        if (question is not None and gap != question) or any(duplicate(gap, q) for q in exclude):
             continue
         for ref in (slot + "_builder", slot + "_tester"):
             check = fields(notes.get(ref, {}).get("text", ""))
@@ -266,12 +311,21 @@ def goal(m, state):
             opening["candidate"]["source_sha256"],
         )
     if m.get("expert_protocol"):
+        high = SPARSE_TARGET if m.get("expert_protocol") == 2 else HIGH
+        if m.get("expert_protocol") == 2:
+            # Apply a fresh Sol test once, on the route it actually concerns.
+            tried = {r.get("advice_source") for r in state["runs"]}
+            tried.update(state.get("prior_advice_tests", ()))
+            for key, advice in reversed(list(state.get("sol_advice", {}).items())):
+                if advice["source"] not in tried and key in PRIORITIES:
+                    m["advice_source"] = advice["source"]
+                    return next(p for p in (high, PIVOT, CROSS) if p[0] == key)
         position = index % len(CYCLE)
         if CYCLE[position] == "challenge":
             return CROSS
         if position in (3, 6, 8, 9):
             return PIVOT
-        return HIGH
+        return high
     options = {
         "solve": (HIGH, SIGNED, ROUGH, PACKETS, BACKLOG[1]),
         "challenge": (HOSTILE, BACKLOG[0]),
@@ -298,6 +352,10 @@ def focus(m, key, team, visits):
         if team == "constructive"
         else "Try to falsify the proposed step under its full hypotheses, then derive a replacement."
     )
+    if m.get("closure_first"):
+        return (
+            f"Work on {key}. {direction} Choose your own method. Change a failed premise or test."
+        )
     lens = LENSES[(visits * 2 + int(team == "adversarial")) % len(LENSES)]
     return f"{MODES[m['math_mode']]} Work on {key}. {direction} {lens}"
 

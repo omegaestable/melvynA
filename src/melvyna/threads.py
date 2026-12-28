@@ -42,8 +42,17 @@ def dossier(state, graph, tid, author):
 
 def qualification(log):
     """A provisional diagnosis before a failed Sol stage cannot qualify a consultation."""
-    diagnosis = log.result("diagnosis/sol" if log.manifest.get("sol") else "diagnosis") or {}
+    pre_sol = log.manifest.get("sol") and log.manifest.get("expert_protocol") != 2
+    diagnosis = log.result("diagnosis/sol" if pre_sol else "diagnosis") or {}
     errors = [log.result("sol_error/" + phase) for phase in ("develop", "strengthen")]
+    assigned = log.manifest.get("council_parent", {}).get("task_list")
+    if assigned and log.manifest.get("expert_protocol") == 2:
+        from .collaboration import task_coverage
+
+        tasks = assigned["tasks"]
+        coverage = task_coverage(tasks, diagnosis.get("opinion", ""))
+        if len(coverage) != len(tasks) or coverage != log.result("inherited_task_coverage"):
+            errors.append({"error": "Incomplete postdoc coverage of the assigned task"})
     return bool(diagnosis.get("confirmed")) and not any(errors), diagnosis, errors
 
 
@@ -170,6 +179,10 @@ def lock_branch(log, claims, key):
     with closing(Journal(parent["run"], log.path.parents[1])) as source:
         source.verify()
         gap, evidence = candidate(source, m["jobs"][0]["seats"]["author"])
+        if m.get("expert_protocol") == 2:
+            from .erdos_agenda import obstruction
+
+            gap = obstruction(source, evidence, question=question).get("question")
         if (
             not evidence
             or gap != question
@@ -195,7 +208,14 @@ def lock_branch(log, claims, key):
                 with closing(Journal(owner, log.path.parents[1])) as earlier:
                     prior_memory = earlier.manifest["jobs"][0].get("research_memory", {})
                     old = prior_memory.get("student_developments", {})
-                    if old and not advances([v["text"] for v in evidence.values()], old.values()):
+                    developments = list(old.values()) + [
+                        r["text"]
+                        for r in earlier.manifest.get("tested_routes", {}).values()
+                        if r["model"] != ROSTER["kimi"]
+                    ]
+                    if developments and not advances(
+                        [v["text"] for v in evidence.values()], developments
+                    ):
                         raise ProblemError(
                             "No new mathematical development since prior consultation"
                         )
@@ -206,6 +226,42 @@ def lock_branch(log, claims, key):
             except FileExistsError:
                 raise ProblemError("Concurrent consultation reservation") from None
         db.execute("INSERT OR IGNORE INTO branches VALUES(?,?,?)", (key, log.id, question))
+
+
+def mathematical_checkpoint(log, job, body):
+    """A versioned reading aid for operators. Preserve the source and scope of each vote."""
+    from .solution import partial_fields
+
+    if body.get("intent") != "partial" or body.get("sha256") != digest(body.get("text", "")):
+        return None
+    fields = partial_fields(body["text"])
+    if not fields:
+        return None
+    name = job["id"]
+    scope = log.result("lemma/" + name) or {}
+    if scope.get("parent") != body["sha256"] or scope.get("sha256") != digest(
+        scope.get("text", "")
+    ):
+        scope = {}
+    return {
+        "run": log.id,
+        "source": "result/" + name,
+        "version": body.get("version"),
+        "sha256": body["sha256"],
+        "route": log.manifest.get("obligation")
+        or log.manifest.get("route")
+        or job.get("research_memory", {}).get("obligation", {}).get("id"),
+        "best": fields["BEST"],
+        "gap": fields["GAP"],
+        "test": fields["TEST"],
+        "scoped_pass": bool(scope.get("standalone_pass")),
+        "scoped_reviews": [
+            {"family": review["family"], "verdict": review["verdict"], "sha256": digest(review)}
+            for review in scope.get("review", [])
+            if review["candidate"] == scope["sha256"]
+            and review["statement"] == digest(job["problem"])
+        ],
+    }
 
 
 def snapshot(state, log):
@@ -226,7 +282,18 @@ def snapshot(state, log):
         "paid_slots": [],
         "call_issues": [],
         "returned_calls": 0,
+        "timing": {
+            "first_dispatch": min((r["started"] for r in rows), default=None),
+            "last_receipt": max((r["finished"] for r in rows if r["finished"]), default=None),
+            "pending": [r["slot"] for r in rows if r["status"] == "pending"],
+        },
     }
+    if log.manifest.get("professor_waves") and not log.manifest.get("opening_protocol"):
+        data["escalation"] = escalation(log)
+    if log.manifest.get("expert_protocol"):
+        from .expert import unfinished_attempts
+
+        data["unfinished_attempts"] = list(unfinished_attempts(log))
     if (context := log.result("context/consult")) and not context["fits"]:
         data["consultation_overflow"] = context
     if log.manifest.get("professor_waves") and not log.manifest.get("opening_protocol"):
@@ -257,6 +324,10 @@ def snapshot(state, log):
             },
         )
         stats["calls"] += 1
+        if row["finished"] is not None:
+            stats["request_seconds"] = (
+                stats.get("request_seconds", 0) + row["finished"] - row["started"]
+            )
         receipt = log.get(row["receipt"]) if row["receipt"] else {}
         if row["status"] != "ok":
             data["errors"].append([row["slot"], row["status"], receipt.get("error")])
@@ -312,6 +383,10 @@ def snapshot(state, log):
                 data["errors"].append([row["slot"], err])
     for job in log.manifest.get("jobs", []):
         body = log.result("result/" + job["id"]) or {}
+        if log.manifest.get("expert_protocol") and (
+            checkpoint := mathematical_checkpoint(log, job, body)
+        ):
+            data["math_checkpoint"] = checkpoint
         if body.get("intent") in ("proof", "disproof") and body.get("text"):
             data["latest_complete"] = {
                 "run": log.id,
@@ -324,3 +399,53 @@ def snapshot(state, log):
                 ],
             }
     return data
+
+
+def escalation(log):
+    """Report the first stopped gate independently of later writing and reviews."""
+    initial = log.result("diagnosis") or {}
+    final = log.result("diagnosis/sol") or {}
+    qualified, _, errors = qualification(log)
+    required = ["research/postdoc"]
+    if log.manifest.get("sol") and log.manifest.get("expert_protocol") != 2:
+        required += ["research/sol/develop", "research/sol/strengthen", "research/postdoc/sol"]
+    required.append("consult")
+    steps = []
+    for slot in required:
+        row = log.call(slot)
+        context = log.result("context/" + slot) or {}
+        finding = {"research/postdoc": initial, "research/postdoc/sol": final}.get(slot, {})
+        status = (row or {}).get("status", "not dispatched")
+        if not row and context.get("fits") is False:
+            status = "over input limit"
+        step = {"slot": slot, "status": status}
+        if context:
+            step.update({k: context[k] for k in ("request_bytes", "limit_bytes")})
+        if finding:
+            step["decision"] = finding.get("state")
+        if row and row["receipt"]:
+            step["receipt"] = row["receipt"]
+            receipt = log.get(row["receipt"])
+            if status == "ok":
+                if receipt.get("actual") != row["model"]:
+                    step["status"] = "wrong_model"
+                elif not receipt.get("text", "").strip():
+                    step["status"] = "blank"
+        if (
+            slot == "research/postdoc"
+            and log.manifest.get("expert_protocol") == 2
+            and initial.get("confirmed")
+            and not qualified
+        ):
+            step["decision"] = next((e["error"] for e in errors if e), "incomplete coverage")
+        steps.append(step)
+    stopped = next(
+        (r for r in steps if r["status"] != "ok" or r.get("decision", "blocked") != "blocked"), None
+    )
+    return {
+        "initial_confirmed": bool(initial.get("confirmed")),
+        "qualified": qualified,
+        "steps": steps,
+        "first_stop": stopped,
+        "dispatched": bool(log.call("consult")),
+    }

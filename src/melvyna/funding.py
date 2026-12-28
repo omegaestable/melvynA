@@ -7,6 +7,8 @@ from .credentials import ProblemError
 from .providers import PROFESSOR_MAX, SOL_OUTPUT
 
 PAID_INPUT = 96000
+# Whole cited lemmas, an assignment and both independent tests travel together.
+EXPERT_INPUT = 144000
 
 
 def usd(value):
@@ -25,10 +27,12 @@ def allocation(a, *, opening=0):
             raise ProblemError("Allocations require OpenAI authorization")
         return {}
 
+    input_bytes = EXPERT_INPUT if getattr(a, "expert_led", False) else PAID_INPUT
+
     def cost(rates, output):
         if not rates:
             return 0
-        value = (usd(rates[0]) * PAID_INPUT + usd(rates[1]) * output) / 1_000_000
+        value = (usd(rates[0]) * input_bytes + usd(rates[1]) * output) / 1_000_000
         if not math.isfinite(value) or value <= 0:
             raise ProblemError("Unusable rate ceiling")
         return value
@@ -43,15 +47,16 @@ def allocation(a, *, opening=0):
     if p_cap + s_cap > exchange_cap:
         raise ProblemError("Combined allocations exceed --usd")
     requested = a.professor_waves if p else 0
+    per_wave = 1 if getattr(a, "expert_led", False) else 3
     waves = requested
     while waves and (
         waves * p > (p_cap or (exchange_cap - s_cap))
-        or waves * 3 * s > (s_cap or (exchange_cap - (p_cap or waves * p)))
+        or waves * per_wave * s > (s_cap or (exchange_cap - (p_cap or waves * p)))
     ):
         waves -= 1
     if (p and not waves) or (not p and 2 * s > (s_cap or exchange_cap)):
         raise ProblemError(
-            f"Insufficient allocation. One exchange needs USD {p + (3 if p else 2) * s:.6f}"
+            f"Insufficient allocation. One exchange needs USD {p + (per_wave if p else 2) * s:.6f}"
         )
     professor = p_cap or waves * p
     sol = (s_cap or exchange_cap - professor) if s else 0
@@ -62,7 +67,7 @@ def allocation(a, *, opening=0):
         "sol": float(sol),
         "professor_cost": float(p),
         "sol_cost": float(s),
-        "input_bytes": PAID_INPUT,
+        "input_bytes": input_bytes,
     }
 
 
@@ -78,6 +83,21 @@ def plan(cfg, runs, *, eligible=True):
     n = b["waves"] - sum(r.get("professor_calls", 0) for r in runs)
     p, s = usd(b["professor_cost"]), usd(b["sol_cost"])
     available = usd(b["sol"]) - used["sol"]
+    if cfg.get("expert_protocol") == 2:
+        # One Astra consultation followed by at most one Sol development.
+        # Do not create a Sol-only exchange or borrow from either allocation.
+        if not (
+            eligible
+            and n > 0
+            and p > 0
+            and p <= usd(b["professor"]) - used["professor"]
+            and available >= s
+            and remaining >= p + s
+        ):
+            return None
+        i = cfg["flags"].index("--price-ceiling")
+        flags = ["--allow-openai", "--usd", str(p + s), *cfg["flags"][i : i + 3]]
+        return {**cfg, "flags": flags}
     paid = (
         eligible
         and n > 0
@@ -111,6 +131,7 @@ def supervision_batches(cfg, runs):
         unspent -= usd(cfg.get("opening_usd", 0))
     available = usd(b["sol"]) - sum(usd(r.get("charges", {}).get("sol", 0)) for r in runs)
     n = b["waves"] - sum(r.get("professor_calls", 0) for r in runs)
-    protected = min(n, int(available // (3 * s)), int(unspent // (p + 3 * s)))
-    surplus = min(available - protected * 3 * s, unspent - protected * (p + 3 * s))
+    followup = s if cfg.get("expert_protocol") == 2 else 3 * s
+    protected = min(n, int(available // followup), int(unspent // (p + followup)))
+    surplus = min(available - protected * followup, unspent - protected * (p + followup))
     return max(0, int(surplus // (3 * s)))

@@ -39,7 +39,7 @@ Inkling's panel recovered the zero case and the representative-lifting idea for 
 
 ## Frozen workshop and separate audits
 
-The [runner](runner.md#first-proof-workshop) used seed 20261223, low effort, four concurrent requests at most and no retries. F is the DeepSeek panel and R the Inkling panel. In each cell the other author family reviewed first in the listed order, followed by GLM. No student or postdoc assertion was treated as evidence solely because another role endorsed it.
+The [runner](protocols.md#first-proof-workshop) used seed 20261223, low effort, four concurrent requests at most and no retries. F is the DeepSeek panel and R the Inkling panel. In each cell the other author family reviewed first in the listed order, followed by GLM. No student or postdoc assertion was treated as evidence solely because another role endorsed it.
 
 | Question and panel | Candidate | Original reviews | Fresh audit of identical bytes |
 | --- | --- | --- | --- |

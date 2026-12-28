@@ -1,0 +1,5 @@
+Fix integers k tending to infinity. Write H = floor(exp(3k)), Q = product of all primes at most k, and J = {n in Z : sqrt(H) < n <= H - (k-1)Q}. Retain a start n in J if no prime at most H^(1/3) divides any of n+jQ for 0 <= j < k. For a retained n let h(n) count the distinct primes p with H^(1/3) < p <= sqrt(H) dividing at least one of these k terms. Put b_j = #{retained n : h(n) = j} and m = floor(k/2).
+
+For all sufficiently large k, does there exist a real polynomial P of degree at most m, possibly depending on k, with P(0) = 1 and sum over j >= 0 of b_j P(j)^2 <= 1/2? Prove this on the actual interval J or disprove it for unbounded k. A conditional calculation for arbitrary counts is only a partial answer.
+
+This is a restricted test for Erdős 200. For integers N >= 2 let L(N) be the maximum length of an arithmetic progression of primes at most N with positive integer common difference. Is L(N) = o(log N)? A certificate here would exclude length k with this step, start range and height only. Failure of the certificate need not give a prime progression.

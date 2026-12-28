@@ -127,3 +127,34 @@ def configure(m):
     m.update(solution=policy(), adaptive_context=True)
     m["limits"]["calls"] += 5
     m["limits"]["input"] = max(96000, m["limits"]["input"])
+
+
+def focus(m):
+    """Freeze concise new instructions without changing a historical prompt digest."""
+    m["review_format"] = 2
+    m["review_guidance"] = (
+        "\nCheck a suspected mistake against the definitions before objecting. "
+        "On PASS the entire finding line must be exactly FINDING: NONE. "
+        "Put explanations in CRUX and concrete tests in TEST. "
+        "On disagreement give the first false or unsupported inference and an explicit check."
+    )
+    p = m["solution"]
+    p["repair"] += (
+        "\nA report can be wrong. Recompute the disputed step from the hypotheses. "
+        "If the objection is mistaken, make that inference explicit and preserve the valid argument. "
+        "Do not add a second exposition or discuss review history."
+    )
+    p["author"] += (
+        "\nChoose the method freely. Keep one complete argument and discard redundant variants. "
+        "If a convention changes the answer, handle both readings explicitly. "
+        "In partial work isolate one missing implication. Never create a list of projects."
+    )
+    if m["kind"] == "pilot":
+        return  # Frozen v11 prompt set.
+    # Scratch work has no manuscript or review schema. Only the author needs it.
+    for role in ("strategy", "skeptic", "breakthrough"):
+        p[role] = p[role].replace(RAILS, "\n")
+    p["skeptic"] += (
+        "\nLook for an unstated restriction that changes the answer. Test a legal case "
+        "outside the usual convention. When it matters, solve both interpretations."
+    )

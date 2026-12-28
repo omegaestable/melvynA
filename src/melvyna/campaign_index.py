@@ -10,9 +10,36 @@ from .credentials import ProblemError
 from .domain import parse_review
 from .frontier import FLOOR, GAP
 from .scoped import blind_packet, split_decision
-from .storage import HOME, Journal, digest, save, write
+from .storage import HOME, Journal, digest, encode, save, write
 from .tasks import AXES, load
 from .workflows import family
+
+
+def handoffs(state):
+    """Index unverified claims alongside their open tests, separately from the theorem."""
+    opening = state.get("opening_evidence", {})
+    for run in state["runs"]:
+        if run["id"] == opening.get("run") and (packet := opening.get("proof_packet")):
+            yield {
+                "run": run["id"],
+                "route": "opening-crux",
+                "source": "opening-proof.json",
+                "sha256": packet["candidate"]["sha256"],
+                "gap": packet["open_implication"],
+                "test": packet["test"],
+            }
+        if run.get("math_checkpoint"):
+            yield run["math_checkpoint"]
+        if advice := run.get("advisory"):
+            yield {
+                "run": run["id"],
+                "route": advice["priority"],
+                "source": "advisory",
+                "sha256": digest(advice),
+                "best": advice.get("strongest"),
+                "gap": advice.get("gap"),
+                "test": advice["test"],
+            }
 
 
 def expert_progress(state):
@@ -73,6 +100,14 @@ def expert_progress(state):
                 }
             )
     return {
+        "unverified_handoffs": list(handoffs(state)),
+        "unintegrated_postdocs": [a for r in runs for a in r.get("unfinished_attempts", [])],
+        "astra_openings": sum("opening" in r.get("paid_slots", []) for r in runs),
+        "astra_followups": sum(r.get("professor_calls", 0) for r in runs),
+        "escalations": [{"run": r["id"], **r["escalation"]} for r in runs if r.get("escalation")],
+        "stage_timing": [
+            {"run": r["id"], "stage": r["stage"], **r["timing"]} for r in runs if r.get("timing")
+        ],
         "pending_consultations": pending,
         "nominations": nominations,
         "supervision": supervision,
@@ -110,6 +145,8 @@ def overview(state):
         ),
         None,
     )
+    if not priority and state.get("config", {}).get("closure_first") and not state.get("candidate"):
+        priority = next((k for k, t in tasks.items() if t["queue"] == "active"), None)
     active = tasks.get(priority, {})
     issues = [{"run": r["id"], **issue} for r in runs for issue in r.get("call_issues", [])]
     blocked = [
@@ -129,6 +166,7 @@ def overview(state):
     )
     return {
         **expert_progress(state),
+        "recovered_proposals": state.get("recovered_proposals", {}),
         "target": council.ERDOS_200,
         "theorem_status": "candidate awaiting human verification" if candidate else "unresolved",
         "strongest_supported": FLOOR,
@@ -192,6 +230,7 @@ def headline(state):
     stats = front["task_funnel"]
     lines = [
         f"**Theorem status** · {front['theorem_status']}",
+        f"**Astra dispatches** · {front['astra_openings']} opening · {front['astra_followups']} follow-up",
         (
             f"**Established** · {FLOOR['statement']} for {FLOOR['quantifiers']}. "
             f"{FLOOR['proof']} ({FLOOR['source']})"
@@ -199,8 +238,36 @@ def headline(state):
         "**Open implication** · " + GAP,
         f"**Active priority** · {priority['id']} · {priority['owner']} · {priority['scope']}"
         if priority
-        else "**Active priority** · none assigned",
+        else "**Active priority** · "
+        + (
+            next((t["obligation"] for t in front["mathematical_work"]["current_tests"]), None)
+            or "none assigned"
+        ),
     ]
+    if priority and state.get("config", {}).get("closure_first"):
+        lines.append("**Test this assignment** · " + priority["next_test"])
+    if front["unverified_handoffs"]:
+        last = front["unverified_handoffs"][-1]
+        lines.extend(
+            [
+                f"**Latest unverified handoff** · {last['run']} · {last['route']} · {last['source']}",
+                "**Remaining gap** · " + (last.get("gap") or "No explicit gap recorded"),
+                "**Next proposed test** · " + last["test"],
+            ]
+        )
+    for gate in front["escalations"]:
+        if stopped := gate["first_stop"]:
+            reason = stopped.get("decision") if stopped["status"] == "ok" else stopped["status"]
+            if stopped["status"] == "over input limit":
+                reason += (
+                    f" ({stopped['request_bytes']:,} bytes for {stopped['limit_bytes']:,} allowed)"
+                )
+            lines.append(f"- {gate['run']} · {stopped['slot']} · {reason}")
+    for note in front["unintegrated_postdocs"]:
+        lines.append(
+            f"- Completed Kimi attempt awaiting a joint draft · {note['run']} / "
+            f"{note['slot']} · {note['route']} · {note['test']}"
+        )
     for axis, counts in stats.items():
         lines.append(
             f"- {axis} · " + (", ".join(f"{k} {n}" for k, n in sorted(counts.items())) or "none")
@@ -303,6 +370,18 @@ def journal_index(log, stage):
             error=receipt.get("error"),
             usage=receipt.get("usage"),
             visible=bool(receipt.get("text", "").strip()),
+            actual=receipt.get("actual"),
+            started=row["started"],
+            finished=row["finished"],
+            seconds=row["finished"] - row["started"] if row["finished"] is not None else None,
+        )
+        request = log.get(row["request"])
+        record["effort"] = request.get("reasoning_effort") or request.get("reasoning", {}).get(
+            "effort"
+        )
+        record["input_bytes"] = len(encode(request).encode())
+        record["usable"] = (
+            row["status"] == "ok" and record["visible"] and record["actual"] == row["model"]
         )
         if row["role"] in ("referee_a", "referee_b") or "/referee_" in row["slot"]:
             packet = blind_packet(log, row) or {}
@@ -364,6 +443,13 @@ def journal_index(log, stage):
         "calls": calls,
         "candidates": versions,
         "statuses": Counter(c["status"] for c in calls),
+        "undelivered": [
+            {"slot": label.removeprefix("context/"), **log.get(artifact), "at": at}
+            for label, artifact, at in log.db.execute(
+                "SELECT label,artifact,at FROM checkpoints WHERE label LIKE 'context/%' ORDER BY at"
+            )
+            if log.get(artifact).get("fits") is False
+        ],
     }
 
 
@@ -401,6 +487,7 @@ def rebuild(cid):
     refresh(state)
     report = dashboard(state)
     path = HOME / "audits" / cid
+    save(path / "handoffs.json", report["unverified_handoffs"])
     save(
         path / "index.json",
         {
@@ -415,6 +502,7 @@ def rebuild(cid):
         "# Frozen campaign audit",
         council.ERDOS_200,
         *headline(state),
+        "[Versioned claims, gaps, tests and scoped votes](handoffs.json)",
         (
             "The task snapshot is historical. Dispatch status comes from the verified journals. "
             "Reconcile uncertain outcomes before further work. No request was retried."
@@ -425,6 +513,11 @@ def rebuild(cid):
         lines.append(
             f"- {run['run']} · {run['stage']} · {run['outcome']} · {dict(run['statuses'])}"
         )
+        for issue in run["undelivered"]:
+            lines.append(
+                f"  - Local stop · {issue['slot']} · {issue['request_bytes']:,} bytes "
+                f"for {issue['limit_bytes']:,} allowed"
+            )
         for key, version in run["candidates"].items():
             votes = ", ".join(
                 f"{r['family']} {r['verdict']}"
@@ -436,6 +529,28 @@ def rebuild(cid):
                 for r in version["reviews"]
             )
             lines.append(f"  - {version['intent']} · {key} · {votes or 'no matched review'}")
+    lines += [
+        "## Per-request timeline",
+        "Times start at the first dispatch. Concurrent durations overlap. A dash means no receipt.",
+    ]
+    table = [
+        "| Start (s) | Duration (s) | Run and seat | Model | Effort | Request bytes | Outcome |",
+        "| ---: | ---: | --- | --- | --- | ---: | --- |",
+    ]
+    calls = sorted(
+        ((r["run"], c) for r in runs for c in r["calls"]), key=lambda pair: pair[1]["started"]
+    )
+    for rid, call in calls:
+        elapsed = call["started"] - calls[0][1]["started"]
+        duration = "—" if call["seconds"] is None else f"{call['seconds']:.1f}"
+        outcome = call["status"]
+        if outcome == "ok" and not call["usable"]:
+            outcome = "blank" if not call["visible"] else "wrong model"
+        table.append(
+            f"| {elapsed:.1f} | {duration} | {rid} / {call['slot']} | {call['model']} | "
+            f"{call['effort'] or 'default'} | {call['input_bytes']:,} | {outcome} |"
+        )
+    lines.append("\n".join(table))
     lines.append("## Frozen assignments")
     for key, t in report["assignments"].items():
         lines.append(

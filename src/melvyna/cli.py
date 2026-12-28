@@ -129,8 +129,9 @@ async def dispatch(a):
         return
     if a.command == "history":
         from .history import history
+        from .impact import impact
 
-        print(json.dumps(history(), indent=2))
+        print(json.dumps(history() if a.impact is None else impact(a.impact), indent=2))
         return
     if a.command == "reconcile":
         from .reconciliation import reconcile
@@ -144,7 +145,10 @@ async def dispatch(a):
     if a.command in ("health", "frontier", "theory", "professor-status"):
         from .director import inspect_campaign
 
-        print(json.dumps(inspect_campaign(a.id, a.command), indent=2, ensure_ascii=False))
+        # Windows pipes may use a legacy code page. Escape mathematical symbols
+        # in machine-readable JSON while keeping UTF-8 terminals legible.
+        escape = not sys.stdout.isatty() or (sys.stdout.encoding or "").lower() != "utf-8"
+        print(json.dumps(inspect_campaign(a.id, a.command), indent=2, ensure_ascii=escape))
         return
     if a.command == "autonomous":
         from .autonomous import launch
@@ -270,11 +274,20 @@ async def dispatch(a):
         if log.manifest.get("allow_openai") and not a.allow_openai:
             log.close()
             raise ProblemError("Resuming mixed research requires --allow-openai")
-        async with Client(timeout=600 if log.manifest.get("solution") else 360) as c:
+        async with Client(
+            timeout=log.limits.get("postdoc_seconds", 600 if log.manifest.get("solution") else 360)
+        ) as c:
             if snapshot(await c.discover()) != log.manifest["catalog"]:
                 log.close()
                 raise ProblemError("Catalog changed. Cannot resume with different assignments.")
-            if log.manifest.get("sol"):
+            if log.manifest.get("direct_blocker") and log.manifest.get("allow_openai"):
+                if (
+                    await c.discover_paid(log.manifest["paid_windows"])
+                    != log.manifest["paid_windows"]
+                ):
+                    log.close()
+                    raise ProblemError("Paid catalog changed since planning")
+            elif log.manifest.get("sol"):
                 await c.discover_sol()
             return await run_log(log, c)
     wrapper = (
@@ -283,7 +296,8 @@ async def dispatch(a):
     long_workers = a.command == "solve" or (
         wrapper and wrapper["plan"].get("suite") == "proverbench"
     )
-    async with Client(timeout=600 if long_workers else 360) as c:
+    timeout = 1800 if a.command == "solve" and a.blocker else 600 if long_workers else 360
+    async with Client(timeout=timeout) as c:
         models = await c.discover()
         save(HOME / "catalog.json", snapshot(models))
         if a.command == "catalog":
@@ -330,30 +344,15 @@ async def dispatch(a):
         elif a.command == "calibrate":
             await calibrate(c, models)
         elif a.command == "solve":
-            flags = [
-                "run",
-                "research",
-                "--problem",
-                str(a.problem),
-                "--author",
-                a.author,
-                "--effort",
-                a.effort,
-                "--live",
-            ]
-            if a.blocker:
-                flags.extend(["--blocker", str(a.blocker)])
-            manifest = research_manifest(parser().parse_args(flags), models)
-            from .solution import configure
+            from .planning import solve_manifest
 
-            configure(manifest)
-            manifest["review_format"] = 2
-            manifest["explain"] = False
-            manifest["limits"]["calls"] -= 1
-            if a.team:
-                from .team import expand
+            manifest = solve_manifest(a, models)
+            if manifest["allow_openai"]:
+                from .providers import PROFESSOR, SOL
 
-                expand(manifest)
+                paid = [PROFESSOR, SOL] if manifest.get("sol") else [PROFESSOR]
+                manifest["paid_windows"] = await c.discover_paid(paid)
+                print("Conditional on fresh Kimi blocker", paid, manifest["paid_windows"])
             if a.from_ultramath:
                 from .native import research_lead
 
@@ -391,6 +390,7 @@ async def dispatch(a):
                 count=a.count,
                 seed=a.seed,
                 effort=a.effort,
+                version=11 if a.compact else 10,
             )
             freeze(plan, a.out)
             print(a.out, digest(plan), plan["selection"], plan["limits"])

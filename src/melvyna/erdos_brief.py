@@ -136,10 +136,12 @@ def opening(graph, bibliography):
     return safe_input(packet)
 
 
-def compact_for_paid(memory, evidence):
+def compact_for_paid(memory, evidence, *, clear_search=False):
     """Discard only uncited, optional council background. Never shorten a proof."""
     from .context import focused_memory
 
+    if clear_search:
+        memory = omit_uncited_search(memory, evidence)
     optional = {"student_developments", "subsequent_checks"}
     required = {k: v for k, v in memory.items() if k not in optional}
     refs = encode([evidence, required])
@@ -150,22 +152,32 @@ def compact_for_paid(memory, evidence):
         for key in sorted(optional & memory.keys())
         for slot, text in memory[key].items()
     ]
+
+    def cited(slot):
+        if slot in refs:
+            return True
+        name = slot.rsplit("/", 1)[-1]
+        if clear_search and name in ("author", "repair"):
+            # These verbs also occur in ordinary mathematical prose. A full
+            # path, a numbered revision, a role citation or an explicit USES
+            # declaration identifies the manuscript. Keep ambiguous role IDs.
+            return bool(
+                re.search(
+                    rf"(?i)(?:\b\d+/|[\x60\[]|(?:USES|REPEATS):[^\\]*?\b){name}\b"
+                    rf"|\b{name}(?:'s|’s)?\s+(?:draft|proof|note|argument|claim|lemma|version)\b",
+                    refs,
+                )
+            )
+        return bool(re.search(r"(?<![\w/])" + re.escape(name) + r"(?!\w)", refs))
+
     kept = set()
     while True:
-        additions = [
-            (slot, text)
-            for _, slot, text in notes
-            if slot not in kept
-            and (
-                slot in refs
-                or re.search(r"(?<![\w/])" + re.escape(slot.rsplit("/", 1)[-1]) + r"(?!\w)", refs)
-            )
-        ]
+        additions = [(slot, text) for _, slot, text in notes if slot not in kept and cited(slot)]
         if not additions:
             break
         kept.update(slot for slot, _ in additions)
         refs += encode([text for _, text in additions])
-    omitted = {}
+    omitted = dict(memory.get("omitted_background_sha256", {}))
     for key in sorted(optional & memory.keys()):
         for slot, text in memory[key].items():
             if slot in kept:
@@ -175,3 +187,31 @@ def compact_for_paid(memory, evidence):
     if omitted:
         required["omitted_background_sha256"] = omitted
     return focused_memory(required, evidence)
+
+
+def omit_uncited_search(memory, evidence):
+    """Drop only an unused metadata refresh. Retain cited leads and actual sources."""
+    literature = memory.get("literature", {})
+    search = literature.get("search")
+    if not search:
+        return memory
+    rest = {k: v for k, v in literature.items() if k != "search"}
+    result = {**memory, "literature": rest}
+    text = encode([result, evidence]).casefold()
+    if re.search(r"\b(?:search|unverified_metadata|arxiv leads?)\b|literature\.search", text):
+        return memory
+    for lead in search.get("unverified_metadata", []):
+        url = lead.get("url", "")
+        title = lead.get("title", "")
+        if not url or not title:
+            return memory
+        identifier = re.sub(r"v\d+$", "", url.rstrip("/").split("/")[-1])
+        if any(value.casefold() in text for value in (identifier, title, url)):
+            return memory
+    return {
+        **result,
+        "omitted_background_sha256": {
+            **memory.get("omitted_background_sha256", {}),
+            "literature.search": digest(search),
+        },
+    }

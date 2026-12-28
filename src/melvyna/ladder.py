@@ -62,7 +62,7 @@ def pool(rows, level, split):
 
 
 def plan(models, rows, *, level="qe", split="screen", count=2, seed=42, effort="high", version=10):
-    if type(version) is not int or version not in (9, 10):
+    if type(version) is not int or version not in (9, 10, 11):
         raise ProblemError("Unknown ladder protocol")
     if type(count) is not int or not 1 <= count <= 8 or type(seed) is not int:
         raise ProblemError("Freeze one to eight matched cases and an integer seed")
@@ -77,7 +77,7 @@ def plan(models, rows, *, level="qe", split="screen", count=2, seed=42, effort="
                 raise ProblemError("Missing ladder worker " + mid)
             models[mid].options(effort)
         for wide in (False, True) if (i + order) % 2 == 0 else (True, False):
-            label = "team" if wide else "standard"
+            label = "team" if wide else "solo" if version == 11 else "standard"
             jobs.append(
                 {
                     "id": row["problem_id"] + "-" + label,
@@ -87,6 +87,7 @@ def plan(models, rows, *, level="qe", split="screen", count=2, seed=42, effort="
                     "sha256": digest(row["problem"]),
                     "seats": seats.copy(),
                     "expanded": wide,
+                    **({"solo": True} if label == "solo" else {}),
                 }
             )
     m = {
@@ -113,8 +114,15 @@ def plan(models, rows, *, level="qe", split="screen", count=2, seed=42, effort="
         "allow_openai": False,
         "comparison": "Matched standard and expanded solves. Same author per pair, fresh contexts. Compare human grades and resources separately.",
     }
-    expand(m)
-    m["limits"].update(calls=34 * count, input=96000)
+    if version == 11:
+        from .solution import focus
+
+        focus(m)
+        m["comparison"] = (
+            "One solo draft versus a focused team with repairs. Same author, question and blind review. Unequal budgets."
+        )
+    expand(m, compact=version == 11)
+    m["limits"].update(calls=(18 if version == 11 else 34) * count, input=96000)
     return safe_input(m)
 
 
@@ -130,7 +138,8 @@ def validate(wrapper, models, rows):
 
 def comparison(jobs, scores, calls):
     """Compare only matched cases, preserving all denominators and unequal costs."""
-    arms = ("standard", "team")
+    baseline = "solo" if any(j["arm"] == "solo" for j in jobs.values()) else "standard"
+    arms = (baseline, "team")
     resources = {arm: {"attempts": 0, "known_tokens": 0, "usage_missing": 0} for arm in arms}
     for call in calls:
         job = jobs.get(call["slot"].split("/")[0])
@@ -157,11 +166,9 @@ def comparison(jobs, scores, calls):
         elif any(case not in scores[arm]["cases"] for arm in arms):
             missing.append(case)
         else:
-            deltas[case] = (
-                scores["team"]["cases"][case]["C"] - scores["standard"]["cases"][case]["C"]
-            )
+            deltas[case] = scores["team"]["cases"][case]["C"] - scores[baseline]["cases"][case]["C"]
     return {
-        "scope": "Human C means, team minus standard. Blanks score zero. Blocked or ungraded pairs excluded.",
+        "scope": f"Human C means, team minus {baseline}. Blanks score zero. Blocked or ungraded pairs excluded.",
         "assigned_pairs": len(pairs),
         "scored_pairs": len(deltas),
         "blocked_pairs": blocked,
@@ -169,7 +176,7 @@ def comparison(jobs, scores, calls):
         "mean_difference": mean(deltas.values()) if deltas else None,
         "team_wins": sum(d > 0 for d in deltas.values()),
         "ties": sum(d == 0 for d in deltas.values()),
-        "standard_wins": sum(d < 0 for d in deltas.values()),
+        baseline + "_wins": sum(d < 0 for d in deltas.values()),
         "by_case": deltas,
         "resources": resources,
     }

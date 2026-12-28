@@ -248,6 +248,16 @@ def freeze(m, state, graph):
     if tid:
         entry = next(e for e in graph.interventions() if e["receipt"] == source)
         shared.update(active_assignment=t, previous_professor=entry["brief"])
+        if m.get("closure_first") and task["next_test"] != test:
+            shared["retry"] = {
+                "test": task["next_test"],
+                "instruction": "Check this proposed test independently. Keep the original acceptance criterion.",
+            }
+        if m.get("expert_protocol") == 2:
+            from .expert import task_checks
+
+            if checks := task_checks(entry, t):
+                shared["unverified_task_checks"] = checks
         if routing := state["tasks"][tid].get("supervisor_routing"):
             shared["supervisor_routing_unverified"] = routing
         if m.get("task_contracts"):
@@ -307,6 +317,30 @@ def freeze(m, state, graph):
                     shared["unverified_sol_test"] = {
                         k: advice[k] for k in ("source", "gap", "test")
                     }
+                    if m.get("expert_protocol") == 2:
+                        shared["unverified_sol_test"].update(
+                            {k: advice[k] for k in ("strongest", "overlap") if k in advice}
+                        )
+                if m.get("expert_protocol") == 2:
+                    from .erdos_agenda import CROSS, SPARSE_HITS, TWO_SUMS
+
+                    if key == CROSS[0]:
+                        shared["sparse_hit_bound"] = SPARSE_HITS + " " + TWO_SUMS
+                    if key != "opening-crux":
+                        prior_note = graph.attempt(key, author)
+                        if not previous:
+                            for note in state.get("paused_attempts", []):
+                                if note["route"] == key and note["author"] == author:
+                                    prior_note = {
+                                        "source": f"{note['run']}/{note['slot']}#{note['receipt']}",
+                                        "sha256": note["sha256"],
+                                        "argument": note["argument"],
+                                        "status": "unverified, interrupted council",
+                                        "instruction": "Recheck the failed calculation and try its test. "
+                                        "Do not treat it as a reviewed result or blocker decision.",
+                                    }
+                        if prior_note:
+                            shared["prior_attempt"] = prior_note
         prior = shared["obligation"].pop("previous_attempt", {})
         if prior.get("argument"):
             if focused:
@@ -499,7 +533,11 @@ def record(state, log):
             "unreturned": [
                 j["id"] + "/" + role
                 for j in log.manifest["jobs"]
-                for role in (*j["specialist_roles"], "postdoc", "postdoc_builder", "postdoc_tester")
+                for role in (
+                    *j["specialist_roles"],
+                    "postdoc",
+                    *j.get("test_roles", ("postdoc_builder", "postdoc_tester")),
+                )
                 if not log.call(j["id"] + "/" + role)
             ],
         }

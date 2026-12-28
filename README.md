@@ -1,47 +1,31 @@
 # melvynA
 
-Give melvynA a mathematical question in a UTF-8 text file. The solver tries to prove it and to find a counterexample. It returns a full candidate after two independent reviews, or tells you the question remains unsolved.
+Give the solver one precise mathematical question. Read the candidate proof or counterexample, the strongest result that survived scrutiny and the implication still missing. The [Erdős 200 notebook](docs/erdos-index.md) is the current research case. The [harness audit](docs/harness-audit.md) records what the agents actually contributed and where they failed.
 
-## Solve one problem
+## Solve a question
 
-From this checkout with Python 3.12 or 3.13 and uv installed, run the offline checks.
+Use Python 3.12 or 3.13 and uv. Install the locked environment, check it offline and configure a [project key](docs/open-math-os.md#credentials). Keep the statement and supporting material within the provider permissions for your research.
 
 ```sh
 uv sync --locked --python 3.12
 uv run --locked melvyna doctor --offline
-uv run --locked pytest -q
-```
-
-Configure an [Open Math OS project key](docs/open-math-os.md#credentials). The first command below previews the worker assignments and request ceiling. The second sends the question to the project models.
-
-```sh
 uv run --locked melvyna solve question.md
-uv run --locked melvyna solve question.md --live
 ```
 
-Open the printed `.melvyn/runs/ID/report/index.md`. Check the exact statement and the proof. Two reviewer passes qualify a candidate for scrutiny. They cannot certify truth, novelty, TeX compilation or a Lean build.
+The last command previews the author, reviewers and limits using catalog discovery. Append `--live` to send the problem to Open Math OS. Open the printed `.melvyn/runs/ID/report/index.md`. Keep the entire `.melvyn/` directory private.
 
-## How the solver works
-
-1. Two workers independently try a proof and a counterexample. The author combines their findings and must address every part of the original question.
-2. When a draft stops at a lemma, a fresh worker attacks the missing inference. The author gets up to two rewrites.
-3. For each complete draft, two independent families see the question and identical manuscript. An objection reopens the argument. The final candidate must pass both reviews on the same version.
-
-A standard solve uses at most 13 project calls and no OpenAI budget. The default author is DeepSeek. Use `--author inkling` to reverse the two families. Use `--blocker gap.json` only for a [qualified hard obstruction](docs/runner.md#exceptional-consultation). Private journals retain failed attempts and intermediate work.
-
-For a hard problem, preview `melvyna solve question.md --team`. Up to 21 project calls cover independent approaches, a test of the missing implication, a counterexample search, synthesis, a checked edit and the same review loop. The [operator guide](docs/operations.md) covers Ultramath, recovering old reviews, and a matched comparison on qualifying-exam problems. Start with `melvyna history` for the local failure and outcome counts.
-
-## Check the system before scaling up
-
-Start with the [paired olympiad control](examples/olympiad/README.md). One constant changes a true theorem into a false one. Both authors must handle both questions. Read the [validation record](docs/validation.md) for the checks and limitations.
-
-| Goal | Entry point |
+| Choose | When to use it |
 | --- | --- |
-| Audit a supplied proof, add sources or run a tool | [Runner guide](docs/runner.md#choose-the-shortest-path) |
-| Inspect an interrupted run | [Status and recovery](docs/runner.md#read-resume-and-assess) |
-| Compare the team with standalone Ultramath or measure changes from an Astra opening | [Matched screens, historical ProofCouncil scores and blind grading](docs/evaluation.md#matched-comparisons-with-ultramath-and-astra) |
-| Work on the unresolved prime progression problem | [Mathematical audit](docs/erdos-200-campaign-audit.md), [continuous launcher](docs/runner.md#professor-first-erd?s-200) and [six-hour preset](docs/runner.md#six-hour-continuous-preset) |
-| Evaluate on 30 public research questions | [First Proof campaign](docs/runner.md#seven-hour-public-campaign) and [grading protocol](docs/evaluation.md) |
-| Understand the research process or earlier experiments | [Research workflow](docs/research.md) and [historical comparisons](docs/comparison.md) |
+| `solve FILE` | Start here. Two independent attempts, one author and targeted repairs. Up to 13 project calls. |
+| `solve FILE --team` | Two arguments need reconciling or share a suspect premise. Two extra workers see both arguments. Up to 15 calls. |
+| `solve FILE --blocker gap.json` | Kimi tackles one hard obstruction after two failed approaches. See the [example](examples/erdos200/screened-starts.json) and [optional Astra consultation](docs/runner.md#exceptional-consultation). |
+| `run audit --problem FILE --proof DRAFT --live` | Check an existing proof with two blind readers. Declare prior contributor families as described in the [runner](docs/runner.md#choose-the-shortest-path). |
+| `history --impact` | Inspect local reviewer flags, disagreement, missing answers, handoffs and resource use. Supply run IDs for a smaller audit. |
 
-See the [documentation index](docs/README.md). New full First Proof runs require a separately funded Professor opening per case, one shared blocker reserve and project quota confirmation. The long campaigns have their own authorization, quota and recovery rules. Preview them before launch. Keep credentials, live journals, unpublished work and downloaded benchmark material out of Git. The [older release](https://github.com/omegaestable/melvynA/releases/tag/v1.0.0) predates the solve command.
+DeepSeek writes by default. `--author inkling` swaps the two author families. The other family and GLM 5.4 independently read the same completed version. A partial goes back for mathematics. A reviewer can be wrong, so check the disputed inference. Two passes qualify a candidate for expert reading. Verify correctness, novelty, TeX and Lean separately.
+
+## Research and evaluation
+
+- [Current handoff](docs/operations.md) covers interrupted runs, quota and Ultramath. [Erdős 200](docs/runner.md#professor-first-erdős-200) has a separately funded continuous launcher. No spending is scheduled by time.
+- Start with the [paired olympiad control](examples/olympiad/README.md) and [validation record](docs/validation.md). Compare one author and a compact team with [matched public questions](docs/evaluation.md#matched-benchmark-ladder). Keep failed attempts and blanks.
+- See the [research workflow](docs/research.md), [extended CLI and historical campaigns](docs/protocols.md) and [documentation index](docs/README.md). The older release predates `solve`.
