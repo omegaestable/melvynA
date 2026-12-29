@@ -248,6 +248,7 @@ def prepare(path, state, models, graph):
                             "unverified_sol_test",
                             "prior_attempt",
                             "sparse_hit_bound",
+                            "latest_result",
                             "unverified_task_checks",
                         ):
                             if key in frozen:

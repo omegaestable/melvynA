@@ -777,8 +777,10 @@ def research_manifest(args, models, *, single=False):
 
 def register(sub):
     from .reconciliation import register as billing_commands
+    from .standalone import register as standalone_command
 
     billing_commands(sub)
+    standalone_command(sub)
     for name in ("campaign-index", "health", "frontier", "theory", "professor-status"):
         sub.add_parser(name).add_argument("id")
     p = sub.add_parser("autonomous", help="Run linked Erdős 200 councils without Codex")

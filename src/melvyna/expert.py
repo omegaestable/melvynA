@@ -15,6 +15,8 @@ def opening_evidence(research, state, limit):
     from .context import request_bytes
 
     data = {**research, "test_to_extend": erdos_agenda.SPARSE_TARGET}
+    if state.get("config", {}).get("closure_first"):
+        data["latest_result"] = erdos_agenda.SCREENED_GRID
     if advice := state.get("sol_advice"):
         data["unverified_sol_test"] = next(reversed(advice.values()))
 

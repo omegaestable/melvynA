@@ -111,6 +111,18 @@ def seed(graph):
 
 def _seed(graph):
     graph._add("conjecture", ERDOS_200, source="https://www.erdosproblems.com/200", status="open")
+    graph._add(
+        "lemma",
+        "For almost every eligible d, at least half the coprime starts whose k terms "
+        "avoid all primes through y have squarefree terms and O(log k) prime terms.",
+        hypotheses="Fix C>1, 0<b<sqrt(C-1), H=floor(exp(Ck)), Q=primorial through k, "
+        "Q|d, 0<d<=H/(2k), H/4<n<=H/2, y=k exp(b sqrt(log k)).",
+        source="docs/erdos-200-rough-steps.md",
+        manuscript_sha256="9e4446cf0b68513869d80c8f4c5c61dbbc818da8fdced88ddc520f653ffb76fb",
+        gap="Exceptional starts and steps remain. Increasing y to k^(1+epsilon) "
+        "overwhelms the absolute coefficient bound.",
+        experiment="examples/erdos200/polynomial-cutoff.md",
+    )
     slab = graph._add(
         "lemma",
         "For Q=primorial through k, X=(k-1)Q and J=[aX,(a+0.8)X], at most "

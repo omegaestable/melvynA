@@ -145,6 +145,23 @@ TWO_SUMS = (
     "relative cancellation. Identify an arithmetic constraint on E+O at unit scale "
     "that fails for the twist. A sign-insensitive inequality cannot suffice."
 )
+SCREENED_GRID = (
+    "Latest partial result, docs/erdos-200-screened-starts.md. The discrete grid lemma "
+    "passed two blind reviews. The arithmetic estimate is open. For H=floor(exp(3k)), "
+    "Q=product of primes <=k, retain integers sqrt(H)<n<=H-(k-1)Q whose k terms n+iQ "
+    "(0<=i<k) avoid prime factors <=H^(1/3). Let b_j count retained starts with j distinct "
+    "prime divisors of the product in (H^(1/3),sqrt(H)]. Each term has at most two factors, "
+    "so j<=M=2k. b_0 counts prime progressions on this slice. For m=floor(k/2) and "
+    "lambda=min sum b_j P(j)^2 over real polynomials of degree <=m with P(0)=1, "
+    "0<=lambda-b_0<=B*rho/(1-rho), B=max_{1<=j<=M} b_j, "
+    "rho=product_{r=0}^m (M-r)/(M+r+1)=exp((-0.1263357696...+o(1))k). "
+    "Use the unweighted minimizer on 1,...,M. Its squared norm is rho/(1-rho) by "
+    "the rank-one Gram determinant ratio on M versus M+1 consecutive nodes. "
+    "Try to bound the actual positive bins below this exponential threshold with a fixed "
+    "margin or exploit their distribution directly. Even then b_0 needs independent control. "
+    "Failure of this certificate does not imply a prime progression. Extend to other steps "
+    "and heights or bypass this route to solve the original problem."
+)
 SPARSE_TARGET = (
     HIGH[0],
     EXACT + " " + SPARSE_HITS + " " + TWO_SUMS,

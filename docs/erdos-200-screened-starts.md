@@ -48,3 +48,5 @@ Run `python examples/erdos200/screened_starts.py`. The script sieves the actual 
 | 5 | 560 | $509767514767/614432177$ |
 
 All four finite cases fail already at the zero bin. No conclusion about eventual behavior follows. The [interpolation obstruction](erdos-200-three-hour-audit.md) remains a separate way to disprove a certificate with many occupied positive bins.
+
+DeepSeek and GLM 5.4 independently passed the standalone grid argument in `bab82658b1bd4ca2`. The [live consultation](validation.md) ended before an Astra response was recorded. The next arithmetic test is to bound the maximum occupied positive bin at the displayed exponential scale. This leaves the zero bin separate.

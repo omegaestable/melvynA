@@ -301,6 +301,9 @@ class Theory:
                 self._load_index()
                 with self.db:
                     self._warn(f"Skipped prior graph {file.parent.name}: {type(e).__name__}")
+        from .standalone import inherit
+
+        inherit(self)
 
     def _merge(self, prior):
         # Restrictive outcomes survive conflicting snapshots, even when a later

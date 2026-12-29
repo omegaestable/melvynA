@@ -179,7 +179,23 @@ class Journal:
                 except FileExistsError:
                     if lock_path.read_text(encoding="ascii") != owner:
                         raise ProblemError("Sol request already reserved") from None
-            if role == "professor":
+            if self.manifest.get("kind") == "standalone" and cost:
+                # A fresh CLI invocation must not repurchase an interrupted prompt.
+                claims = self.path.parents[1] / "consultations"
+                claims.mkdir(exist_ok=True)
+                key = digest([request["model"], self.manifest["jobs"][0]["problem"]])
+                lock_path = claims / ("standalone." + key)
+                try:
+                    with lock_path.open("x", encoding="ascii") as handle:
+                        handle.write(self.id)
+                except FileExistsError:
+                    owner = lock_path.read_text(encoding="ascii")
+                    if not re.fullmatch("[a-f0-9]{16}", owner):
+                        raise ProblemError("Unresolved standalone reservation") from None
+                    raise ProblemError(
+                        f"Prompt already reserved. Use melvyna report {owner}"
+                    ) from None
+            elif role == "professor":
                 # A second run must not spend again on the same exact problem.
                 claims = self.path.parents[1] / "consultations"
                 claims.mkdir(exist_ok=True)

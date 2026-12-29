@@ -405,7 +405,7 @@ def test_distinct_second_postdoc_can_be_nominated(tmp_path, monkeypatch, roster)
 def test_opening_preserves_current_math_and_sol_test_without_clipping():
     from melvyna.campaign import opening_request
     from melvyna.context import request_bytes
-    from melvyna.erdos_agenda import SPARSE_TARGET
+    from melvyna.erdos_agenda import SCREENED_GRID, SPARSE_TARGET
 
     research = {
         "bibliography": {"search": {"metadata": "x" * 2000}, "sources": ["checked"]},
@@ -413,7 +413,10 @@ def test_opening_preserves_current_math_and_sol_test_without_clipping():
         "background": {"theory": "retained"},
     }
     data = {"sol_advice": {"cross-support-cancellation": ADVICE}}
+    assert "latest_result" not in expert.opening_evidence(research, data, 32000)
+    data["config"] = {"closure_first": 1}
     packed = expert.opening_evidence(research, data, 32000)
+    assert packed["latest_result"] == SCREENED_GRID
     assert packed["test_to_extend"] == SPARSE_TARGET
     assert packed["unverified_sol_test"] == ADVICE
     assert packed["omitted_background_sha256"]["recent_leads"] == digest(research["recent_leads"])

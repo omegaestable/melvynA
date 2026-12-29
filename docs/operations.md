@@ -4,15 +4,19 @@ Work from the repository root with the locked virtual environment active. Read [
 
 ## Where to resume
 
-Start with the [harness audit](harness-audit.md) and [Erdős 200 index](erdos-index.md). The latest historical parent is `1c919ee3408b49a2`. Its last exchange contains a delivered Astra proposal, an unsent Sol request and an interrupted Kimi response. The prior parent `489ab72fb1744a9f` includes a pending Kimi call in `89c74e2f4cab4498`. Neither parent was resumed. Read both before deciding on further work.
+Start with the [Erdős 200 index](erdos-index.md). The latest parent `17c12978899b47bf` is paused. Its 50 dispatches included two Astra answers, no Sol calls and twelve Kimi calls. Six Kimi calls returned usable answers, five ended in HTTP 524 and one was interrupted. The journal reports $18.176 reserved and no confirmed OpenAI charges. Do not infer a refund or retry from the incomplete calls.
+
+For current work use [one standalone question](runner.md#one-standalone-question) at a time. The [next prompt](../examples/erdos200/polynomial-cutoff.md) is self-contained. Sol and Astra work on the argument. Choose their most useful computational or literature tests for separate DeepSeek prompts. Inspect the surviving derivation and include the exact needed premises in each new question. No automatic generation follows a response.
+
+The earlier parent `1c919ee3408b49a2` contains a delivered Astra proposal, an unsent Sol request and an interrupted Kimi response. The prior parent `489ab72fb1744a9f` includes a pending Kimi call in `89c74e2f4cab4498`. Keep prior journals and budgets separate.
 
 ```powershell
-melvyna health 1c919ee3408b49a2
+melvyna health 17c12978899b47bf
 melvyna campaign-index 1c919ee3408b49a2
 melvyna history --impact 080f64c6197d49c4 922dae6e768446ad
 ```
 
-The [three-hour audit](erdos-200-three-hour-audit.md), [rare-start bound](erdos-200-sparse-hits.md) and [two-sum test](erdos-200-two-sums.md) give the mathematical background. The earlier sizing replay remains at `python examples/erdos200/replay_expert_led.py`. Run `.\erdos-continuous.cmd` without flags for the [new $100 preview](runner.md#professor-first-erdős-200). A new campaign inherits verified evidence and starts a separate budget. Resuming keeps the original policy. No old receipt authorizes spending.
+The [three-hour audit](erdos-200-three-hour-audit.md), [rare-start bound](erdos-200-sparse-hits.md) and [two-sum test](erdos-200-two-sums.md) give the mathematical background. The earlier sizing replay remains at `python examples/erdos200/replay_expert_led.py`. The [older continuous launcher](runner.md#professor-first-erdős-200) uses the Kimi roster. Resuming keeps the original policy. No old receipt authorizes spending.
 
 1. Review the pending working tree and [current validation](validation.md). Check assignment-specific evidence before recording a Professor task as resolved. A reviewed local lemma keeps its own scope. Its parent can remain open.
 2. Run `melvyna history` for current local totals. Inspect existing work before launching a new run. For a Professor-first child use `melvyna recheck ID --export` to reconstruct the exact question, manuscript, obligations and two recorded reviews under `.melvyn/rechecks/`. This leaves the journal and original decision unchanged. Resume a full campaign through the parent only.

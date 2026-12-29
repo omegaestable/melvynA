@@ -83,6 +83,10 @@ def score(args):
 
 
 async def dispatch(a):
+    if a.command == "ask":
+        from .standalone import launch
+
+        return await launch(a)
     if a.command == "endpoint-scan":
         from .endpoint_scan import evidence, probe
 
@@ -250,6 +254,9 @@ async def dispatch(a):
                 flags.append("--allow-openai")
             return await launch(parser().parse_args(flags))
         log = Journal(a.id)
+        if log.manifest["kind"] == "standalone":
+            log.close()
+            raise ProblemError("A single prompt cannot resume. Use report to read its receipt.")
         if log.manifest.get("expert_protocol"):
             log.close()
             raise ProblemError(

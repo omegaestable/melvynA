@@ -8,6 +8,22 @@ ruff check src tests examples
 ruff format --check src tests examples
 ~~~
 
+## Standalone prompts and rough progressions · 28 December 2026
+
+The [new command](runner.md#one-standalone-question) was previewed for Astra max, Sol xhigh and DeepSeek high. Read-only discovery listed both OpenAI IDs without window sizes. DeepSeek V4.1 Flash reported text and image input, a 1,048,000-token window and low, high and max reasoning. The Open Math OS reference reported 0.73.0. No API generation, new campaign, retry, billing action or pricing verification ran. The Windows shortcut previewed the [polynomial cutoff question](../examples/erdos200/polynomial-cutoff.md) with a $7.719696 reservation at the configured ceilings. Input size can differ with line endings.
+
+The [mock HTTP tests](../tests/test_standalone.py) cover one generation per selected provider, exact input, separate credentials, missing windows, explicit linkage, immutable source evidence, small windows, interruptions, wrong returned models and duplicate paid prompts. The full offline rehearsal passed 341 tests including both opt-in rehearsals. The subsequent 50-test run included the [seven new arithmetic and provenance checks](../tests/test_rough_steps.py). The 17 paired campaign controls also passed separately. Counts overlap.
+
+Two fresh blind readers, Sol xhigh and Astra max, received the original Erdős question and the identical [partial proof](erdos-200-rough-steps.md), SHA-256 `9e4446cf0b68513869d80c8f4c5c61dbbc818da8fdced88ddc520f653ffb76fb` with LF endings. Both returned PASS for the stated scope. Both rederived the nonzero divisor estimate, the weighted boundary probability, the common coefficient bound and the Selberg calculation. The squarefree and prime-incidence conclusion still allows exceptional all-prime starts. At polynomial cutoff the cardinality of the retained subsets also grows beyond the proved frequency range. The finite tests do not establish asymptotics.
+
+These were independent local readings. Both model families contributed ideas in separate contexts, so the result remains a proposal in campaign theory with no independent-family certification. No human grade, novelty determination, TeX build or Lean check was performed. See [provenance](erdos-index.md) for the earlier Astra and Sol arguments.
+
+## Harness audit · 28 December 2026
+
+The [audit](harness-audit.md) covers 315 prior live journals, six blinded defect controls and twelve manuscripts on four public problems. The full offline rehearsal passed 329 tests. Later targeted checks passed 17, including the three new grid and sieve tests. Counts overlap. Ruff and the Git whitespace check passed. Docker and Lean were unavailable.
+
+DeepSeek and GLM 5.4 both passed the [standalone grid proof](../examples/erdos200/grid-proof.md) in `bab82658b1bd4ca2`. No root solution follows. The separate live screened-start run `2d0007ddb47d42f7` stopped at the user's request during the single Astra consultation after Kimi confirmed the blocker. The dispatch remains pending with $9.216 reserved, billing unknown and no Sol dispatch. Do not retry without reconciliation and new authorization. The continuous launcher was previewed only.
+
 ## Erdős 200 expert-led launcher · 27 December 2026
 
 The [three-hour audit](erdos-200-three-hour-audit.md) reconstructs seven

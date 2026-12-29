@@ -2,17 +2,29 @@
 
 Give the solver one precise mathematical question. Read the candidate proof or counterexample, the strongest result that survived scrutiny and the implication still missing. The [Erdős 200 notebook](docs/erdos-index.md) is the current research case. The [harness audit](docs/harness-audit.md) records what the agents actually contributed and where they failed.
 
-## Solve a question
+## Send a standalone problem
 
 Use Python 3.12 or 3.13 and uv. Install the locked environment, check it offline and configure a [project key](docs/open-math-os.md#credentials). Keep the statement and supporting material within the provider permissions for your research.
 
 ```sh
 uv sync --locked --python 3.12
 uv run --locked melvyna doctor --offline
-uv run --locked melvyna solve question.md
+uv run --locked melvyna ask question.md
 ```
 
-The last command previews the author, reviewers and limits using catalog discovery. Append `--live` to send the problem to Open Math OS. Open the printed `.melvyn/runs/ID/report/index.md`. Keep the entire `.melvyn/` directory private.
+The last command previews one Astra max request offline. On Windows, from the checkout, send the [next mathematical question](examples/erdos200/polynomial-cutoff.md) with
+
+```powershell
+.\ask.cmd examples/erdos200/polynomial-cutoff.md --erdos-200 --live
+```
+
+The [one-prompt command](docs/runner.md#one-standalone-question) sends only the supplied text. Choose `--model sol` for an independent proof attempt or `--model deepseek` for numerical checks, other approaches and literature leads. Pick the next question after reading the answer. The default OpenAI reservation limit is $10 per invocation. DeepSeek uses project quota. Keep `.melvyn/` private.
+
+Responses go to `.melvyn/runs/ID/report/answer.md`. Use `--erdos-200` only for material that may enter future campaign theory as unverified evidence. See the [rough progression result](docs/erdos-200-rough-steps.md) and its [provenance](docs/erdos-index.md).
+
+## Earlier team protocols
+
+These commands retain their original rosters and may use Inkling, GLM or Kimi. Use `ask` for the current three-model workflow.
 
 | Choose | When to use it |
 | --- | --- |
@@ -26,6 +38,6 @@ DeepSeek writes by default. `--author inkling` swaps the two author families. Th
 
 ## Research and evaluation
 
-- [Current handoff](docs/operations.md) covers interrupted runs, quota and Ultramath. [Erdős 200](docs/runner.md#professor-first-erdős-200) has a separately funded continuous launcher. No spending is scheduled by time.
+- [Current handoff](docs/operations.md) covers interrupted runs, quota and Ultramath. The older [Erdős 200 continuous launcher](docs/runner.md#professor-first-erdős-200) retains its Kimi policy and separate budget.
 - Start with the [paired olympiad control](examples/olympiad/README.md) and [validation record](docs/validation.md). Compare one author and a compact team with [matched public questions](docs/evaluation.md#matched-benchmark-ladder). Keep failed attempts and blanks.
 - See the [research workflow](docs/research.md), [extended CLI and historical campaigns](docs/protocols.md) and [documentation index](docs/README.md). The older release predates `solve`.

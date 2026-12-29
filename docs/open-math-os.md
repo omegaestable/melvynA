@@ -16,6 +16,10 @@ Use separate clients with explicit, immutable origins. A key never travels to an
 
 The Open Math OS key type is important. A Platform key can discover models, yet it cannot stand in for a project Model key at inference. A Model key cannot operate a cloud project. Missing Platform access does not block the direct council. No API key belongs in a committed example, issue, release or PR.
 
+## Operator-directed research
+
+The [standalone command](runner.md#one-standalone-question) uses only Astra max, Sol xhigh and DeepSeek high. Each invocation discovers only the relevant provider's catalog and binds exactly one model. OpenAI calls require no Open Math OS key. DeepSeek calls require no OpenAI key. A standalone response has no vote. The historical assignments and consultation gates below apply to the earlier team protocols.
+
 ## Project assignments
 
 The [OpenClaw guide](https://os.openmathmodel.org/v1/doc/openclaw) lists a broader catalog. The project's deliberate selection is the four active IDs below. The live discovery snapshot on 21 December 2026 reported the following capabilities. These bindings describe jobs, without assuming a ranking.

@@ -355,6 +355,10 @@ def export(log):
         "The reports below are workflow outcomes. Human mathematical assessment is separate.",
         "",
     ]
+    if m["kind"] == "standalone":
+        from .standalone import export as standalone_report
+
+        return standalone_report(log, root, summary, lines)
     if m["kind"] == "sol_supervision":
         summary["advisory"] = results.get("advisory")
         save(root / "summary.json", summary)

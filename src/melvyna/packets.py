@@ -322,10 +322,12 @@ def freeze(m, state, graph):
                             {k: advice[k] for k in ("strongest", "overlap") if k in advice}
                         )
                 if m.get("expert_protocol") == 2:
-                    from .erdos_agenda import CROSS, SPARSE_HITS, TWO_SUMS
+                    from .erdos_agenda import CROSS, SCREENED_GRID, SPARSE_HITS, TWO_SUMS
 
                     if key == CROSS[0]:
                         shared["sparse_hit_bound"] = SPARSE_HITS + " " + TWO_SUMS
+                    if m.get("closure_first") and key in (HIGH[0], CROSS[0], "opening-crux"):
+                        shared["latest_result"] = SCREENED_GRID
                     if key != "opening-crux":
                         prior_note = graph.attempt(key, author)
                         if not previous:

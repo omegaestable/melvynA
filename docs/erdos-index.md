@@ -1,6 +1,10 @@
 # Erdős 200 research notes
 
-Start with the [screened-start calculation](erdos-200-screened-starts.md) and [latest harness audit](harness-audit.md). The discrete polynomial bound is conditional on the actual bin counts. The older signed Taylor assignment was recovered from an interrupted exchange and still needs a mathematical test.
+Start with [rough progressions for almost every primorial multiple](erdos-200-rough-steps.md). The prime progression problem remains open. For fixed \(C>1\) and \(0<b<\sqrt{C-1}\), the proof counts starts avoiding prime factors through \(k\exp(b\sqrt{\log k})\). For almost every eligible step at least half of these starts have squarefree terms and only \(O(\log k)\) prime terms. One exceptional all-prime start would still matter. The [next standalone question](../examples/erdos200/polynomial-cutoff.md) asks for a survivor at a fixed polynomial cutoff.
+
+**Credit and scope.** The earlier Astra opening in private run `27ca2f5581db486e`, sections 4–5, already contains step dispersion and an averaged asymptotic at this cutoff. The [earlier Sol argument](erdos-200-rough-extension.md) supplies the square bracket. The new derivation by Astra uses a weighted family of subsets and an appended congruence. Sol supplied the Selberg estimate for prime terms. The host combined the arguments and added the square-divisor estimate. See [the two blind readings and finite checks](validation.md). No priority claim is made.
+
+The [screened-start calculation](erdos-200-screened-starts.md) and [harness audit](harness-audit.md) cover a different route. The discrete polynomial bound is conditional on the actual bin counts. The older signed Taylor assignment was recovered from an interrupted exchange and still needs a mathematical test.
 
 The [exact target](erdos-200-target.md) remains open. The [three-hour campaign audit](erdos-200-three-hour-audit.md) traces the failed escalations and the next test. The [rare-start bound](erdos-200-sparse-hits.md) removes two regions of the fixed-step expansion. The [two-sum argument](erdos-200-two-sums.md) shows how much cancellation the remaining supports already exhibit.
 

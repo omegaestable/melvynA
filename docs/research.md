@@ -1,12 +1,12 @@
 # How a research session works
 
-**Design and current scope.** Give each problem a durable mathematical record. Each agent receives only the part of that record it needs. The [runner](runner.md) implements a bounded version of this workflow with two initial routes, one author, a fresh attempt at each unresolved step, up to two rewrites and two independent referees per complete version. This page also describes the broader research practice, including human checks and future extensions. The software cannot judge novelty or certify arbitrary proofs.
+**Current practice.** Direct [one standalone problem](runner.md#one-standalone-question) at a time. Give Astra max and Sol xhigh the exact mathematical question in separate contexts. Use DeepSeek high for numerical tests, competing constructions and source checks. Read each derivation, recheck the consequential inference and choose one next question. Only explicitly linked Erdős 200 answers enter the next campaign's theory. This page also describes the earlier team protocols, human checks and future extensions. The software cannot judge novelty or certify arbitrary proofs.
 
 ## Decide what to attack next
 
 Let the first workers choose their arguments independently. When they agree, test the shared assumption most likely to fail. When they disagree, locate the first incompatible inference and compute it from the definitions. Record exactly what changed. Preserve a valid lemma even when a more ambitious claim fails. Do not spend another author turn on an unavailable vote.
 
-For ordinary work use [one focused solve](runner.md#solve-a-question). If a difficult implication survives two distinct failed attempts, freeze the failure calculations and a countertest for [one consultation](runner.md#exceptional-consultation). The Professor first tries the step and can propose one useful test. Reuse a prior task if the acceptance criterion is unchanged. A later correction or objection needs a fresh derivation. The [audit](harness-audit.md) gives examples where reviewers caught real mistakes, missed a shared premise or objected incorrectly.
+The earlier [focused solve](runner.md#solve-a-question) and [gated consultation](runner.md#exceptional-consultation) retain their original conditions. Reuse a prior task if the acceptance criterion is unchanged. A later correction or objection needs a fresh derivation. The [audit](harness-audit.md) gives examples where reviewers caught real mistakes, missed a shared premise or objected incorrectly.
 
 ## Choose the smallest useful workflow
 

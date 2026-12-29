@@ -2,7 +2,33 @@
 
 Use the [quick start](../README.md) from the repository root. All examples below assume the virtual environment is active. Alternatively prefix each command with `uv run --locked`. The CLI writes UTF-8 artifacts to `.melvyn/`. They include the supplied text, drafts and worker replies. Treat this directory as private research data.
 
+## One standalone question
+
+From the checkout, write a self-contained UTF-8 prompt. Give the exact definitions, the quantifiers and the single implication you need. Each command below works separately. The first previews offline, the second checks only Astra's catalog entry, and the third sends one paid request.
+
+```powershell
+.\.venv\Scripts\melvyna.exe ask prompt.md
+.\.venv\Scripts\melvyna.exe ask prompt.md --discover
+.\.venv\Scripts\melvyna.exe ask prompt.md --live
+```
+
+On Windows, `.\ask.cmd prompt.md --live` is a shortcut with paths relative to this checkout. For a short prompt use `melvyna ask --text "Prove or refute ..."`. A file preserves TeX and avoids shell history. The filename `-` reads UTF-8 from stdin. No council, diagnosis, prior messages, extra instructions, tools or automatic follow-up are attached. The answer goes to stdout and `.melvyn/runs/ID/report/answer.md`. The run ID and cost preview go to stderr. Use `melvyna report ID` for a local re-export.
+
+| Selection | Work | Default maximum output including reasoning |
+| --- | --- | ---: |
+| `--model astra` (default) | GPT-6.3 Astra max solves one mathematical blocker | 128,000 |
+| `--model sol` | GPT-6.2 Sol xhigh independently solves, extends or repairs an argument | 40,000 |
+| `--model deepseek` | DeepSeek V4.1 Flash high explores branches, checks examples and examines supplied references | 16,384 |
+
+Use the relevant [local credential](open-math-os.md#credentials) only. The OpenAI models use streamed Responses with storage disabled. DeepSeek uses the project Chat Completions API. The operator picks each question and checks any suggested code or sources separately. A text response cannot establish that a computation ran or a source was retrieved.
+
+The default OpenAI limit is $10 **per invocation**. The runner reserves at the project's assumed ceilings of $16/$60 per million input/output tokens for Astra and $4/$15 for Sol. It counts serialized request bytes plus 128 as input units, up to 144,000. Check account pricing before spending. These are local reservations, not provider billing guarantees. Lower the output ceiling with `--max-output-tokens` and the reservation limit with `--usd`. Project quota is separate. A paid prompt already reserved for that model points back to its original run. An interruption leaves the reservation in place. Never retry an unknown payment.
+
+For the [polynomial cutoff problem](../examples/erdos200/polynomial-cutoff.md), add `--erdos-200` to opt into future campaign use. Only a complete reply from the requested model is eligible. A new theory graph checks the prompt and receipt against the original journal, imports the complete argument as a proposal and keeps any explicit gap and next test. Compact briefs may omit a large proposal. This option leaves existing graphs and reviewer decisions untouched. Leave it off for unrelated or private prompts.
+
 ## Solve a question
+
+The rest of this reference covers earlier group workflows with different rosters. For an operator-directed proof attempt use [one standalone question](#one-standalone-question).
 
 Run `melvyna solve question.md` to discover the catalog and preview seats and limits. Append `--live` to submit to the project. DeepSeek writes by default. Use `--author inkling` to swap the writing and reconstructing families. GLM 5.4 is the second, adversarial referee.
 
@@ -71,7 +97,7 @@ By default, transport failures do not trigger a new generation. An explicit `--h
 
 ## Professor-first Erdős 200
 
-Use the continuous launcher for a new indefinite campaign. The first command previews the plan. The second authorizes the live run. Use the third only to resume the saved campaign after interruption.
+This older continuous launcher still uses Kimi, Inkling and GLM. For the current workflow use [one standalone question](#one-standalone-question). The first command previews the older plan. The second authorizes its live run. Use the third only to resume the saved campaign after interruption.
 
 ```powershell
 .\erdos-continuous.cmd
@@ -83,7 +109,7 @@ The opening reserves $8.192 for 32,000 input units and up to 128,000 output toke
 
 The first inference sends the exact question and brief to GPT-6.3 Astra
 at max. New expert-led openings include the [rare-start bound](erdos-200-sparse-hits.md)
-and [two-sum test](erdos-200-two-sums.md), with the latest verified Sol
+and [two-sum test](erdos-200-two-sums.md), the [reviewed discrete grid bound and open arithmetic step](erdos-200-screened-starts.md), and the latest verified Sol
 advice when it fits. These are research leads. The opening cannot qualify
 a later consultation. Two blind referees check a complete proposal. An
 interrupted opening retains its reservation and cannot be repurchased on resume.
