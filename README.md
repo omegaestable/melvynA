@@ -9,7 +9,7 @@ Use Python 3.12 or 3.13 and uv. Install the locked environment, check it offline
 ```sh
 uv sync --locked --python 3.12
 uv run --locked melvyna doctor --offline
-uv run --locked melvyna ask question.md
+uv run --locked melvyna ask examples/erdos200/polynomial-cutoff.md
 ```
 
 The last command previews one Astra max request offline. On Windows, from the checkout, send the [next mathematical question](examples/erdos200/polynomial-cutoff.md) with
@@ -20,7 +20,7 @@ The last command previews one Astra max request offline. On Windows, from the ch
 
 The [one-prompt command](docs/runner.md#one-standalone-question) sends only the supplied text. Choose `--model sol` for an independent proof attempt or `--model deepseek` for numerical checks, other approaches and literature leads. Pick the next question after reading the answer. The default OpenAI reservation limit is $10 per invocation. DeepSeek uses project quota. Keep `.melvyn/` private.
 
-Responses go to `.melvyn/runs/ID/report/answer.md`. Use `--erdos-200` only for material that may enter future campaign theory as unverified evidence. See the [rough progression result](docs/erdos-200-rough-steps.md) and its [provenance](docs/erdos-index.md).
+Responses go to `.melvyn/runs/ID/report/answer.md`. Use `--erdos-200` only for material that may enter future campaign theory as unverified evidence. See the [current research ledger](docs/erdos-200-ledger.md) and the [notebook](docs/erdos-index.md).
 
 ## Earlier team protocols
 

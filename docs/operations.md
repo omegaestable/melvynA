@@ -4,9 +4,13 @@ Work from the repository root with the locked virtual environment active. Read [
 
 ## Where to resume
 
-Start with the [Erdős 200 index](erdos-index.md). The latest parent `17c12978899b47bf` is paused. Its 50 dispatches included two Astra answers, no Sol calls and twelve Kimi calls. Six Kimi calls returned usable answers, five ended in HTTP 524 and one was interrupted. The journal reports $18.176 reserved and no confirmed OpenAI charges. Do not infer a refund or retry from the incomplete calls.
+Start with the [current ledger](erdos-200-ledger.md). The private index in `.melvyn/blind-index.md` separates current questions from supporting tests. The local theory snapshot is in `.melvyn/ledger/current/theory.db`. A standalone request reads only its prompt. The snapshot and other replies are never appended automatically.
 
 For current work use [one standalone question](runner.md#one-standalone-question) at a time. The [next prompt](../examples/erdos200/polynomial-cutoff.md) is self-contained. Sol and Astra work on the argument. Choose their most useful computational or literature tests for separate DeepSeek prompts. Inspect the surviving derivation and include the exact needed premises in each new question. No automatic generation follows a response.
+
+## Historical campaigns
+
+Start with the [Erdős 200 index](erdos-index.md). The latest parent `17c12978899b47bf` is paused. Its 50 dispatches included two Astra answers, no Sol calls and twelve Kimi calls. Six Kimi calls returned usable answers, five ended in HTTP 524 and one was interrupted. The journal reports $18.176 reserved and no confirmed OpenAI charges. Do not infer a refund or retry from the incomplete calls.
 
 The earlier parent `1c919ee3408b49a2` contains a delivered Astra proposal, an unsent Sol request and an interrupted Kimi response. The prior parent `489ab72fb1744a9f` includes a pending Kimi call in `89c74e2f4cab4498`. Keep prior journals and budgets separate.
 
