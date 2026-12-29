@@ -1,81 +1,58 @@
-# Can a primorial-step progression survive a polynomial sieve?
+# How many residues do short sums of prime reciprocals occupy?
 
-All logarithms are natural. For each positive integer \(k\) set
-\(H=\lfloor e^{3k}\rfloor\), \(Q=\prod_{p\le k,\ p\ {\rm prime}}p\).
-
-Prove or refute the following assertion. There is a fixed \(\epsilon>0\)
-such that for every sufficiently large \(k\) there are integers
+Let \(k\) tend to infinity through integers. All logs are natural. Put
 \[
-  H/4<n\le H/2,\qquad 1\le d\le H/(2k),\qquad Q\mid d,\qquad (n,d)=1
+ L=\log k,\qquad U=\sqrt{2L},\qquad Q=\prod_{p\le k}p .
 \]
-for which **no** term \(n+id,\ 0\le i<k\), has a prime divisor at most
-\(k^{1+\epsilon}\). Both \(n\) and \(d\) may depend on \(k\).
-
-You may assume the following facts without proof. Write \(L=\log k\).
-For every fixed \(\eta>0\) the conclusion holds with cutoff
+All \(p\) are prime. From \(ke^{U/2}<p\le ke^U\) select a random set
+\(J\), including each \(p\) independently with probability \(k/(3p)\).
+Set \(m_p=\lfloor p/(2k)\rfloor\). In \(\mathbb Z/Q\mathbb Z\) form
 \[
- z=k\exp(\sqrt{2L}+\gamma-1/3-\eta),
+ R_J=\left\{\sum_{p\in J} h_p p^{-1}:\ h_p\in\mathbb Z,\ |h_p|\le m_p\right\}.
 \]
-where \(\gamma\) is Euler's constant. The target requires a fixed positive
-exponent gain, however small.
 
-Here is a precise limitation of one approach. Fix \(0<\epsilon<1\),
-set \(z=k^{1+\epsilon}\), and take
-\(G=\prod_{k<p\le z}\mathbb Z/p\mathbb Z\) over primes.
-Let \(f(x)\) indicate that every coordinate \(x_p\) avoids
-\(\{0,-1,\ldots,-(k-1)\}\) modulo \(p\). With uniform expectation on G,
-\(\rho=\mathbb E_G f=\prod_{k<p\le z}(1-k/p)
-=\exp(-(\log(1+\epsilon)+o(1))k)\).
-Write \(\widehat T(\chi)=\mathbb E_G T\overline\chi\).
-Every real \(T\) with \(T\le0\) wherever \(f=0\) and \(\mathbb E_G T>0\)
-satisfies
+**Question.** Do there exist fixed \(c,\eta>0\) such that, for every
+sufficiently large \(k\),
 \[
- \frac{\sum_\chi|\widehat T(\chi)|}{\mathbb E_G T}
- \ge \exp(\Omega_\epsilon(k\log k)).
+                 \Pr\{|R_J|\ge e^{ck}\}\ge\eta\ ?
 \]
-For any distribution on G supported on at most \(H^2\) points, the
-largest nontrivial character bias is at least \((1-o(1))/H\).
-Thus multiplying this maximum by the full Fourier norm cannot certify
-positivity, even after optimizing T.
 
-You may also use the following estimate for the actual pairs. Here allow
-\(z=ke^U,\ \sqrt L\le U\le L\), with G, f and ρ defined at this z.
-Put \(P=\prod_{k<p\le z}p\), \(R=H/(2kQ)\), and let r run over the primes
-in \((R/2,R]\). Fix a nonnegative smooth weight w supported inside
-\((1/4,1/2)\) with integral one. Set
-\[
- \mathcal M(F)=\mathbb E_r H^{-1}\sum_{n\in\mathbb Z,\ (n,Qr)=1}
- w(n/H)F(n(Qr)^{-1}\bmod P).
-\]
-Here r is uniform, \(d=Qr\), and \(\mathcal M(1)\gg1/L\).
-For \(\chi_c(x)=\exp(2\pi i cx/P)\), \(0<c<P\), one has
-\[
- |\mathcal M(\chi_c)|\le e^{-2k+O(k/L)}
- \sum_{\ell\mid Q}\ell^{-1}\sum_{j\in\mathbb Z}
- \frac{\mathbf1_{Q/\ell\mid c+jP}}{1+j^2}.
-\]
-Let S be the entropy in natural units of the probability distribution
-\(\nu(\chi)=|\widehat f(\chi)|^2/\rho\). There exists a real witness T
-nonpositive off the good set, with uniform mean \((1+o(1))\rho\), satisfying
-\[
- \sum_{\chi\ne1}|\widehat T(\chi)\mathcal M(\chi)|
- \le\rho\exp(S-2k-kU/(L+U)+O(k/L)).
-\]
-At \(U=\epsilon L\), \(S=2kL(\epsilon-\log(1+\epsilon))+O_\epsilon(k)\).
-Thus the extra saving in the exponent is only of order k against a cost
-of order \(k\log k\).
+## What is already available
 
-For clarity, the witness giving this bound is
-\(T=(1-\sum_p X_p)|g|^2\), where \(X_p\) indicates the forbidden
-coordinate and g retains the Fourier terms of f with
-\(-\log\nu(\chi)\le S+k/L\) and at least
-\(\lfloor\log Q/\log z\rfloor\) nonzero local labels in \((e^{-2}z,z]\).
-For \(U\asymp\sqrt L\) the leading entropy is \(S\sim kU^2/L\).
-Thus changing only the lower-order saving in the displayed estimate
-cannot increase the leading coefficient beyond \(\sqrt2\).
+With probability tending to one,
+\[
+ |J|\sim k/(3\sqrt{2L}),\qquad
+ V_J=\prod_{p\in J}(2m_p+1)=e^{(1/4+o(1))k}.
+\]
+Let \(N_J\) count integer vectors \(|h_p|\le2m_p\) with
+\(\sum_{p\in J}h_pp^{-1}=0\bmod Q\). For independent uniform digits
+in the original box, let \(S_J\) be their sum modulo \(Q\). You may use
+\[
+ \log(V_J/N_J)\le \mathcal H(S_J)\le\log|R_J|
+ \le\log(V_J/N_J)+|J|\log 3 ,
+\]
+where \(\mathcal H\) is Shannon entropy in nats. Thus the question asks
+for a fixed exponential saving over the volume in the count of relations
+on a set of samples of probability bounded below. Clearing denominators
+on a subset with prime product below \(Q/k^3\) gives only order
+\(k/\sqrt L\) in the logarithm. The empty sample alone has probability
+\(e^{-\Theta(k/\sqrt L)}\), so an exponentially small unconditional
+collision probability on the scale \(e^{-ck}\) is impossible.
 
-Do not rederive these results. Prove the assertion for a fixed positive
-exponent or refute it for every such exponent. Any method and any admissible
-pairs are allowed. If unresolved, seek a bound addressing the order of the
-loss, or a cutoff with \(U\ge(\sqrt2+c)\sqrt L\) for fixed \(c>0\).
-Give the derivation and state the precise remaining gap.
+## Why it matters
+
+You may assume the following implication. A positive answer gives some
+fixed \(a>\sqrt2\) such that, with \(H=\lfloor e^{3k}\rfloor\), every
+sufficiently large \(k\) admits integers
+\[
+ H/4<n\le H/2,\quad 1\le d\le H/(2k),\quad Q\mid d,\quad (n,d)=1
+\]
+for which no prime through \(k\exp(a\sqrt L)\) divides any \(n+id\),
+\(0\le i<k\). The known leading coefficient in this construction is
+\(\sqrt2\). A fixed polynomial cutoff \(k^{1+\epsilon}\) and primality
+are separate questions.
+
+Prove or refute the probability bound. A useful partial result would
+give \(\log |R_J|\gg f(k)k/\sqrt L\) with \(f(k)\to\infty\) on a set
+of probability bounded below. Give the argument and identify the first
+remaining loss.

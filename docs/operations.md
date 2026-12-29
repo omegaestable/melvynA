@@ -1,10 +1,20 @@
-# Research operator handoff · 28 December 2026
+# Research operator handoff · 29 December 2026
 
 Work from the repository root with the locked virtual environment active. Read [current checks](validation.md), [the runner](runner.md) and the [provider guide](open-math-os.md). Keep all of `.melvyn/` private. Never pass a whole journal, prior grades or evaluation notes to a solver.
 
 ## Where to resume
 
-Start with the [current ledger](erdos-200-ledger.md). The private index in `.melvyn/blind-index.md` separates current questions from supporting tests. The local theory snapshot is in `.melvyn/ledger/current/theory.db`. A standalone request reads only its prompt. The snapshot and other replies are never appended automatically.
+For the new [five-priority campaign](runner.md#five-priority-campaign), preview
+`.\erdos-continuous.cmd`. Adding `--live` allocates up to $200 once. The parent ID
+is printed and saved in `.melvyn/erdos-five/parent.json`. Use
+`.\erdos-continuous.cmd --resume ID --live` after a graceful pause.
+Open `.melvyn/runs/ID/report/index.md` for the latest proposal, remaining obstacle
+and per-stage changes. The [pre-run mathematics](erdos-200-five-review.md)
+discards the middle range of P23 and leaves both tails open.
+
+## Standalone work
+
+Start with the [current ledger](erdos-200-ledger.md). The private index in `.melvyn/blind-index.md` ranks five questions and maps earlier work to them. P21 is selected. The local theory snapshot is in `.melvyn/ledger/current/theory.db`. A standalone request reads only its prompt. The snapshot and other replies are never appended automatically.
 
 For current work use [one standalone question](runner.md#one-standalone-question) at a time. The [next prompt](../examples/erdos200/polynomial-cutoff.md) is self-contained. Sol and Astra work on the argument. Choose their most useful computational or literature tests for separate DeepSeek prompts. Inspect the surviving derivation and include the exact needed premises in each new question. No automatic generation follows a response.
 
@@ -20,7 +30,7 @@ melvyna campaign-index 1c919ee3408b49a2
 melvyna history --impact 080f64c6197d49c4 922dae6e768446ad
 ```
 
-The [three-hour audit](erdos-200-three-hour-audit.md), [rare-start bound](erdos-200-sparse-hits.md) and [two-sum test](erdos-200-two-sums.md) give the mathematical background. The earlier sizing replay remains at `python examples/erdos200/replay_expert_led.py`. The [older continuous launcher](runner.md#professor-first-erdős-200) uses the Kimi roster. Resuming keeps the original policy. No old receipt authorizes spending.
+The [three-hour audit](erdos-200-three-hour-audit.md), [rare-start bound](erdos-200-sparse-hits.md) and [two-sum test](erdos-200-two-sums.md) give the mathematical background. The earlier sizing replay remains at `python examples/erdos200/replay_expert_led.py`. The [historical preset](runner.md#professor-first-erdős-200) uses the Kimi roster. Resuming keeps the original policy. No old receipt authorizes spending.
 
 1. Review the pending working tree and [current validation](validation.md). Check assignment-specific evidence before recording a Professor task as resolved. A reviewed local lemma keeps its own scope. Its parent can remain open.
 2. Run `melvyna history` for current local totals. Inspect existing work before launching a new run. For a Professor-first child use `melvyna recheck ID --export` to reconstruct the exact question, manuscript, obligations and two recorded reviews under `.melvyn/rechecks/`. This leaves the journal and original decision unchanged. Resume a full campaign through the parent only.

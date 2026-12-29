@@ -83,6 +83,10 @@ def score(args):
 
 
 async def dispatch(a):
+    if a.command == "erdos-five":
+        from .five import launch
+
+        return await launch(a)
     if a.command == "ask":
         from .standalone import launch
 
@@ -254,6 +258,9 @@ async def dispatch(a):
                 flags.append("--allow-openai")
             return await launch(parser().parse_args(flags))
         log = Journal(a.id)
+        if log.manifest["kind"] == "erdos-five":
+            log.close()
+            raise ProblemError(f"Use melvyna erdos-five --resume {a.id} --live")
         if log.manifest["kind"] == "standalone":
             log.close()
             raise ProblemError("A single prompt cannot resume. Use report to read its receipt.")

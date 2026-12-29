@@ -65,6 +65,8 @@ class Receipt(BaseModel):
     error: str = ""
     retry_after: str = ""
     http_status: int | None = None
+    searches: list[dict] = Field(default_factory=list, exclude_if=lambda rows: not rows)
+    service_tier: str = Field(default="", exclude_if=lambda value: not value)
 
 
 def error_class(response):
@@ -106,6 +108,20 @@ def unpack(data, professor=False):
         "usage": data.get("usage"),
     }
     if professor:
+        fields["service_tier"] = str(data.get("service_tier") or "")
+        # Only public search provenance, never reasoning items or raw tool events.
+        fields["searches"] = [
+            {
+                "status": row.get("status"),
+                "action": {
+                    key: value
+                    for key, value in (row.get("action") or {}).items()
+                    if key in ("type", "query", "queries", "url", "sources")
+                },
+            }
+            for row in data.get("output", [])
+            if row.get("type") == "web_search_call"
+        ]
         parts = [
             p
             for item in data.get("output", [])
@@ -314,13 +330,15 @@ class Client:
         if response.status_code != 200 or SOL not in {m["id"] for m in response.json()["data"]}:
             raise ProblemError("Sol unavailable")
 
-    async def discover_paid(self, models):
+    async def discover_paid(self, models, *, timeout=25):
         """Verify pinned IDs. A missing window is unknown, never invented."""
         requested = set(models)
         if not requested or not requested <= {SOL, PROFESSOR}:
             raise ProblemError("Unapproved paid discovery")
         try:
-            response = await self.http.get(OA + "/models", headers=self.headers(True), timeout=25)
+            response = await self.http.get(
+                OA + "/models", headers=self.headers(True), timeout=timeout
+            )
             if response.status_code != 200:
                 raise ProblemError("Paid catalog refused: " + error_class(response))
             found = {}
@@ -345,6 +363,32 @@ class Client:
             return found
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
             raise ProblemError("Paid catalog unreachable or unexpected schema") from None
+
+    async def count_input(self, request):
+        """Count a stateless Responses input without executing tools or generating output."""
+        if request.get("model") not in (PROFESSOR, SOL):
+            raise ProblemError("Unapproved token count model")
+        keys = ("model", "input", "instructions", "reasoning", "text", "tools", "tool_choice")
+        payload = {k: request[k] for k in keys if k in request}
+        try:
+            response = await self.http.post(
+                OA + "/responses/input_tokens",
+                headers={**self.headers(True), "Content-Type": "application/json"},
+                content=encode(payload).encode(),
+                timeout=None,
+            )
+            if response.status_code != 200:
+                reason = error_class(response)
+                if reason == "context_overflow":
+                    return None
+                raise ProblemError(f"Token count refused ({reason}). No generation sent.")
+            data = response.json()
+            n = data["input_tokens"]
+            if data["object"] != "response.input_tokens" or type(n) is not int or n <= 0:
+                raise ValueError
+            return n
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            raise ProblemError("Token count unavailable or invalid. No generation sent.") from None
 
     async def generate(self, payload, *, professor=False, postdoc=False, sol=False):
         openai = professor or sol

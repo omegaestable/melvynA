@@ -22,6 +22,14 @@ The [one-prompt command](docs/runner.md#one-standalone-question) sends only the 
 
 Responses go to `.melvyn/runs/ID/report/answer.md`. Use `--erdos-200` only for material that may enter future campaign theory as unverified evidence. See the [current research ledger](docs/erdos-200-ledger.md) and the [notebook](docs/erdos-index.md).
 
+## Continuous Erdős 200 campaign
+
+From the checkout, `.\erdos-continuous.cmd` previews the five private questions.
+Run `.\erdos-continuous.cmd --live` to authorize one continuous campaign capped at **$200**.
+Five independent Astra max attempts feed one Sol xhigh synthesis. Stalled work goes
+through an Astra literature search and a second Sol assessment. See the
+[launch, progress and recovery instructions](docs/runner.md#five-priority-campaign).
+
 ## Earlier team protocols
 
 These commands retain their original rosters and may use Inkling, GLM or Kimi. Use `ask` for the current three-model workflow.
@@ -38,6 +46,6 @@ DeepSeek writes by default. `--author inkling` swaps the two author families. Th
 
 ## Research and evaluation
 
-- [Current handoff](docs/operations.md) covers interrupted runs, quota and Ultramath. The older [Erdős 200 continuous launcher](docs/runner.md#professor-first-erdős-200) retains its Kimi policy and separate budget.
+- [Current handoff](docs/operations.md) covers interrupted runs, quota and Ultramath. Historical [Professor-first campaigns](docs/runner.md#professor-first-erdős-200) keep their original budgets.
 - Start with the [paired olympiad control](examples/olympiad/README.md) and [validation record](docs/validation.md). Compare one author and a compact team with [matched public questions](docs/evaluation.md#matched-benchmark-ladder). Keep failed attempts and blanks.
 - See the [research workflow](docs/research.md), [extended CLI and historical campaigns](docs/protocols.md) and [documentation index](docs/README.md). The older release predates `solve`.

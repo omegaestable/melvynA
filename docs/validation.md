@@ -8,6 +8,87 @@ ruff check src tests examples
 ruff format --check src tests examples
 ~~~
 
+## Maximum context and the fifth answer · 29 December 2026
+
+The [five-priority campaign](runner.md#five-priority-campaign) now requests
+up to 128,000 output tokens from each model. In a scripted test four complete
+answers remained in the journal while the fifth stream was withheld. No Sol
+generation was reserved until the last answer arrived. A second test delivered
+over one megabyte of full answers after a simulated 640,000-token count.
+Checks also cover failed counting, a genuinely over-limit packet, dropping
+whole older assessments, an undersized catalog window, exact replay, and
+disabled client timeouts. All 73 targeted tests passed across the campaign,
+mathematics, providers, standalone workflow and paired control. No paid
+generation or live token counting was performed.
+
+## Initial five-priority rehearsal · 29 December 2026
+
+The [launch procedure](runner.md#five-priority-campaign) is separate from earlier
+campaigns. Read-only discovery listed `gpt-6.3-astra` and `gpt-6.2-sol` without
+context windows. The [Open Math OS reference](https://os.openmathmodel.org/v1/doc)
+and OpenAPI document were reachable, with API version 0.74.0. No Open Math OS
+worker is assigned to this campaign. The [published standard rates](https://developers.openai.com/api/docs/pricing)
+matched the assumed long-context ceilings. No generation, paid search, billing
+reconciliation, historical resume or publication was performed.
+
+The [offline campaign tests](../tests/test_five.py) run the Responses transport
+against scripted streams. They exercise parallel isolation, five complete rounds,
+the search and replan branch, source provenance, repeated tests, incomplete
+handoffs, an interrupted stream, wrong model, service tier and usage, exclusive
+ownership, graceful pause and resume, fixed budgets, and the distinction between
+an unverified candidate and a reviewed result. With `FIRSTPROOF_REHEARSE=1`
+the expanded suite passed 374 tests. All 17 paired-control checks passed
+separately. The final focused run passed 27 tests including an additional
+P21 check. These counts overlap. Ruff lint, formatting and Git whitespace
+checks passed. The [finite mathematics tests](../tests/test_five_math.py)
+check 64 digit subsets and their entropy increments, expand the signed
+square over all nonempty hit patterns on seven primes, recompute both rates,
+and test the paired intervals at the edges and inside cells. These checks do
+not establish asymptotics.
+
+A temporary parent using the five real inputs and scripted replies completed
+four rounds including one literature redirect. All five initial inputs matched
+byte for byte. The 26 simulated requests reserved $181.050708. A separate
+offline sizing check packed five historical answers and the actual questions
+and baseline into 116,110 bytes including the guard, with an exact decoded
+round trip. This sample predicts neither the number of live rounds nor the
+mathematical value, availability or cost of future replies.
+
+**Mathematical scope.** The [new partial argument](erdos-200-five-review.md)
+isolates the P23 tails, reduces P21 to one marginal information test, connects
+the two window questions and sharpens the conditional P20 consequence.
+Two independent local readers, Astra max and Sol xhigh, both returned PASS
+for the identical packet with SHA-256
+`3b4e8b8367ddd25e7afa01d3115cd9f0b4c7ea6f2099a84f0143fcc5d86120c5`.
+Both families contributed earlier mathematics. These readings confer no
+independent-family certification. The window observation imposes no additional
+arithmetic restriction on the two marks. The quartic premise and the root
+problem remain open. No TeX, Lean or novelty check was performed.
+
+## Five questions on prime progressions · 28 December 2026
+
+The [ledger](erdos-200-ledger.md) consolidates the five latest campaign
+parents, their 29 child runs and eleven later standalone answers. The
+private index accounts for all 23 earlier prompts. The ZIP contains the
+five numbered questions alone. Offline previews on Astra, Sol and DeepSeek
+reproduced each question exactly.
+
+Two independent local readers, Astra max and Sol xhigh, received the same
+original question, [five calculations](erdos-200-derivations.md) and five
+standalone problems. The final packet has SHA-256
+`59b9dfe322e77882cd51955455cc782440858952dd27019d1c03e6e67b4c1c24`.
+Both returned PASS for the partial revision, taking the Fourier transfer,
+full entropy asymptotic and specified auxiliary lift estimates as inputs.
+The quartic bound is conjectural. Neither reading settles Erdős 200.
+Both families contributed earlier ideas, so the local theory entries
+remain proposals. No campaign vote changed.
+
+Finite checks covered the image and fiber bounds, Fourier probabilities,
+square identities, marked windows, the multiplier example and quartic
+constants. The default offline suite passed 346 tests with two opt-in
+rehearsals skipped. Ruff passed. No live generation, TeX build or Lean
+verification was run for this revision.
+
 ## Standalone prompts and rough progressions · 28 December 2026
 
 The [new command](runner.md#one-standalone-question) was previewed for Astra max, Sol xhigh and DeepSeek high. Read-only discovery listed both OpenAI IDs without window sizes. DeepSeek V4.1 Flash reported text and image input, a 1,048,000-token window and low, high and max reasoning. The Open Math OS reference reported 0.73.0. No API generation, new campaign, retry, billing action or pricing verification ran. The Windows shortcut previewed the [polynomial cutoff question](../examples/erdos200/polynomial-cutoff.md) with a $7.719696 reservation at the configured ceilings. Input size can differ with line endings.

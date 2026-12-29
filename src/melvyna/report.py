@@ -196,7 +196,7 @@ def progress(log):
     lines = [
         (
             f"{log.id}  {len(rows)}/{cap['calls']} dispatched  "
-            f"{sum(r['role'] in ('opening', 'professor') for r in rows)} Professor  "
+            f"{sum(r['role'] in ('opening', 'professor', 'astra') for r in rows)} Professor  "
             f"{sum(r['reserve'] for r in rows):.2f} USD reserved"
         )
     ]
@@ -355,6 +355,10 @@ def export(log):
         "The reports below are workflow outcomes. Human mathematical assessment is separate.",
         "",
     ]
+    if m["kind"] == "erdos-five":
+        from .five_report import export as five_report
+
+        return five_report(log, root, summary, results)
     if m["kind"] == "standalone":
         from .standalone import export as standalone_report
 

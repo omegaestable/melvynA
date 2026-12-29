@@ -1,8 +1,8 @@
 # Finite primitive rough composite progressions
 
-For the next standalone problem, preview `melvyna ask examples/erdos200/polynomial-cutoff.md --erdos-200`. See the [current mathematical result](../../docs/erdos-200-rough-steps.md) and [one-prompt workflow](../../docs/runner.md#one-standalone-question).
+For the next standalone problem, preview `melvyna ask examples/erdos200/polynomial-cutoff.md --erdos-200`. See the [current mathematical ledger](../../docs/erdos-200-ledger.md), [derivations](../../docs/erdos-200-derivations.md) and [one-prompt workflow](../../docs/runner.md#one-standalone-question).
 
-For the current [screened-start test](../../docs/erdos-200-screened-starts.md), use [the exact question](screened-starts.md) and [blocker](screened-starts.json). Run `python examples/erdos200/screened_starts.py` for the small finite counts. The [grid question](grid-question.md) and [proof](grid-proof.md) isolate the polynomial estimate for separate blind review. These files carry no general prime-count bound.
+For the earlier [screened-start test](../../docs/erdos-200-screened-starts.md), use [the exact question](screened-starts.md) and [blocker](screened-starts.json). Run `python examples/erdos200/screened_starts.py` for the small finite counts. The [grid question](grid-question.md) and [proof](grid-proof.md) isolate the polynomial estimate for separate blind review. These files carry no general prime-count bound.
 
 
 This experiment searches for `k`-term progressions of composite integers

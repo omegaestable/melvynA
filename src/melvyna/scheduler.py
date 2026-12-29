@@ -128,7 +128,7 @@ class Scheduler:
                     self.rate_limited.add(mid)
         self.probes = {mid: asyncio.Lock() for mid in self.models}
         for row in sorted(journal.rows(), key=lambda r: r["finished"] or 0):
-            if row["receipt"] and row["role"] not in ("professor", "sol", "opening"):
+            if row["receipt"] and row["role"] not in ("professor", "sol", "opening", "astra"):
                 value = journal.get(row["receipt"])
                 self.observe(row["model"], value, row["finished"])
                 lane = self.lanes.get(row["model"])
@@ -419,6 +419,8 @@ class Scheduler:
 
     async def _dispatch(self, slot, role, req, cost=0):
         safe_input(req)
+        if role == "astra" and self.manifest["kind"] != "erdos-five":
+            raise ProblemError("Astra lane requires the dedicated five-question campaign")
         if self.manifest.get("opening_protocol"):
             key = slot.removeprefix("research/sol/")
             task = self.manifest["tasks"].get(key)
@@ -451,7 +453,7 @@ class Scheduler:
                         else self.manifest["request_seconds"]
                     )
                     duration = min(duration, bound)
-            if role not in ("professor", "sol", "opening") and not self.manifest.get(
+            if role not in ("professor", "sol", "opening", "astra") and not self.manifest.get(
                 "opening_protocol"
             ):
                 duration = min(
@@ -469,7 +471,7 @@ class Scheduler:
                     receipt = await self.client.generate(req, postdoc=True)
                 else:
                     receipt = await self.client.generate(
-                        req, professor=role in ("professor", "opening")
+                        req, professor=role in ("professor", "opening", "astra")
                     )
         except TimeoutError:
             receipt = interrupted(capture, "local_deadline" if time.time() >= stop else "timeout")
@@ -481,7 +483,7 @@ class Scheduler:
         finally:
             visible_stream.reset(token)
         value = self.log.finish(slot, receipt.model_dump())
-        if role not in ("professor", "sol", "opening"):
+        if role not in ("professor", "sol", "opening", "astra"):
             self.observe(req["model"], value, time.time())
             lane = self.lanes[req["model"]]
             if hasattr(lane, "record"):

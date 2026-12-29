@@ -781,6 +781,11 @@ def register(sub):
 
     billing_commands(sub)
     standalone_command(sub)
+    five = sub.add_parser("erdos-five", help="Erdős 200, five blind priorities and Sol synthesis")
+    five.add_argument("--resume", metavar="PARENT", help="Continue the original USD 200 allocation")
+    mode = five.add_mutually_exclusive_group()
+    mode.add_argument("--discover", action="store_true", help="Check both paid IDs only")
+    mode.add_argument("--live", action="store_true", help="Authorize this continuous USD 200 run")
     for name in ("campaign-index", "health", "frontier", "theory", "professor-status"):
         sub.add_parser(name).add_argument("id")
     p = sub.add_parser("autonomous", help="Run linked Erdős 200 councils without Codex")

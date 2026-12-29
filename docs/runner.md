@@ -24,7 +24,7 @@ Use the relevant [local credential](open-math-os.md#credentials) only. The OpenA
 
 The default OpenAI limit is $10 **per invocation**. The runner reserves at the project's assumed ceilings of $16/$60 per million input/output tokens for Astra and $4/$15 for Sol. It counts serialized request bytes plus 128 as input units, up to 144,000. Check account pricing before spending. These are local reservations, not provider billing guarantees. Lower the output ceiling with `--max-output-tokens` and the reservation limit with `--usd`. Project quota is separate. A paid prompt already reserved for that model points back to its original run. An interruption leaves the reservation in place. Never retry an unknown payment.
 
-For the [polynomial cutoff problem](../examples/erdos200/polynomial-cutoff.md), add `--erdos-200` to opt into future campaign use. Only a complete reply from the requested model is eligible. A new theory graph checks the prompt and receipt against the original journal, imports the complete argument as a proposal and keeps any explicit gap and next test. Compact briefs may omit a large proposal. This option leaves existing graphs and reviewer decisions untouched. Leave it off for unrelated or private prompts.
+For the [residue question on the sieve cutoff](../examples/erdos200/polynomial-cutoff.md), add `--erdos-200` to opt into future campaign use. Only a complete reply from the requested model is eligible. A new theory graph checks the prompt and receipt against the original journal, imports the complete argument as a proposal and keeps any explicit gap and next test. Compact briefs may omit a large proposal. This option leaves existing graphs and reviewer decisions untouched. Leave it off for unrelated or private prompts.
 
 ## Solve a question
 
@@ -95,13 +95,122 @@ Use `melvyna report ID` to verify and export locally. Use `melvyna resume ID --l
 
 By default, transport failures do not trigger a new generation. An explicit `--http-retry-budget N` permits at most N separately journaled extra attempts for definite worker HTTP 502, 503 or 504 responses, respecting `Retry-After`. Without a hint the delay doubles from 60 seconds to a maximum of five minutes. The scheduler skips a retry if the requested wait exceeds five minutes or would consume reserved review time. It never retries a Professor call, timeout, connection loss, malformed response or possibly billed unknown outcome. Retry calls count toward the same call and time limits. Resume replays an already recorded retry without sending it again. Resume does not reopen terminal jobs. A different catalog or prompt version requires a fresh experiment. Each new run creates its own budget. Count earlier runs against any shared authorization.
 
-## Professor-first Erdős 200
+## Five-priority campaign
 
-This older continuous launcher still uses Kimi, Inkling and GLM. For the current workflow use [one standalone question](#one-standalone-question). The first command previews the older plan. The second authorizes its live run. Use the third only to resume the saved campaign after interruption.
+The Windows launcher runs `melvyna erdos-five` from the checkout. Preview offline,
+check the two paid model IDs without inference, then authorize the entire loop
+with the last command. It uses only the [local OpenAI key](open-math-os.md#credentials).
 
 ```powershell
 .\erdos-continuous.cmd
+.\erdos-continuous.cmd --discover
 .\erdos-continuous.cmd --live
+```
+
+**One allocation of $200.** The parent ID is printed before generation and
+saved in `.melvyn/erdos-five/parent.json`. Running the live launcher twice
+cannot create a second allocation. The cap belongs to this new campaign.
+Earlier reservations, votes and outstanding charges stay in their original
+journals. The standalone `ask --live` permission still covers exactly one call.
+
+1. The runner freezes the five private UTF-8 files `P21.md`, `P23.md`, `P11.md`,
+   `P15.md` and `P20.md` from `.melvyn/blind/`. These private inputs must be
+   present locally. Five concurrent, stateless GPT-6.3 Astra max requests each
+   receive one complete file as input and the same research instructions. No
+   solver sees another attempt, the synthesis, grader material or the host review.
+2. Sol waits for all five calls to finish and all five answers to pass
+   transport and receipt checks. One failed or incomplete answer blocks
+   synthesis. The other streams finish and their replies are saved.
+   GPT-6.2 Sol xhigh receives all five questions and complete arguments, the
+   exact original problem, the [host's mathematical review](erdos-200-five-review.md)
+   and prior final assessments as space allows. It must
+   reconstruct the best argument, compare contributions and overlaps, give
+   the precise gap, choose one lead and write a new test and acceptance
+   criterion for each file. Each next prompt keeps its original statement,
+   followed by just its own mathematical brief, test and criterion.
+3. A low or stuck assessment, no distinct proposed mathematical gain, identical
+   attempts, or a repeated test triggers one Astra max steering call with
+   required [web search](https://developers.openai.com/api/docs/guides/tools-web-search).
+   It receives the questions and assessment and is instructed to search public
+   mathematical terms only. The runner records search actions and returned
+   source URLs. A second Sol xhigh synthesis gets the full attempts, initial
+   assessment, steering argument and search provenance. Its priorities replace
+   the provisional set. Tests still repeating earlier work stop the run.
+   Similarity checks are routing aids. Source applicability and novelty need inspection.
+4. The next five run from the saved revision. No wall-clock limit applies.
+   A claimed root solution stops as a **candidate**. The anonymous manuscript
+   and original question in `report/blind/` need two independent, eligible
+   readers on identical bytes. No author can certify its own work. Scoped
+   claims, other manuscripts, literature leads and Sol assessments remain proposals.
+
+### Funding and recovery
+
+The runner requests the standard service tier. It assumes [long-context
+ceilings](https://developers.openai.com/api/docs/pricing) of $16/$60 per
+million input/output tokens for Astra and $4/$15 for Sol.
+[Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) and
+[Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) each allow
+922,000 input tokens and 128,000 output tokens including reasoning. A smaller
+catalog window takes precedence. A wave holds room for all five attempts and
+up to $5.608 for the full Sol input and a 128,000-token Sol response.
+If needed the final wave reduces all five Astra output ceilings together from
+128,000 in steps of 1,000 down to 64,000. Effort stays at max. A smaller
+remaining balance stops the campaign. No partial wave is purchased.
+
+Before a wave the runner checks that Sol has room for all five maximum
+answers. It checks again with the complete replies before synthesis, and
+protects space for the steering argument before buying the search. The first
+size estimate counts serialized UTF-8 bytes plus 128. During a live run,
+when that estimate is too large, the runner submits the same input fields
+to the [input token counter](https://developers.openai.com/api/docs/guides/token-counting).
+This generates no answer. Counts are saved by request digest. A large request
+admitted this way reserves up to the whole input window. If necessary Sol
+drops the oldest whole prior assessments from its input, keeping them in the
+journal and recording the omission. All five current proofs must still fit
+in full. The campaign has no local deadline on discovery, counting, inference
+or the wait for the final stream. A stalled connection can wait indefinitely.
+Provider and network interruptions remain possible.
+
+One steering call reserves the published [Astra input limit](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+of 922,000 units to allow for retrieved text, 128,000 output tokens and up to
+five $0.01 web calls. Including the Sol replan, up to $28.09 must be available.
+If it is unavailable the provisional files remain on disk and the campaign stops.
+Unused reservations never recycle. These are local spending limits. Account
+premiums, actual charges, provider rate limits and provider availability are
+separate. A run can finish with funds unallocated.
+
+Press Ctrl+C once to pause after in-flight calls. A forced exit may leave
+unknown charges. For status, local report regeneration and live continuation
+respectively, replace `ID` with the printed parent.
+
+```powershell
+.\.venv\Scripts\melvyna.exe status ID
+.\.venv\Scripts\melvyna.exe report ID
+.\erdos-continuous.cmd --resume ID --live
+```
+
+The parent verifies its manifest, catalog, reservations and request fingerprints
+before continuing. A failed, incomplete, wrong-model, pending or uncertain
+dispatch cannot be retried. Inspect the saved evidence and check the provider
+account before any separate recovery decision. Missing usage keeps the full
+reservation. Malformed Sol output, a missing search receipt and an oversized
+handoff stop further dispatch. No answer is silently shortened.
+
+Open `.melvyn/runs/ID/report/index.md` for the lead, gap and stage history.
+The same folder contains `current/` with the latest five files, each round's
+questions and answers, `synthesis.md`, any steering and replan, and the next
+agenda. `theory.md`, `progress.json`, `summary.json` and the parent's
+`theory.db` preserve the mathematics, comparisons and costs. These are
+regenerable exports. Replay reads the immutable journal, so editing an
+export cannot change future assignments. The original private prompts stay intact.
+
+## Professor-first Erdős 200
+
+Historical Professor-first runs use Kimi, Inkling and GLM. They retain
+the earlier $100 preset and cannot be resumed through the five-priority launcher.
+Only for a separately authorized historical continuation use
+
+```powershell
 .\.venv\Scripts\melvyna.exe autonomous --resume CAMPAIGN --allow-openai --live
 ```
 
@@ -114,7 +223,7 @@ advice when it fits. These are research leads. The opening cannot qualify
 a later consultation. Two blind referees check a complete proposal. An
 interrupted opening retains its reservation and cannot be repurchased on resume.
 
-The launcher previews a separate **$100** campaign. It sets 20 Kimi panels in a rotation, up to four requests in flight, eight conditional exchanges and no routine Sol supervision. At the illustrated [price ceilings](https://developers.openai.com/api/docs/pricing), each exchange reserves at most $9.984 for Astra and $1.176 for Sol, including 144,000 input bytes per request. The opening and eight full exchanges reserve $97.472. The actual window can be smaller. Oversized packets remain recoverable. No budget increase or truncation happens automatically. Verify current rates before any launch. Project quota is separate.
+The historical **$100** preset used 20 Kimi panels in a rotation, up to four requests in flight, eight conditional exchanges and no routine Sol supervision. At the illustrated [price ceilings](https://developers.openai.com/api/docs/pricing), each exchange reserves at most $9.984 for Astra and $1.176 for Sol, including 144,000 input bytes per request. The opening and eight full exchanges reserve $97.472. The actual window can be smaller. Oversized packets remain recoverable. No budget increase or truncation happens automatically. Verify current rates before any launch. Project quota is separate.
 
 ### Expert-led councils
 
@@ -148,7 +257,7 @@ protocol. It applies only to a funded, focused continuous campaign with
    consideration in the next pair. A partial manuscript with all tasks
    covered returns to the task queue without further routine rewrites.
 
-There is no campaign deadline or local inference timeout in this preset. An explicit `--request-seconds` with `--until-stopped` sets a per-call limit. A timeout after dispatch can leave an unknown charge. Provider limits, a reviewed root candidate, five foreground councils without new contributions, exhausted obligations or unavailable providers can still stop work. Ctrl+C pauses the campaign. Resume the parent only. Starting the launcher again creates a new campaign and a new budget. The cap does not auto-renew. Worker research can continue after the OpenAI allocation is spent.
+There is no campaign deadline or local inference timeout in this historical preset. An explicit `--request-seconds` with `--until-stopped` sets a per-call limit. A timeout after dispatch can leave an unknown charge. Provider limits, a reviewed root candidate, five foreground councils without new contributions, exhausted obligations or unavailable providers can still stop work. Ctrl+C pauses the campaign. Resume the parent only. Worker research can continue after the historical OpenAI allocation is spent.
 
 ## Inspect and recover
 

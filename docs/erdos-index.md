@@ -1,12 +1,17 @@
 # Erdős 200 research notes
 
-Start with the [current ledger](erdos-200-ledger.md) and its [next question](../examples/erdos200/polynomial-cutoff.md). The ledger separates the five active lines from their supporting tests.
+**Open.** The [latest mathematical review](erdos-200-five-review.md) bounds the
+middle of the P23 square and gives a sufficient large-hit obstruction. The
+[continuous campaign](runner.md#five-priority-campaign) keeps the five original
+questions fixed and revises the next test for each.
+
+Start with the [five ranked questions](erdos-200-ledger.md). The selected question asks [how many residues a random box occupies](../examples/erdos200/polynomial-cutoff.md). The [derivations](erdos-200-derivations.md) give the implications, the uniform bound on exceptional starts and the construction of units missing a prescribed interval.
 
 The earlier result on [rough progressions for almost every primorial multiple](erdos-200-rough-steps.md) concerns a different quantifier. The prime progression problem remains open. For fixed \(C>1\) and \(0<b<\sqrt{C-1}\), the proof counts starts avoiding prime factors through \(k\exp(b\sqrt{\log k})\). For almost every eligible step at least half of these starts have squarefree terms and only \(O(\log k)\) prime terms. One exceptional all-prime start would still matter.
 
 **Credit and scope.** The earlier Astra opening in private run `27ca2f5581db486e`, sections 4–5, already contains step dispersion and an averaged asymptotic at this cutoff. The [earlier Sol argument](erdos-200-rough-extension.md) supplies the square bracket. The new derivation by Astra uses a weighted family of subsets and an appended congruence. Sol supplied the Selberg estimate for prime terms. The host combined the arguments and added the square-divisor estimate. See [the two blind readings and finite checks](validation.md). No priority claim is made.
 
-The [screened-start calculation](erdos-200-screened-starts.md) and [harness audit](harness-audit.md) cover a different route. The discrete polynomial bound is conditional on the actual bin counts. The older signed Taylor assignment was recovered from an interrupted exchange and still needs a mathematical test.
+The [screened-start calculation](erdos-200-screened-starts.md) and [harness audit](harness-audit.md) cover a different route. The discrete polynomial bound is conditional on the actual bin counts. The position test in P20 would empty that screened set. The earlier Taylor reduction still requires a signed estimate on the actual interval.
 
 The [exact target](erdos-200-target.md) remains open. The [three-hour campaign audit](erdos-200-three-hour-audit.md) traces the failed escalations and the next test. The [rare-start bound](erdos-200-sparse-hits.md) removes two regions of the fixed-step expansion. The [two-sum argument](erdos-200-two-sums.md) shows how much cancellation the remaining supports already exhibit.
 
